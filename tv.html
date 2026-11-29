@@ -994,8 +994,16 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
 
     retryButton.addEventListener("click", function () {
         retryButton.disabled = true;
-        status.textContent = "Checking your browser...";
+        status.textContent = "Refreshing the advertising check...";
 
+        // A failed ad-script request is recorded at page load. It cannot be
+        // re-tested accurately after Shields is toggled until those scripts reload.
+        if (window.__ultronAdScriptBlocked) {
+            window.location.reload();
+            return;
+        }
+
+        status.textContent = "Checking your browser...";
         window.setTimeout(function () {
             if (window.__ultronDetectAdBlocker()) {
                 status.textContent = window.__ultronAdScriptBlocked
