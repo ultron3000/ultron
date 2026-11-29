@@ -997,27 +997,22 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
 
     retryButton.addEventListener("click", function () {
         retryButton.disabled = true;
-        status.textContent = "Checking your browser...";
+        status.textContent = "Refreshing the browser check...";
 
-        // Keep the blocked-script signal for this page load. Clearing it here
-        // would let a visitor bypass the gate while Shields are still enabled.
-        window.setTimeout(function () {
-            if (window.__ultronDetectAdBlocker()) {
-                status.textContent = "Ad blocker is still detected. Disable it for this website and try again.";
-                retryButton.disabled = false;
-                return;
-            }
+        // A failed ad-script request cannot be reliably re-tested in the same
+        // page after Shields are changed. Reload so all ad checks run afresh.
+        // Preserve the selected channel using the page's existing channel URL flow.
+        const pending = window.__ultronPendingChannel;
+        const selected = pending && Array.isArray(pending[0])
+            ? pending[0][pending[1]]
+            : null;
+        const url = new URL(window.location.href);
 
-            const channel = window.__ultronPendingChannel;
-            window.__ultronPendingChannel = null;
-            window.__ultronAdblockVerified = true;
-            hideMessage();
-            retryButton.disabled = false;
+        if (selected && selected.title) {
+            url.searchParams.set("channel", selected.title);
+        }
 
-            if (channel && typeof window.openPlayer === "function") {
-                window.openPlayer(channel[0], channel[1]);
-            }
-        }, 350);
+        window.location.assign(url.toString());
     });
 })();
 </script>
