@@ -997,11 +997,10 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
         retryButton.disabled = true;
         status.textContent = "Checking your browser...";
 
-        // Reload to re-test ad requests after the visitor changes Brave Shields.
-        if (window.__ultronAdScriptBlocked) {
-            window.location.reload();
-            return;
-        }
+        // A failed ad-server request can also be a temporary server/network error.
+        // Do not reload or keep treating that old request failure as an active blocker.
+        // Re-test the cosmetic bait after the visitor changes their browser settings.
+        window.__ultronAdScriptBlocked = false;
 
         window.setTimeout(function () {
             if (window.__ultronDetectAdBlocker()) {
