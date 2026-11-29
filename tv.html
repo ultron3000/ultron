@@ -334,8 +334,9 @@
   </div>
 
   <script>
-    // Detect blocked requests to the advertising scripts used on this page.
-    window.__ultronAdScriptBlocked = false;
+    // Track distinct ad-network hosts that fail. A single failed ad server can
+    // be a temporary network/server issue, not proof that an ad blocker is active.
+    window.__ultronBlockedAdHosts = new Set();
     window.addEventListener("error", function (event) {
       const failed = event.target;
       if (!failed || failed.tagName !== "SCRIPT" || !failed.src) return;
@@ -343,7 +344,7 @@
         const host = new URL(failed.src, window.location.href).hostname.toLowerCase();
         const adHosts = ["bendspecimen.com", "bancadeltempoidea.org", "capitalhospitals.org", "czernik.org", "aarems.org", "fungatewhalers.com", "claspedstabber.com"];
         if (adHosts.some(domain => host === domain || host.endsWith("." + domain))) {
-          window.__ultronAdScriptBlocked = true;
+          window.__ultronBlockedAdHosts.add(host);
         }
       } catch (_) {}
     }, true);
@@ -958,8 +959,9 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
     window.__ultronPendingChannel = null;
 
     window.__ultronDetectAdBlocker = function () {
-        // A blocked advertising script is a direct block signal.
-        if (window.__ultronAdScriptBlocked) return true;
+        // Require failures from multiple distinct ad-network hosts so one
+        // unavailable ad server does not falsely lock out visitors.
+        if (window.__ultronBlockedAdHosts && window.__ultronBlockedAdHosts.size >= 2) return true;
 
         // Cosmetic-filter fallback for blockers that hide ad placeholders.
         const bait = document.createElement("div");
