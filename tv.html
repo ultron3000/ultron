@@ -334,17 +334,6 @@
   </div>
 
   <script>
-    // Record ad-network script failures before the advertising block is loaded.
-    // Browsers do not expose the state of Brave Shields itself; this detects blocked ad requests.
-    window.__ultronAdScriptBlocked = false;
-    window.addEventListener("error", function (event) {
-      const failed = event.target;
-      if (!failed || failed.tagName !== "SCRIPT" || !failed.src) return;
-      if (/bendspecimen\\.com|bancadeltempoidea\\.org|capitalhospitals\\.org|czernik\\.org|aarems\\.org|fungatewhalers\\.com|claspedstabber\\.com/i.test(failed.src)) {
-        window.__ultronAdScriptBlocked = true;
-      }
-    }, true);
-
     // Channels array is completely extracted to channels.json to hide your source URLs
     let movies = [];
 
@@ -400,15 +389,6 @@
     }
 
     async function openPlayer(list, index) {
-      // Verify ad-block status once per page; do not re-test during channel switching.
-      if (!window.__ultronAdblockVerified) {
-        if (typeof window.__ultronDetectAdBlocker === 'function' && window.__ultronDetectAdBlocker()) {
-          window.__ultronPendingChannel = [list, index];
-          window.__ultronShowAdblockMessage();
-          return;
-        }
-        window.__ultronAdblockVerified = true;
-      }
       if (!Array.isArray(list) || list.length === 0 || index == null || index < 0 || index >= list.length) return;
       
       currentFiltered = list;
@@ -957,42 +937,67 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
     const retryButton = document.getElementById("ultronAdblockRetry");
     const status = document.getElementById("ultronAdblockStatus");
 
-    window.__ultronPendingChannel = null;
+    let pendingChannel = null;
+    let originalOpenPlayer = null;
+    let adblockVerified = false;
 
-    window.__ultronDetectAdBlocker = function () {
-        // A failed request to one of this page's actual ad networks is a strong block signal.
-        if (window.__ultronAdScriptBlocked) return true;
-
+    function detectAdBlocker() {
         const bait = document.createElement("div");
         bait.className = "adsbox ad-banner ad-placement advertisement text-ad";
         bait.setAttribute("aria-hidden", "true");
-        // Do not force display/visibility: ad blockers hide bait using CSS selectors.
-        bait.style.cssText = "position:absolute;left:-10000px;top:-10000px;width:20px;height:20px;pointer-events:none;";
+        bait.style.cssText = "position:absolute!important;left:-10000px!important;top:-10000px!important;width:20px!important;height:20px!important;display:block!important;visibility:visible!important;pointer-events:none!important;";
         document.body.appendChild(bait);
 
         const style = window.getComputedStyle(bait);
         const blocked =
             !document.body.contains(bait) ||
-            bait.offsetWidth === 0 ||
             bait.offsetHeight === 0 ||
+            bait.offsetWidth === 0 ||
             style.display === "none" ||
             style.visibility === "hidden";
 
         bait.remove();
         return blocked;
-    };
+    }
 
-    window.__ultronShowAdblockMessage = function () {
+    function showAdblockMessage(args) {
+        pendingChannel = args;
         overlay.classList.add("active");
         overlay.setAttribute("aria-hidden", "false");
-        status.textContent = "Disable your ad blocker for this website, then click Check Again.";
+        status.textContent = "Disable your ad blocker for this website, then check again.";
         document.body.style.overflow = "hidden";
-    };
+    }
 
-    function hideMessage() {
+    function hideAdblockMessage() {
         overlay.classList.remove("active");
         overlay.setAttribute("aria-hidden", "true");
         document.body.style.overflow = "";
+    }
+
+    function installPlaybackProtection() {
+        if (typeof window.openPlayer !== "function") return false;
+        if (window.openPlayer._ultronProtected) return true;
+
+        originalOpenPlayer = window.openPlayer;
+
+        const protectedPlayer = async function (list, index) {
+            // Check once until it passes; subsequent channel switches are uninterrupted.
+            if (!adblockVerified) {
+                if (detectAdBlocker()) {
+                    showAdblockMessage([list, index]);
+                    return;
+                }
+                adblockVerified = true;
+            }
+
+            pendingChannel = null;
+            hideAdblockMessage();
+            return originalOpenPlayer.apply(this, arguments);
+        };
+
+        protectedPlayer._ultronProtected = true;
+        window.openPlayer = protectedPlayer;
+        return true;
     }
 
     retryButton.addEventListener("click", function () {
@@ -1000,26 +1005,27 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
         status.textContent = "Checking your browser...";
 
         window.setTimeout(function () {
-            if (window.__ultronDetectAdBlocker()) {
-                status.textContent = window.__ultronAdScriptBlocked
-                    ? "An ad-network request was blocked. Disable Brave Shields or your ad blocker for this site, then reload this page."
-                    : "Ad blocker is still detected. Disable it for this website and try again.";
+            if (detectAdBlocker()) {
+                status.textContent = "Ad blocker still detected. Please disable it for this website.";
                 retryButton.disabled = false;
                 return;
             }
 
-            const channel = window.__ultronPendingChannel;
-            window.__ultronPendingChannel = null;
-            // Remember the successful check for all later channel changes.
-            window.__ultronAdblockVerified = true;
-            hideMessage();
+            const channel = pendingChannel;
+            pendingChannel = null;
+            adblockVerified = true;
+            hideAdblockMessage();
             retryButton.disabled = false;
 
-            if (channel && typeof window.openPlayer === "function") {
-                window.openPlayer(channel[0], channel[1]);
+            if (channel && originalOpenPlayer) {
+                originalOpenPlayer.apply(window, channel);
             }
         }, 350);
     });
+
+    if (!installPlaybackProtection()) {
+        console.error("ULTRON: Could not install playback protection.");
+    }
 })();
 </script>
 
