@@ -334,8 +334,19 @@
   </div>
 
   <script>
-    // Do not treat individual ad-network script failures as proof of an ad blocker.
-    // These requests can fail on desktop for unrelated network or server reasons.
+    // Detect blocked requests to the advertising scripts used on this page.
+    window.__ultronAdScriptBlocked = false;
+    window.addEventListener("error", function (event) {
+      const failed = event.target;
+      if (!failed || failed.tagName !== "SCRIPT" || !failed.src) return;
+      try {
+        const host = new URL(failed.src, window.location.href).hostname.toLowerCase();
+        const adHosts = ["bendspecimen.com", "bancadeltempoidea.org", "capitalhospitals.org", "czernik.org", "aarems.org", "fungatewhalers.com", "claspedstabber.com"];
+        if (adHosts.some(domain => host === domain || host.endsWith("." + domain))) {
+          window.__ultronAdScriptBlocked = true;
+        }
+      } catch (_) {}
+    }, true);
 
     // Channels array is completely extracted to channels.json to hide your source URLs
     let movies = [];
@@ -947,6 +958,9 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
     window.__ultronPendingChannel = null;
 
     window.__ultronDetectAdBlocker = function () {
+        // A blocked advertising script is a direct block signal.
+        if (window.__ultronAdScriptBlocked) return true;
+
         // Cosmetic-filter fallback for blockers that hide ad placeholders.
         const bait = document.createElement("div");
         bait.className = "adsbox ad-banner ad-placement advertisement text-ad";
@@ -982,6 +996,12 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
     retryButton.addEventListener("click", function () {
         retryButton.disabled = true;
         status.textContent = "Checking your browser...";
+
+        // Reload to re-test ad requests after the visitor changes Brave Shields.
+        if (window.__ultronAdScriptBlocked) {
+            window.location.reload();
+            return;
+        }
 
         window.setTimeout(function () {
             if (window.__ultronDetectAdBlocker()) {
