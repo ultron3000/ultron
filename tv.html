@@ -334,6 +334,17 @@
   </div>
 
   <script>
+    // Record ad-network script failures before the advertising block is loaded.
+    // Browsers do not expose the state of Brave Shields itself; this detects blocked ad requests.
+    window.__ultronAdScriptBlocked = false;
+    window.addEventListener("error", function (event) {
+      const failed = event.target;
+      if (!failed || failed.tagName !== "SCRIPT" || !failed.src) return;
+      if (/bendspecimen\\.com|bancadeltempoidea\\.org|capitalhospitals\\.org|czernik\\.org|aarems\\.org|fungatewhalers\\.com|claspedstabber\\.com/i.test(failed.src)) {
+        window.__ultronAdScriptBlocked = true;
+      }
+    }, true);
+
     // Channels array is completely extracted to channels.json to hide your source URLs
     let movies = [];
 
@@ -949,6 +960,9 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
     window.__ultronPendingChannel = null;
 
     window.__ultronDetectAdBlocker = function () {
+        // A failed request to one of this page's actual ad networks is a strong block signal.
+        if (window.__ultronAdScriptBlocked) return true;
+
         const bait = document.createElement("div");
         bait.className = "adsbox ad-banner ad-placement advertisement text-ad";
         bait.setAttribute("aria-hidden", "true");
@@ -987,7 +1001,9 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
 
         window.setTimeout(function () {
             if (window.__ultronDetectAdBlocker()) {
-                status.textContent = "Ad blocker is still detected. Disable it for this website and try again.";
+                status.textContent = window.__ultronAdScriptBlocked
+                    ? "An ad-network request was blocked. Disable Brave Shields or your ad blocker for this site, then reload this page."
+                    : "Ad blocker is still detected. Disable it for this website and try again.";
                 retryButton.disabled = false;
                 return;
             }
