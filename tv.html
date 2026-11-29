@@ -997,11 +997,8 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
         retryButton.disabled = true;
         status.textContent = "Checking your browser...";
 
-        // A failed ad-server request can also be a temporary server/network error.
-        // Do not reload or keep treating that old request failure as an active blocker.
-        // Re-test the cosmetic bait after the visitor changes their browser settings.
-        window.__ultronAdScriptBlocked = false;
-
+        // Keep the blocked-script signal for this page load. Clearing it here
+        // would let a visitor bypass the gate while Shields are still enabled.
         window.setTimeout(function () {
             if (window.__ultronDetectAdBlocker()) {
                 status.textContent = "Ad blocker is still detected. Disable it for this website and try again.";
