@@ -959,11 +959,11 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
     window.__ultronPendingChannel = null;
 
     window.__ultronDetectAdBlocker = function () {
-        // Require failures from multiple distinct ad-network hosts so one
-        // unavailable ad server does not falsely lock out visitors.
-        if (window.__ultronBlockedAdHosts && window.__ultronBlockedAdHosts.size >= 2) return true;
+        // Do not use earlier ad-script load failures as a blocker signal:
+        // those failures remain cached after Brave Shields are disabled.
+        // Use the live placeholder check below for the current browser state.
 
-        // Cosmetic-filter fallback for blockers that hide ad placeholders.
+        // Cosmetic-filter check for blockers that hide ad placeholders.
         const bait = document.createElement("div");
         bait.className = "adsbox ad-banner ad-placement advertisement text-ad";
         bait.setAttribute("aria-hidden", "true");
