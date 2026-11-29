@@ -389,13 +389,14 @@
     }
 
     async function openPlayer(list, index) {
-      // Anti-adblock gate: keep every existing playback route behind this check.
-      if (window.__ultronAllowPlaybackOnce) {
-        window.__ultronAllowPlaybackOnce = false;
-      } else if (typeof window.__ultronDetectAdBlocker === 'function' && window.__ultronDetectAdBlocker()) {
-        window.__ultronPendingChannel = [list, index];
-        window.__ultronShowAdblockMessage();
-        return;
+      // Verify ad-block status once per page; do not re-test during channel switching.
+      if (!window.__ultronAdblockVerified) {
+        if (typeof window.__ultronDetectAdBlocker === 'function' && window.__ultronDetectAdBlocker()) {
+          window.__ultronPendingChannel = [list, index];
+          window.__ultronShowAdblockMessage();
+          return;
+        }
+        window.__ultronAdblockVerified = true;
       }
       if (!Array.isArray(list) || list.length === 0 || index == null || index < 0 || index >= list.length) return;
       
@@ -994,12 +995,12 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
 
             const channel = window.__ultronPendingChannel;
             window.__ultronPendingChannel = null;
+            // Remember the successful check for all later channel changes.
+            window.__ultronAdblockVerified = true;
             hideMessage();
             retryButton.disabled = false;
 
             if (channel && typeof window.openPlayer === "function") {
-                // Allow exactly this retry through the guard in openPlayer().
-                window.__ultronAllowPlaybackOnce = true;
                 window.openPlayer(channel[0], channel[1]);
             }
         }, 350);
