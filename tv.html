@@ -770,6 +770,364 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
 <!-- ========================================================= -->
 
 
+<!-- ========================================================= -->
+<!-- ULTRON ANTI-ADBLOCK ACCESS PROTECTION -->
+<!-- Detects blocked advertising elements before channel playback -->
+<!-- ========================================================= -->
+
+<style>
+#ultronAdblockOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999999;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(2, 6, 23, 0.96);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+
+#ultronAdblockOverlay.active {
+    display: flex;
+}
+
+.ultron-adblock-card {
+    width: 100%;
+    max-width: 440px;
+    padding: 30px 24px;
+    text-align: center;
+    border: 1px solid rgba(255, 204, 0, 0.35);
+    border-radius: 22px;
+    background: linear-gradient(145deg, #172033, #080e1c);
+    box-shadow: 0 25px 80px rgba(0,0,0,.65);
+    color: #fff;
+    animation: ultronAdblockAppear .3s ease;
+}
+
+@keyframes ultronAdblockAppear {
+    from {
+        opacity: 0;
+        transform: translateY(18px) scale(.97);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.ultron-adblock-icon {
+    width: 75px;
+    height: 75px;
+    margin: 0 auto 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(255, 204, 0, .12);
+    border: 1px solid rgba(255, 204, 0, .35);
+    color: #ffcc00;
+    font-size: 32px;
+}
+
+.ultron-adblock-card h2 {
+    font-size: 23px;
+    font-weight: 700;
+    color: #ffcc00;
+    margin-bottom: 12px;
+}
+
+.ultron-adblock-card p {
+    color: #cbd5e1;
+    font-size: 14px;
+    line-height: 1.8;
+    margin-bottom: 15px;
+}
+
+.ultron-adblock-note {
+    padding: 12px;
+    border-radius: 10px;
+    background: rgba(255,255,255,.05);
+    color: #94a3b8;
+    font-size: 12px;
+    margin: 18px 0;
+}
+
+#ultronAdblockRetry {
+    width: 100%;
+    padding: 14px 18px;
+    border: none;
+    border-radius: 11px;
+    background: #ffcc00;
+    color: #111827;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: .2s;
+}
+
+#ultronAdblockRetry:hover {
+    background: #f59e0b;
+    transform: translateY(-2px);
+}
+
+#ultronAdblockStatus {
+    display: block;
+    min-height: 20px;
+    margin-top: 13px;
+    font-size: 12px;
+    color: #fbbf24;
+}
+
+@media(max-width:480px) {
+    .ultron-adblock-card {
+        padding: 25px 19px;
+    }
+
+    .ultron-adblock-card h2 {
+        font-size: 21px;
+    }
+}
+</style>
+
+<!-- ANTI-ADBLOCK MESSAGE -->
+<div id="ultronAdblockOverlay" aria-hidden="true">
+    <div class="ultron-adblock-card">
+
+        <div class="ultron-adblock-icon">
+            <i class="fas fa-shield-alt"></i>
+        </div>
+
+        <h2>Ad Blocker Detected!</h2>
+
+        <p>
+            We noticed that an ad blocker or content-blocking
+            feature may be interfering with advertisements on
+            this website.
+        </p>
+
+        <p>
+            Advertising helps us maintain and provide our
+            Live TV streaming service.
+        </p>
+
+        <div class="ultron-adblock-note">
+            Please disable your ad blocker for this website
+            and then click the button below to check again.
+            Your channels will become available when the
+            check passes.
+        </div>
+
+        <button id="ultronAdblockRetry" type="button">
+            <i class="fas fa-sync-alt"></i>
+            &nbsp; Check Again
+        </button>
+
+        <span id="ultronAdblockStatus" aria-live="polite"></span>
+
+    </div>
+</div>
+
+<script>
+(function () {
+
+    "use strict";
+
+    const overlay = document.getElementById(
+        "ultronAdblockOverlay"
+    );
+
+    const retryButton = document.getElementById(
+        "ultronAdblockRetry"
+    );
+
+    const status = document.getElementById(
+        "ultronAdblockStatus"
+    );
+
+    let pendingChannel = null;
+    let originalOpenPlayer = null;
+
+    /*
+    ==========================================
+    AD BLOCKER DETECTION
+    ==========================================
+    */
+
+    function detectAdBlocker() {
+
+        const bait = document.createElement("div");
+
+        bait.className =
+            "adsbox ad-banner ad-placement advertisement";
+
+        bait.setAttribute("aria-hidden", "true");
+
+        bait.style.cssText = `
+            position:absolute !important;
+            left:-10000px !important;
+            top:-10000px !important;
+            width:20px !important;
+            height:20px !important;
+            display:block !important;
+            visibility:visible !important;
+            pointer-events:none !important;
+        `;
+
+        document.body.appendChild(bait);
+
+        const computed = window.getComputedStyle(bait);
+
+        const blocked =
+            !document.body.contains(bait) ||
+            bait.offsetHeight === 0 ||
+            bait.offsetWidth === 0 ||
+            computed.display === "none" ||
+            computed.visibility === "hidden";
+
+        bait.remove();
+
+        return blocked;
+    }
+
+    /*
+    ==========================================
+    SHOW WARNING
+    ==========================================
+    */
+
+    function showAdblockMessage(args) {
+
+        pendingChannel = args;
+
+        overlay.classList.add("active");
+        overlay.setAttribute("aria-hidden", "false");
+
+        status.textContent =
+            "Disable your ad blocker and try again.";
+
+        document.body.style.overflow = "hidden";
+    }
+
+    /*
+    ==========================================
+    CLOSE WARNING
+    ==========================================
+    */
+
+    function hideAdblockMessage() {
+
+        overlay.classList.remove("active");
+        overlay.setAttribute("aria-hidden", "true");
+
+        document.body.style.overflow = "";
+
+    }
+
+    /*
+    ==========================================
+    PROTECT EXISTING MODAL PLAYER
+    ==========================================
+    */
+
+    function installPlaybackProtection() {
+
+        if (typeof window.openPlayer !== "function") {
+            return false;
+        }
+
+        if (window.openPlayer._ultronProtected) {
+            return true;
+        }
+
+        originalOpenPlayer = window.openPlayer;
+
+        const protectedPlayer = async function (list, index) {
+
+            if (detectAdBlocker()) {
+
+                showAdblockMessage([list, index]);
+
+                return;
+            }
+
+            hideAdblockMessage();
+
+            return originalOpenPlayer.apply(this, arguments);
+        };
+
+        protectedPlayer._ultronProtected = true;
+
+        window.openPlayer = protectedPlayer;
+
+        return true;
+    }
+
+    /*
+    ==========================================
+    CHECK AGAIN BUTTON
+    ==========================================
+    */
+
+    retryButton.addEventListener("click", function () {
+
+        retryButton.disabled = true;
+
+        status.textContent = "Checking your browser...";
+
+        setTimeout(function () {
+
+            if (detectAdBlocker()) {
+
+                status.textContent =
+                    "Ad blocker still detected. Please disable it for this website.";
+
+                retryButton.disabled = false;
+
+                return;
+            }
+
+            status.textContent =
+                "Check passed! Opening your channel...";
+
+            const channel = pendingChannel;
+
+            pendingChannel = null;
+
+            hideAdblockMessage();
+
+            retryButton.disabled = false;
+
+            if (channel && originalOpenPlayer) {
+                originalOpenPlayer(channel[0], channel[1]);
+            }
+
+        }, 350);
+
+    });
+
+    /*
+    ==========================================
+    INITIALIZE
+    ==========================================
+    */
+
+    if (!installPlaybackProtection()) {
+
+        console.error(
+            "ULTRON: Could not install playback protection."
+        );
+
+    }
+
+})();
+</script>
+
+<!-- ========================================================= -->
+<!-- END OF ULTRON ANTI-ADBLOCK ACCESS PROTECTION -->
+<!-- ========================================================= -->
+
 
 <!-- Disable DevTools + View Source Protection -->
 <script src="https://cdn.jsdelivr.net/npm/disable-devtool@latest"></script>
