@@ -404,13 +404,32 @@
     }
 
     async function openPlayer(list, index) {
-      // Gate every entry point here; cache only a successful check for this page session.
+      // Gate every entry point here; if this page contains stale failed-ad
+      // requests, perform one automatic clean reload before showing the warning.
       if (!window.__ultronAdblockVerified) {
         if (typeof window.__ultronDetectAdBlocker === "function" && window.__ultronDetectAdBlocker()) {
           window.__ultronPendingChannel = [list, index];
+
+          let freshCheckAttempted = false;
+          try {
+            freshCheckAttempted = sessionStorage.getItem("ultronAdblockFreshCheck") === "1";
+            if (!freshCheckAttempted) {
+              sessionStorage.setItem("ultronAdblockFreshCheck", "1");
+              const selected = Array.isArray(list) ? list[index] : null;
+              const url = new URL(window.location.href);
+              if (selected && selected.title) url.searchParams.set("channel", selected.title);
+              window.location.assign(url.toString());
+              return;
+            }
+          } catch (_) {
+            // If session storage is unavailable, fall back to the visible warning.
+          }
+
           window.__ultronShowAdblockMessage();
           return;
         }
+
+        try { sessionStorage.removeItem("ultronAdblockFreshCheck"); } catch (_) {}
         window.__ultronAdblockVerified = true;
       }
       if (!Array.isArray(list) || list.length === 0 || index == null || index < 0 || index >= list.length) return;
@@ -959,9 +978,11 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
     window.__ultronPendingChannel = null;
 
     window.__ultronDetectAdBlocker = function () {
-        // Do not use earlier ad-script load failures as a blocker signal:
-        // those failures remain cached after Brave Shields are disabled.
-        // Use the live placeholder check below for the current browser state.
+        // Multiple failed ad-network hosts indicate that network blocking is active.
+        // A one-time automatic reload in openPlayer refreshes this signal if Shields
+        // were disabled after the page had already loaded.
+
+        if (window.__ultronBlockedAdHosts && window.__ultronBlockedAdHosts.size >= 2) return true;
 
         // Cosmetic-filter check for blockers that hide ad placeholders.
         const bait = document.createElement("div");
