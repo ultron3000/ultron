@@ -389,6 +389,14 @@
     }
 
     async function openPlayer(list, index) {
+      // Anti-adblock gate: keep every existing playback route behind this check.
+      if (window.__ultronAllowPlaybackOnce) {
+        window.__ultronAllowPlaybackOnce = false;
+      } else if (typeof window.__ultronDetectAdBlocker === 'function' && window.__ultronDetectAdBlocker()) {
+        window.__ultronPendingChannel = [list, index];
+        window.__ultronShowAdblockMessage();
+        return;
+      }
       if (!Array.isArray(list) || list.length === 0 || index == null || index < 0 || index >= list.length) return;
       
       currentFiltered = list;
@@ -937,13 +945,15 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
     const retryButton = document.getElementById("ultronAdblockRetry");
     const status = document.getElementById("ultronAdblockStatus");
 
-    let pendingChannel = null;
+    window.__ultronPendingChannel = null;
 
-    function detectAdBlocker() {
+    window.__ultronDetectAdBlocker = function () {
         const bait = document.createElement("div");
-        bait.className = "adsbox ad-banner ad-placement advertisement text-ad";
+        bait.id = "ad-container";
+        bait.className = "adsbox ad-banner ad-placement advertisement adsbygoogle ad-unit";
         bait.setAttribute("aria-hidden", "true");
-        bait.style.cssText = "position:absolute!important;left:-10000px!important;top:-10000px!important;width:20px!important;height:20px!important;display:block!important;visibility:visible!important;pointer-events:none!important;";
+        // Do not force display/visibility: ad blockers hide bait using CSS selectors.
+        bait.style.cssText = "position:absolute;left:-10000px;top:-10000px;width:20px;height:20px;pointer-events:none;";
         document.body.appendChild(bait);
 
         const style = window.getComputedStyle(bait);
@@ -956,15 +966,14 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
 
         bait.remove();
         return blocked;
-    }
+    };
 
-    function showMessage(channel) {
-        pendingChannel = channel;
+    window.__ultronShowAdblockMessage = function () {
         overlay.classList.add("active");
         overlay.setAttribute("aria-hidden", "false");
-        status.textContent = "Disable your ad blocker for this website, then check again.";
+        status.textContent = "Disable your ad blocker for this website, then click Check Again.";
         document.body.style.overflow = "hidden";
-    }
+    };
 
     function hideMessage() {
         overlay.classList.remove("active");
@@ -972,45 +981,26 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
         document.body.style.overflow = "";
     }
 
-    /* Keep the existing player untouched; only gate access to it. */
-    const originalOpenPlayer = window.openPlayer;
-
-    if (typeof originalOpenPlayer === "function" && !originalOpenPlayer._ultronProtected) {
-        const protectedOpenPlayer = async function (list, index) {
-            if (detectAdBlocker()) {
-                showMessage([list, index]);
-                return;
-            }
-
-            pendingChannel = null;
-            hideMessage();
-            return originalOpenPlayer.apply(this, arguments);
-        };
-
-        protectedOpenPlayer._ultronProtected = true;
-        window.openPlayer = protectedOpenPlayer;
-    } else {
-        status.textContent = "Playback protection could not initialize. Please refresh the page.";
-    }
-
     retryButton.addEventListener("click", function () {
         retryButton.disabled = true;
         status.textContent = "Checking your browser...";
 
         window.setTimeout(function () {
-            if (detectAdBlocker()) {
+            if (window.__ultronDetectAdBlocker()) {
                 status.textContent = "Ad blocker is still detected. Disable it for this website and try again.";
                 retryButton.disabled = false;
                 return;
             }
 
-            const channel = pendingChannel;
-            pendingChannel = null;
+            const channel = window.__ultronPendingChannel;
+            window.__ultronPendingChannel = null;
             hideMessage();
             retryButton.disabled = false;
 
-            if (channel && typeof originalOpenPlayer === "function") {
-                originalOpenPlayer.apply(window, channel);
+            if (channel && typeof window.openPlayer === "function") {
+                // Allow exactly this retry through the guard in openPlayer().
+                window.__ultronAllowPlaybackOnce = true;
+                window.openPlayer(channel[0], channel[1]);
             }
         }, 350);
     });
