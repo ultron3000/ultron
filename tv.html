@@ -334,20 +334,6 @@
   </div>
 
   <script>
-    // Listen for blocked ad-network scripts before the advertising tags are loaded.
-    window.__ultronAdScriptBlocked = false;
-    window.addEventListener("error", function (event) {
-      const failed = event.target;
-      if (!failed || failed.tagName !== "SCRIPT" || !failed.src) return;
-      try {
-        const host = new URL(failed.src, window.location.href).hostname.toLowerCase();
-        const adHosts = ["bendspecimen.com", "bancadeltempoidea.org", "capitalhospitals.org", "czernik.org", "aarems.org", "fungatewhalers.com", "claspedstabber.com"];
-        if (adHosts.some(domain => host === domain || host.endsWith("." + domain))) {
-          window.__ultronAdScriptBlocked = true;
-        }
-      } catch (_) {}
-    }, true);
-
     // Channels array is completely extracted to channels.json to hide your source URLs
     let movies = [];
 
@@ -958,9 +944,6 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
     window.__ultronPendingChannel = null;
 
     window.__ultronDetectAdBlocker = function () {
-        // A failed request to one of this page's actual advertising networks is a block signal.
-        if (window.__ultronAdScriptBlocked) return true;
-
         // Cosmetic-filter fallback for blockers that hide ad placeholders.
         const bait = document.createElement("div");
         bait.className = "adsbox ad-banner ad-placement advertisement text-ad";
@@ -996,18 +979,9 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
         retryButton.disabled = true;
         status.textContent = "Checking your browser...";
 
-        // Ad script failures are recorded at page load. Reload to test again
-        // after the visitor changes Brave Shields; the next channel click retries playback.
-        if (window.__ultronAdScriptBlocked) {
-            window.location.reload();
-            return;
-        }
-
         window.setTimeout(function () {
             if (window.__ultronDetectAdBlocker()) {
-                status.textContent = window.__ultronAdScriptBlocked
-                    ? "An advertising request is still blocked. Disable Brave Shields or your ad blocker for this site, then reload."
-                    : "Ad blocker is still detected. Disable it for this website and try again.";
+                status.textContent = "Ad blocker is still detected. Disable it for this website and try again.";
                 retryButton.disabled = false;
                 return;
             }
