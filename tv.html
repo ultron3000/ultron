@@ -404,14 +404,32 @@
     }
 
     async function openPlayer(list, index) {
-      // Gate every entry point without reloading the page. A fresh network
-      // probe is performed when the user presses Check Again.
+      // Gate every entry point here; if this page contains stale failed-ad
+      // requests, perform one automatic clean reload before showing the warning.
       if (!window.__ultronAdblockVerified) {
         if (typeof window.__ultronDetectAdBlocker === "function" && window.__ultronDetectAdBlocker()) {
           window.__ultronPendingChannel = [list, index];
+
+          let freshCheckAttempted = false;
+          try {
+            freshCheckAttempted = sessionStorage.getItem("ultronAdblockFreshCheck") === "1";
+            if (!freshCheckAttempted) {
+              sessionStorage.setItem("ultronAdblockFreshCheck", "1");
+              const selected = Array.isArray(list) ? list[index] : null;
+              const url = new URL(window.location.href);
+              if (selected && selected.title) url.searchParams.set("channel", selected.title);
+              window.location.assign(url.toString());
+              return;
+            }
+          } catch (_) {
+            // If session storage is unavailable, fall back to the visible warning.
+          }
+
           window.__ultronShowAdblockMessage();
           return;
         }
+
+        try { sessionStorage.removeItem("ultronAdblockFreshCheck"); } catch (_) {}
         window.__ultronAdblockVerified = true;
       }
       if (!Array.isArray(list) || list.length === 0 || index == null || index < 0 || index >= list.length) return;
@@ -959,11 +977,12 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
     window.__ultronAdblockVerified = false;
     window.__ultronPendingChannel = null;
 
-    window.__ultronDetectAdBlocker = function (ignoreCachedNetworkFailures) {
-        // Ignore historical script failures only during the fresh Check Again probe.
-        if (!ignoreCachedNetworkFailures &&
-            window.__ultronBlockedAdHosts &&
-            window.__ultronBlockedAdHosts.size >= 2) return true;
+    window.__ultronDetectAdBlocker = function () {
+        // Multiple failed ad-network hosts indicate that network blocking is active.
+        // A one-time automatic reload in openPlayer refreshes this signal if Shields
+        // were disabled after the page had already loaded.
+
+        if (window.__ultronBlockedAdHosts && window.__ultronBlockedAdHosts.size >= 2) return true;
 
         // Cosmetic-filter check for blockers that hide ad placeholders.
         const bait = document.createElement("div");
@@ -997,59 +1016,24 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
         document.body.style.overflow = "";
     }
 
-    // Probe the same ad-network script URLs without executing them. no-cors
-    // lets us distinguish a blocked request from a normal cross-origin response.
-    const adNetworkProbeUrls = [
-        "https://bendspecimen.com/56/61/c1/5661c15aebfd7d940105d7c42e76b1cc.js",
-        "https://bancadeltempoidea.org/14/565e44d5eee19958a58343407baab82d",
-        "https://capitalhospitals.org/1/110752a01a9d540163da6fbfb98926f4",
-        "https://czernik.org/14/7fed7f6cd54e4aaf8bcebbf9e31d8fc3"
-    ];
-
-    async function hasBlockedAdNetworkRequests() {
-        const results = await Promise.all(adNetworkProbeUrls.map(async function (url) {
-            try {
-                await fetch(url, { mode: "no-cors", cache: "no-store" });
-                return false;
-            } catch (_) {
-                return true;
-            }
-        }));
-
-        return results.filter(Boolean).length >= 2;
-    }
-
     retryButton.addEventListener("click", function () {
         retryButton.disabled = true;
-        status.textContent = "Checking your browser...";
+        status.textContent = "Refreshing the browser check...";
 
-        window.setTimeout(async function () {
-            let networkBlocked = true;
+        // A failed ad-script request cannot be reliably re-tested in the same
+        // page after Shields are changed. Reload so all ad checks run afresh.
+        // Preserve the selected channel using the page's existing channel URL flow.
+        const pending = window.__ultronPendingChannel;
+        const selected = pending && Array.isArray(pending[0])
+            ? pending[0][pending[1]]
+            : null;
+        const url = new URL(window.location.href);
 
-            try {
-                networkBlocked = await hasBlockedAdNetworkRequests();
-            } catch (_) {}
+        if (selected && selected.title) {
+            url.searchParams.set("channel", selected.title);
+        }
 
-            const cosmeticBlocked = window.__ultronDetectAdBlocker(true);
-
-            if (networkBlocked || cosmeticBlocked) {
-                status.textContent = networkBlocked
-                    ? "An advertising request is still blocked. Disable Brave Shields or your ad blocker for this site, then try again."
-                    : "Ad blocker is still detected. Disable it for this website and try again.";
-                retryButton.disabled = false;
-                return;
-            }
-
-            const channel = window.__ultronPendingChannel;
-            window.__ultronPendingChannel = null;
-            window.__ultronAdblockVerified = true;
-            hideMessage();
-            retryButton.disabled = false;
-
-            if (channel && typeof window.openPlayer === "function") {
-                window.openPlayer(channel[0], channel[1]);
-            }
-        }, 350);
+        window.location.assign(url.toString());
     });
 })();
 </script>
