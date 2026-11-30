@@ -1,0 +1,222 @@
+#!/usr/bin/env node
+"use strict";
+
+/*
+ * Cloud TV SEO Autopilot
+ * - Builds one independent sitemap per verified host.
+ * - Submits each sitemap to its matching Search Console property.
+ * - Reads a 28-day Search Console performance snapshot.
+ * Uses Node.js built-ins only; no paid services or third-party packages.
+ */
+
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { execFileSync } = require("node:child_process");
+
+const ROOT = path.resolve(__dirname, "..");
+const OUTPUT = path.join(ROOT, ".seo-generated");
+const SITEMAP_NAME = {
+  "cloudtv.store": "sitemap-cloudtv-store.xml",
+  "cloudtv.site.je": "sitemap-cloudtv-site-je.xml",
+  "cloudtv.free.je": "sitemap-cloudtv-free-je.xml",
+  "ultron3000.infinityfree.me": "sitemap-ultron3000-infinityfree-me.xml"
+};
+const PROPERTIES = [
+  { host: "cloudtv.store", siteUrl: "https://cloudtv.store/" },
+  { host: "cloudtv.site.je", siteUrl: "sc-domain:cloudtv.site.je" },
+  { host: "cloudtv.free.je", siteUrl: "sc-domain:cloudtv.free.je" },
+  { host: "ultron3000.infinityfree.me", siteUrl: "https://ultron3000.infinityfree.me/" }
+];
+const EXCLUDED = new Set([
+  "search.html", "search1.html", "test.html", "tv.html", "upload.html"
+]);
+
+function log(message) {
+  process.stdout.write("[Cloud TV SEO] " + message + "\n");
+}
+function xmlEscape(value) {
+  return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+function getHtmlFiles() {
+  const raw = execFileSync("git", ["ls-files", "-z", "--", "*.html"], {
+    cwd: ROOT, encoding: "utf8"
+  });
+  return raw.split("\0").filter(Boolean).map(p => p.replace(/\\/g, "/"))
+    .filter(p => !p.startsWith("."))
+    .filter(p => !EXCLUDED.has(path.posix.basename(p).toLowerCase()))
+    .filter(p => fs.existsSync(path.join(ROOT, p)))
+    .filter(p => {
+      const html = fs.readFileSync(path.join(ROOT, p), "utf8");
+      return !/<meta\b[^>]*(?:name|property)\s*=\s*["']robots["'][^>]*content\s*=\s*["'][^"']*noindex/i.test(html) &&
+        !/<meta\b[^>]*content\s*=\s*["'][^"']*noindex[^"']*["'][^>]*(?:name|property)\s*=\s*["']robots["']/i.test(html);
+    })
+    .sort();
+}
+function pageUrl(host, file) {
+  if (file === "index.html") return "https://" + host + "/";
+  const encoded = file.split("/").map(encodeURIComponent).join("/");
+  return "https://" + host + "/" + encoded;
+}
+function buildSitemaps() {
+  const files = getHtmlFiles();
+  if (!files.length) throw new Error("No tracked HTML pages were found; refusing to publish an empty sitemap.");
+  if (files.length > 50000) throw new Error("More than 50,000 HTML pages; sitemap index support is required.");
+  fs.mkdirSync(OUTPUT, { recursive: true });
+
+  const result = {};
+  for (const property of PROPERTIES) {
+    const urls = files.map(file => pageUrl(property.host, file));
+    if (new Set(urls).size !== urls.length) throw new Error("Duplicate URLs found for " + property.host);
+    const body = '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+      urls.map(url => "  <url><loc>" + xmlEscape(url) + "</loc></url>").join("\n") +
+      "\n</urlset>\n";
+    const outputPath = path.join(OUTPUT, SITEMAP_NAME[property.host]);
+    fs.writeFileSync(outputPath, body, "utf8");
+    result[property.host] = { path: outputPath, sitemapUrl: "https://" + property.host + "/" + SITEMAP_NAME[property.host], count: urls.length };
+    log(property.host + ": generated " + urls.length + " URLs");
+  }
+  return result;
+}
+
+function base64url(value) {
+  return Buffer.from(value).toString("base64").replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+async function getAccessToken() {
+  const raw = process.env.GSC_SERVICE_ACCOUNT_JSON;
+  if (!raw) throw new Error("Missing GSC_SERVICE_ACCOUNT_JSON GitHub Actions secret.");
+  const account = JSON.parse(raw);
+  if (!account.client_email || !account.private_key || !account.project_id) {
+    throw new Error("The service-account JSON is missing required fields.");
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claims = base64url(JSON.stringify({
+    iss: account.client_email,
+    scope: "https://www.googleapis.com/auth/webmasters",
+    aud: "https://oauth2.googleapis.com/token",
+    iat: now,
+    exp: now + 3600
+  }));
+  const unsigned = header + "." + claims;
+  const signer = crypto.createSign("RSA-SHA256");
+  signer.update(unsigned);
+  signer.end();
+  const assertion = unsigned + "." + signer.sign(account.private_key, "base64url");
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion
+    })
+  });
+  const payload = await response.json();
+  if (!response.ok || !payload.access_token) {
+    throw new Error("Google OAuth token request failed (" + response.status + "): " + JSON.stringify(payload));
+  }
+  return payload.access_token;
+}
+async function googleRequest(url, token, options) {
+  const response = await fetch(url, {
+    ...options,
+    headers: { authorization: "Bearer " + token, ...(options && options.headers || {}) }
+  });
+  const body = await response.text();
+  if (!response.ok) throw new Error("Google API " + response.status + " for " + url + ": " + body.slice(0, 1200));
+  if (!body) return {};
+  try { return JSON.parse(body); } catch (_) { return { raw: body }; }
+}
+function isoDate(date) {
+  return date.toISOString().slice(0, 10);
+}
+async function submitAndReport() {
+  const generated = {};
+  for (const property of PROPERTIES) {
+    const filePath = path.join(OUTPUT, SITEMAP_NAME[property.host]);
+    if (!fs.existsSync(filePath)) throw new Error("Missing generated sitemap for " + property.host);
+    generated[property.host] = {
+      sitemapUrl: "https://" + property.host + "/" + SITEMAP_NAME[property.host],
+      count: (fs.readFileSync(filePath, "utf8").match(/<url>/g) || []).length
+    };
+  }
+
+  const token = await getAccessToken();
+  const sites = await googleRequest("https://www.googleapis.com/webmasters/v3/sites", token, { method: "GET" });
+  const owned = new Set((sites.siteEntry || []).map(entry => entry.siteUrl));
+  for (const property of PROPERTIES) {
+    if (!owned.has(property.siteUrl)) {
+      throw new Error("Search Console API does not list the expected property for " + property.host +
+        ". Expected exact property: " + property.siteUrl + ". Check service-account Owner access.");
+    }
+  }
+
+  const end = new Date(Date.now() - 3 * 86400000);
+  const start = new Date(end.getTime() - 27 * 86400000);
+  const report = {
+    generatedAt: new Date().toISOString(),
+    reportingWindow: { startDate: isoDate(start), endDate: isoDate(end), note: "Search Console data is delayed; the latest three days are excluded." },
+    domains: []
+  };
+
+  for (const property of PROPERTIES) {
+    const sitemapUrl = generated[property.host].sitemapUrl;
+    const submitUrl = "https://www.googleapis.com/webmasters/v3/sites/" +
+      encodeURIComponent(property.siteUrl) + "/sitemaps/" + encodeURIComponent(sitemapUrl);
+    await googleRequest(submitUrl, token, { method: "PUT" });
+    log("Google accepted sitemap submission for " + property.host + " (" + generated[property.host].count + " URLs)");
+
+    const analyticsUrl = "https://www.googleapis.com/webmasters/v3/sites/" +
+      encodeURIComponent(property.siteUrl) + "/searchAnalytics/query";
+    let metrics = null;
+    try {
+      metrics = await googleRequest(analyticsUrl, token, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          startDate: isoDate(start),
+          endDate: isoDate(end),
+          rowLimit: 1
+        })
+      });
+    } catch (error) {
+      log("Performance query warning for " + property.host + ": " + error.message);
+    }
+    const row = metrics && metrics.rows && metrics.rows[0] || {};
+    report.domains.push({
+      host: property.host,
+      property: property.siteUrl,
+      sitemap: sitemapUrl,
+      submittedUrls: generated[property.host].count,
+      clicks: row.clicks || 0,
+      impressions: row.impressions || 0,
+      ctr: row.ctr || 0,
+      averagePosition: row.position || 0
+    });
+  }
+
+  const reportPath = path.join(OUTPUT, "search-console-performance.json");
+  fs.writeFileSync(reportPath, JSON.stringify(report, null, 2) + "\n", "utf8");
+  log("Completed all four sitemap submissions and saved the Search Console performance snapshot.");
+  for (const item of report.domains) {
+    log(item.host + " | clicks " + item.clicks + " | impressions " + item.impressions +
+      " | CTR " + (item.ctr * 100).toFixed(2) + "% | avg position " + item.averagePosition.toFixed(1));
+  }
+}
+
+async function main() {
+  const mode = process.argv[2] || "generate";
+  if (mode === "generate") {
+    buildSitemaps();
+  } else if (mode === "submit") {
+    await submitAndReport();
+  } else {
+    throw new Error("Unknown mode: " + mode + ". Use generate or submit.");
+  }
+}
+main().catch(error => {
+  process.stderr.write("[Cloud TV SEO] ERROR: " + error.stack + "\n");
+  process.exitCode = 1;
+});
