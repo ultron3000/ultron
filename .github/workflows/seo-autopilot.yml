@@ -1,0 +1,143 @@
+name: Cloud TV SEO Autopilot
+
+on:
+  workflow_run:
+    workflows: ["Deploy Ultron to InfinityFree"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "19 2 * * *"
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: cloudtv-seo-autopilot
+  cancel-in-progress: false
+
+jobs:
+  autopilot:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Generate independent sitemaps for all four domains
+        run: node scripts/seo-autopilot.js generate
+
+      - name: Publish the cloudtv.store sitemap to GitHub Pages
+        id: primary
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE=".seo-generated/sitemap-cloudtv-store.xml"
+          TARGET="sitemap-cloudtv-store.xml"
+          if [[ -f "$TARGET" ]] && cmp -s "$SOURCE" "$TARGET"; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "cloudtv.store sitemap is already current."
+          else
+            cp "$SOURCE" "$TARGET"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add "$TARGET"
+            git commit -m "chore(seo): refresh cloudtv.store sitemap"
+            git push origin main
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Updated the primary-domain sitemap. A deployment will run before mirror sitemaps are uploaded."
+          fi
+
+      - name: Trigger the existing deployment after a primary sitemap update
+        if: steps.primary.outputs.changed == 'true'
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: gh workflow run deploy.yml --ref main
+
+      - name: Wait for the primary sitemap to be publicly available
+        if: steps.primary.outputs.changed != 'true'
+        run: |
+          set -euo pipefail
+          URL="https://cloudtv.store/sitemap-cloudtv-store.xml"
+          for attempt in $(seq 1 18); do
+            CODE="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$URL" || true)"
+            if [[ "$CODE" == "200" ]]; then
+              echo "Primary sitemap is publicly available."
+              exit 0
+            fi
+            echo "Waiting for cloudtv.store sitemap (HTTP $CODE), attempt $attempt/18..."
+            sleep 10
+          done
+          echo "Primary sitemap did not become publicly available; stopping before submitting any sitemap."
+          exit 1
+
+      - name: Upload independent sitemap to cloudtv.site.je
+        if: steps.primary.outputs.changed != 'true'
+        env:
+          FTP_USERNAME: \${{ secrets.FTP_USERNAME_SITEJE }}
+          FTP_PASSWORD: \${{ secrets.FTP_PASSWORD_SITEJE }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --ftp-pasv --user "$FTP_USERNAME:$FTP_PASSWORD" \
+            --upload-file ".seo-generated/sitemap-cloudtv-site-je.xml" \
+            "ftp://ftpupload.net/htdocs/sitemap-cloudtv-site-je.xml"
+
+      - name: Upload independent sitemap to cloudtv.free.je
+        if: steps.primary.outputs.changed != 'true'
+        env:
+          FTP_USERNAME: \${{ secrets.FTP_USERNAME_FREE }}
+          FTP_PASSWORD: \${{ secrets.FTP_PASSWORD_FREE }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --ftp-pasv --user "$FTP_USERNAME:$FTP_PASSWORD" \
+            --upload-file ".seo-generated/sitemap-cloudtv-free-je.xml" \
+            "ftp://ftpupload.net/htdocs/sitemap-cloudtv-free-je.xml"
+
+      - name: Upload independent sitemap to ultron3000.infinityfree.me
+        if: steps.primary.outputs.changed != 'true'
+        env:
+          FTP_USERNAME: \${{ secrets.FTP_USERNAME_INFINITY }}
+          FTP_PASSWORD: \${{ secrets.FTP_PASSWORD_INFINITY }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --ftp-pasv --user "$FTP_USERNAME:$FTP_PASSWORD" \
+            --upload-file ".seo-generated/sitemap-ultron3000-infinityfree-me.xml" \
+            "ftp://ftpupload.net/htdocs/sitemap-ultron3000-infinityfree-me.xml"
+
+      - name: Verify all four public sitemaps
+        if: steps.primary.outputs.changed != 'true'
+        run: |
+          set -euo pipefail
+          for URL in \
+            "https://cloudtv.store/sitemap-cloudtv-store.xml" \
+            "https://cloudtv.site.je/sitemap-cloudtv-site-je.xml" \
+            "https://cloudtv.free.je/sitemap-cloudtv-free-je.xml" \
+            "https://ultron3000.infinityfree.me/sitemap-ultron3000-infinityfree-me.xml"; do
+            CODE="$(curl -fsS -o /dev/null -w '%{http_code}' --max-time 30 "$URL")"
+            [[ "$CODE" == "200" ]] || { echo "Sitemap check failed: $URL (HTTP $CODE)"; exit 1; }
+            echo "Verified $URL"
+          done
+
+      - name: Submit all four sitemaps and collect Search Console metrics
+        if: steps.primary.outputs.changed != 'true'
+        env:
+          GSC_SERVICE_ACCOUNT_JSON: \${{ secrets.GSC_SERVICE_ACCOUNT_JSON }}
+        run: node scripts/seo-autopilot.js submit
+
+      - name: Save the daily Search Console snapshot
+        if: always() && steps.primary.outputs.changed != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloud-tv-search-console-report
+          path: .seo-generated/
+          if-no-files-found: ignore
+          retention-days: 30
