@@ -113,7 +113,7 @@ jobs:
             --upload-file ".seo-generated/sitemap-ultron3000-infinityfree-me.xml" \
             "ftp://ftpupload.net/htdocs/sitemap-ultron3000-infinityfree-me.xml"
 
-      - name: Verify all four public sitemaps
+      - name: Verify all four public sitemaps (retry transient host errors)
         if: steps.primary.outputs.changed != 'true'
         run: |
           set -euo pipefail
@@ -122,8 +122,17 @@ jobs:
             "https://cloudtv.site.je/sitemap-cloudtv-site-je.xml" \
             "https://cloudtv.free.je/sitemap-cloudtv-free-je.xml" \
             "https://ultron3000.infinityfree.me/sitemap-ultron3000-infinityfree-me.xml"; do
-            CODE="$(curl -fsS -o /dev/null -w '%{http_code}' --max-time 30 "$URL")"
-            [[ "$CODE" == "200" ]] || { echo "Sitemap check failed: $URL (HTTP $CODE)"; exit 1; }
+            VERIFIED=false
+            for attempt in $(seq 1 5); do
+              CODE="$(curl --retry 3 --retry-all-errors --retry-delay 2 -sS -o /dev/null -w '%{http_code}' --connect-timeout 15 --max-time 60 "$URL" || true)"
+              if [[ "$CODE" == "200" ]]; then
+                VERIFIED=true
+                break
+              fi
+              echo "Temporary sitemap check failure for $URL (HTTP $CODE), attempt $attempt/5."
+              sleep 5
+            done
+            [[ "$VERIFIED" == "true" ]] || { echo "Sitemap check failed after retries: $URL"; exit 1; }
             echo "Verified $URL"
           done
 
@@ -141,3 +150,4 @@ jobs:
           path: .seo-generated/
           if-no-files-found: ignore
           retention-days: 30
+          include-hidden-files: true
