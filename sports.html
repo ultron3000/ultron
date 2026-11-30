@@ -292,13 +292,19 @@
       <button class="category-tab px-4 py-2 rounded-full border border-gray-700 text-gray-300" data-category="kid">KIDS</button>
       <button class="category-tab px-4 py-2 rounded-full border border-gray-700 text-gray-300" data-category="music">Music</button>
       <button class="category-tab px-4 py-2 rounded-full border border-gray-700 text-gray-300" data-category="news">News</button>
-
     </div>
 
     <!-- Main Grid -->
     <div id="movies" class="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-4 mb-12"></div>
 
-
+    <!-- Footer -->
+    <div class="border-t border-gray-800 mt-12 pt-6 text-center text-gray-500">
+      <a href="#" class="text-gray-400 hover:text-yellow-400 transition px-3"><i class="fab fa-facebook-f"></i></a>
+      <a href="#" class="text-gray-400 hover:text-yellow-400 transition px-3"><i class="fab fa-twitter"></i></a>
+      <a href="https://www.instagram.com/stark_4152/reels" class="text-gray-400 hover:text-yellow-400 transition px-3"><i class="fab fa-instagram"></i></a>
+      <a href="https://www.youtube.com/channel/UCD9dGWVkAjrdm3D_7gkbi2g" class="text-gray-400 hover:text-yellow-400 transition px-3"><i class="fab fa-youtube"></i></a>
+    </div>
+  </div>
 
   <!-- Playback Modal -->
   <div id="playbackModal" class="modal-backdrop" aria-hidden="true">
@@ -328,6 +334,21 @@
   </div>
 
   <script>
+    // Track distinct ad-network hosts that fail. A single failed ad server can
+    // be a temporary network/server issue, not proof that an ad blocker is active.
+    window.__ultronBlockedAdHosts = new Set();
+    window.addEventListener("error", function (event) {
+      const failed = event.target;
+      if (!failed || failed.tagName !== "SCRIPT" || !failed.src) return;
+      try {
+        const host = new URL(failed.src, window.location.href).hostname.toLowerCase();
+        const adHosts = ["bendspecimen.com", "bancadeltempoidea.org", "capitalhospitals.org", "czernik.org", "aarems.org", "fungatewhalers.com", "claspedstabber.com"];
+        if (adHosts.some(domain => host === domain || host.endsWith("." + domain))) {
+          window.__ultronBlockedAdHosts.add(host);
+        }
+      } catch (_) {}
+    }, true);
+
     // Channels array is completely extracted to channels.json to hide your source URLs
     let movies = [];
 
@@ -383,6 +404,17 @@
     }
 
     async function openPlayer(list, index) {
+      // Gate playback without changing the page URL or reloading on channel click.
+      // The Check Again button performs the fresh reload after Shields are changed.
+      if (!window.__ultronAdblockVerified) {
+        if (typeof window.__ultronDetectAdBlocker === "function" && window.__ultronDetectAdBlocker()) {
+          window.__ultronPendingChannel = [list, index];
+          window.__ultronShowAdblockMessage();
+          return;
+        }
+
+        window.__ultronAdblockVerified = true;
+      }
       if (!Array.isArray(list) || list.length === 0 || index == null || index < 0 || index >= list.length) return;
       
       currentFiltered = list;
@@ -432,7 +464,7 @@
       }
 
       // Live TV web frame links handler logic block
-      if (lc.includes('waptv.wapka.xyz') || lc.includes('tv4wab.pages.dev') || lc.includes('tv4wav1.pages.dev') || lc.includes('trend48.st') || lc.includes('trend8.st') || lc.includes('24spn-webhost8.blogspot.com') ||
+      if (lc.includes('waptv.wapka.xyz') || lc.includes('tv4wab.pages.dev') || lc.includes('tv4wav1.pages.dev') || lc.includes('trend8.st') || lc.includes('trend48.st') || lc.includes('24spn-webhost8.blogspot.com') ||
           lc.includes('livesportz.cfd') || lc.includes('tvwap.pages.dev') || lc.includes('sonucdn-v3.pages.dev') || lc.includes('live4wab.pages.dev') ||
           lc.includes('joplay.lrl45.workers.dev') || lc.includes('jiogo.pages.dev') || lc.includes('tvgotk.wapka.site') || 
           lc.includes('dood') || lc.includes('vidcdn') || lc.includes('ok.ru') || lc.includes('livecricketsl.cc.nf')) {
@@ -614,8 +646,24 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
       }
     }
 
-    // Initial lifecycle trigger execution load
-    loadChannelsData();
+    // Restore a channel selected before the anti-adblock refresh without changing
+    // the URL. Keep support for legitimate direct channel links from universal search.
+    loadChannelsData().then(() => {
+      let pendingChannelTitle = null;
+      try {
+        pendingChannelTitle = sessionStorage.getItem("ultronPendingChannelTitle");
+        if (pendingChannelTitle) sessionStorage.removeItem("ultronPendingChannelTitle");
+      } catch (_) {}
+
+      const requestedChannel = new URLSearchParams(window.location.search).get('channel');
+      const channelToOpen = pendingChannelTitle || requestedChannel;
+
+      if (channelToOpen) {
+        const target = channelToOpen.trim().toLocaleLowerCase();
+        const index = movies.findIndex(channel => (channel.title || '').trim().toLocaleLowerCase() === target);
+        if (index >= 0) openPlayer(movies, index);
+      }
+    });
 
     document.getElementById('searchBar').addEventListener('input', function() {
       const searchTerm = this.value.toLowerCase();
@@ -631,7 +679,8 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
       });
     });
   </script>
-  <!-- ========================================================= -->
+  
+<!-- ========================================================= -->
 <!-- COMPLETE ADSTERRA ADS BLOCK -->
 <!-- FOR ultron3000.infinityfree.me, cloudtv.store, cloudtv.free.je & cloudtv.site.je -->
 <!-- COPY & PASTE BEFORE </body> -->
@@ -756,7 +805,234 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
 <!-- ========================================================= -->
 
 
+<!-- ========================================================= -->
+<!-- ULTRON ANTI-ADBLOCK ACCESS PROTECTION -->
+<!-- Detects blocked advertising elements before channel playback -->
+<!-- ========================================================= -->
 
+<style>
+#ultronAdblockOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999999;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(2, 6, 23, 0.96);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+
+#ultronAdblockOverlay.active {
+    display: flex;
+}
+
+.ultron-adblock-card {
+    width: 100%;
+    max-width: 440px;
+    padding: 30px 24px;
+    text-align: center;
+    border: 1px solid rgba(255, 204, 0, 0.35);
+    border-radius: 22px;
+    background: linear-gradient(145deg, #172033, #080e1c);
+    box-shadow: 0 25px 80px rgba(0,0,0,.65);
+    color: #fff;
+    animation: ultronAdblockAppear .3s ease;
+}
+
+@keyframes ultronAdblockAppear {
+    from {
+        opacity: 0;
+        transform: translateY(18px) scale(.97);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.ultron-adblock-icon {
+    width: 75px;
+    height: 75px;
+    margin: 0 auto 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(255, 204, 0, .12);
+    border: 1px solid rgba(255, 204, 0, .35);
+    color: #ffcc00;
+    font-size: 32px;
+}
+
+.ultron-adblock-card h2 {
+    font-size: 23px;
+    font-weight: 700;
+    color: #ffcc00;
+    margin-bottom: 12px;
+}
+
+.ultron-adblock-card p {
+    color: #cbd5e1;
+    font-size: 14px;
+    line-height: 1.8;
+    margin-bottom: 15px;
+}
+
+.ultron-adblock-note {
+    padding: 12px;
+    border-radius: 10px;
+    background: rgba(255,255,255,.05);
+    color: #94a3b8;
+    font-size: 12px;
+    margin: 18px 0;
+}
+
+#ultronAdblockRetry {
+    width: 100%;
+    padding: 14px 18px;
+    border: none;
+    border-radius: 11px;
+    background: #ffcc00;
+    color: #111827;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: .2s;
+}
+
+#ultronAdblockRetry:hover {
+    background: #f59e0b;
+    transform: translateY(-2px);
+}
+
+#ultronAdblockStatus {
+    display: block;
+    min-height: 20px;
+    margin-top: 13px;
+    font-size: 12px;
+    color: #fbbf24;
+}
+
+@media(max-width:480px) {
+    .ultron-adblock-card {
+        padding: 25px 19px;
+    }
+
+    .ultron-adblock-card h2 {
+        font-size: 21px;
+    }
+}
+</style>
+
+<!-- ANTI-ADBLOCK MESSAGE -->
+<div id="ultronAdblockOverlay" aria-hidden="true">
+    <div class="ultron-adblock-card">
+
+        <div class="ultron-adblock-icon">
+            <i class="fas fa-shield-alt"></i>
+        </div>
+
+        <h2>Ad Blocker Detected!</h2>
+
+        <p>
+            We noticed that an ad blocker or content-blocking
+            feature is enabled.
+        </p>
+
+        <div class="ultron-adblock-note">
+            Please disable your ad blocker for this website
+            and then click the button below to check again.
+            Your channels will become available when the
+            check passes.
+        </div>
+
+        <button id="ultronAdblockRetry" type="button">
+            <i class="fas fa-sync-alt"></i>
+            &nbsp; Check Again
+        </button>
+
+        <span id="ultronAdblockStatus" aria-live="polite"></span>
+
+    </div>
+</div>
+
+<script>
+(function () {
+    "use strict";
+
+    const overlay = document.getElementById("ultronAdblockOverlay");
+    const retryButton = document.getElementById("ultronAdblockRetry");
+    const status = document.getElementById("ultronAdblockStatus");
+
+    window.__ultronAdblockVerified = false;
+    window.__ultronPendingChannel = null;
+
+    window.__ultronDetectAdBlocker = function () {
+        // Multiple failed ad-network hosts indicate that network blocking is active.
+        // A one-time automatic reload in openPlayer refreshes this signal if Shields
+        // were disabled after the page had already loaded.
+
+        if (window.__ultronBlockedAdHosts && window.__ultronBlockedAdHosts.size >= 4) return true;
+
+        // Cosmetic-filter check for blockers that hide ad placeholders.
+        const bait = document.createElement("div");
+        bait.className = "adsbox ad-banner ad-placement advertisement text-ad";
+        bait.setAttribute("aria-hidden", "true");
+        // Keep display and visibility unset so content blockers can identify this bait.
+        bait.style.cssText = "position:absolute;left:-10000px;top:-10000px;width:20px;height:20px;pointer-events:none;";
+        document.body.appendChild(bait);
+
+        const style = window.getComputedStyle(bait);
+        const blocked = !document.body.contains(bait) ||
+            bait.offsetWidth === 0 ||
+            bait.offsetHeight === 0 ||
+            style.display === "none" ||
+            style.visibility === "hidden";
+
+        bait.remove();
+        return blocked;
+    };
+
+    window.__ultronShowAdblockMessage = function () {
+        overlay.classList.add("active");
+        overlay.setAttribute("aria-hidden", "false");
+        status.textContent = "Disable your ad blocker for this website, then click Check Again.";
+        document.body.style.overflow = "hidden";
+    };
+
+    function hideMessage() {
+        overlay.classList.remove("active");
+        overlay.setAttribute("aria-hidden", "true");
+        document.body.style.overflow = "";
+    }
+
+    retryButton.addEventListener("click", function () {
+        retryButton.disabled = true;
+        status.textContent = "Refreshing the browser check...";
+
+        // Remember the selected channel for this tab only. Reload the exact
+        // current URL, just as the sports player does, without adding query text.
+        const pending = window.__ultronPendingChannel;
+        const selected = pending && Array.isArray(pending[0])
+            ? pending[0][pending[1]]
+            : null;
+
+        try {
+            if (selected && selected.title) {
+                sessionStorage.setItem("ultronPendingChannelTitle", selected.title);
+            }
+        } catch (_) {}
+
+        window.location.reload();
+    });
+})();
+</script>
+
+<!-- ========================================================= -->
+<!-- END OF ULTRON ANTI-ADBLOCK ACCESS PROTECTION -->
+<!-- ========================================================= -->
 
 
 <!-- Disable DevTools + View Source Protection -->
