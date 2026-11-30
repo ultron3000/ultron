@@ -168,6 +168,21 @@ async function submitAndReport() {
     await googleRequest(submitUrl, token, { method: "PUT" });
     log("Google accepted sitemap submission for " + property.host + " (" + generated[property.host].count + " URLs)");
 
+    // Read back Google's processing metadata immediately after submission.
+    try {
+      const status = await googleRequest(submitUrl, token, { method: "GET" });
+      log("Google sitemap status for " + property.host + ": " + JSON.stringify({
+        isPending: status.isPending,
+        lastSubmitted: status.lastSubmitted,
+        lastDownloaded: status.lastDownloaded,
+        warnings: status.warnings,
+        errors: status.errors,
+        contents: status.contents
+      }));
+    } catch (error) {
+      log("Sitemap was accepted for " + property.host + ", but its immediate status could not yet be read: " + error.message);
+    }
+
     const analyticsUrl = "https://www.googleapis.com/webmasters/v3/sites/" +
       encodeURIComponent(property.siteUrl) + "/searchAnalytics/query";
     let metrics = null;
