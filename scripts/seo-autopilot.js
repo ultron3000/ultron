@@ -229,7 +229,7 @@ async function inspectSubmittedUrls(token) {
   for (const property of PROPERTIES) {
     const sitemapPath = path.join(OUTPUT, SITEMAP_NAME[property.host]);
     const xml = fs.readFileSync(sitemapPath, "utf8");
-    const urls = [...xml.matchAll(/<loc>([\\s\\S]*?)<\\/loc>/g)].map(match =>
+    const urls = [...xml.matchAll(/<loc>([\s\S]*?)<\/loc>/g)].map(match =>
       match[1].replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
         .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
     );
@@ -278,7 +278,7 @@ async function inspectSubmittedUrls(token) {
     generatedAt: new Date().toISOString(),
     note: "Rotating URL Inspection API checks; inspection reports current Google-known status and does not request indexing.",
     results: output
-  }, null, 2) + "\\n", "utf8");
+  }, null, 2) + "\n", "utf8");
   const summary = {};
   for (const item of output) {
     const key = item.host + " | " + item.verdict;
