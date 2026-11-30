@@ -404,32 +404,15 @@
     }
 
     async function openPlayer(list, index) {
-      // Gate every entry point here; if this page contains stale failed-ad
-      // requests, perform one automatic clean reload before showing the warning.
+      // Gate playback without changing the page URL or reloading on channel click.
+      // The Check Again button performs the fresh reload after Shields are changed.
       if (!window.__ultronAdblockVerified) {
         if (typeof window.__ultronDetectAdBlocker === "function" && window.__ultronDetectAdBlocker()) {
           window.__ultronPendingChannel = [list, index];
-
-          let freshCheckAttempted = false;
-          try {
-            freshCheckAttempted = sessionStorage.getItem("ultronAdblockFreshCheck") === "1";
-            if (!freshCheckAttempted) {
-              sessionStorage.setItem("ultronAdblockFreshCheck", "1");
-              const selected = Array.isArray(list) ? list[index] : null;
-              const url = new URL(window.location.href);
-              if (selected && selected.title) url.searchParams.set("channel", selected.title);
-              window.location.assign(url.toString());
-              return;
-            }
-          } catch (_) {
-            // If session storage is unavailable, fall back to the visible warning.
-          }
-
           window.__ultronShowAdblockMessage();
           return;
         }
 
-        try { sessionStorage.removeItem("ultronAdblockFreshCheck"); } catch (_) {}
         window.__ultronAdblockVerified = true;
       }
       if (!Array.isArray(list) || list.length === 0 || index == null || index < 0 || index >= list.length) return;
@@ -663,11 +646,20 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
       }
     }
 
-    // Initial lifecycle trigger execution load; support direct channel links from universal search.
+    // Restore a channel selected before the anti-adblock refresh without changing
+    // the URL. Keep support for legitimate direct channel links from universal search.
     loadChannelsData().then(() => {
+      let pendingChannelTitle = null;
+      try {
+        pendingChannelTitle = sessionStorage.getItem("ultronPendingChannelTitle");
+        if (pendingChannelTitle) sessionStorage.removeItem("ultronPendingChannelTitle");
+      } catch (_) {}
+
       const requestedChannel = new URLSearchParams(window.location.search).get('channel');
-      if (requestedChannel) {
-        const target = requestedChannel.trim().toLocaleLowerCase();
+      const channelToOpen = pendingChannelTitle || requestedChannel;
+
+      if (channelToOpen) {
+        const target = channelToOpen.trim().toLocaleLowerCase();
         const index = movies.findIndex(channel => (channel.title || '').trim().toLocaleLowerCase() === target);
         if (index >= 0) openPlayer(movies, index);
       }
@@ -1020,20 +1012,20 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
         retryButton.disabled = true;
         status.textContent = "Refreshing the browser check...";
 
-        // A failed ad-script request cannot be reliably re-tested in the same
-        // page after Shields are changed. Reload so all ad checks run afresh.
-        // Preserve the selected channel using the page's existing channel URL flow.
+        // Remember the selected channel for this tab only. Reload the exact
+        // current URL, just as the sports player does, without adding query text.
         const pending = window.__ultronPendingChannel;
         const selected = pending && Array.isArray(pending[0])
             ? pending[0][pending[1]]
             : null;
-        const url = new URL(window.location.href);
 
-        if (selected && selected.title) {
-            url.searchParams.set("channel", selected.title);
-        }
+        try {
+            if (selected && selected.title) {
+                sessionStorage.setItem("ultronPendingChannelTitle", selected.title);
+            }
+        } catch (_) {}
 
-        window.location.assign(url.toString());
+        window.location.reload();
     });
 })();
 </script>
