@@ -212,6 +212,8 @@ async function submitAndReport() {
     });
   }
 
+  await inspectSubmittedUrls(token);
+
   const reportPath = path.join(OUTPUT, "search-console-performance.json");
   fs.writeFileSync(reportPath, JSON.stringify(report, null, 2) + "\n", "utf8");
   log("Completed all four sitemap submissions and saved the Search Console performance snapshot.");
@@ -219,6 +221,70 @@ async function submitAndReport() {
     log(item.host + " | clicks " + item.clicks + " | impressions " + item.impressions +
       " | CTR " + (item.ctr * 100).toFixed(2) + "% | avg position " + item.averagePosition.toFixed(1));
   }
+}
+
+async function inspectSubmittedUrls(token) {
+  const output = [];
+  const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+  for (const property of PROPERTIES) {
+    const sitemapPath = path.join(OUTPUT, SITEMAP_NAME[property.host]);
+    const xml = fs.readFileSync(sitemapPath, "utf8");
+    const urls = [...xml.matchAll(/<loc>([\\s\\S]*?)<\\/loc>/g)].map(match =>
+      match[1].replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+        .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+    );
+    const day = Math.floor(Date.now() / 86400000);
+    const limit = Math.min(urls.length, 400);
+    const start = urls.length > limit ? (day * limit) % urls.length : 0;
+    const batch = Array.from({ length: limit }, (_, i) => urls[(start + i) % urls.length]);
+    let inspected = 0;
+    for (const inspectionUrl of batch) {
+      let result = null, errorText = null;
+      for (let attempt = 1; attempt <= 4; attempt++) {
+        try {
+          result = await googleRequest("https://searchconsole.googleapis.com/v1/urlInspection/index:inspect", token, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ inspectionUrl, siteUrl: property.siteUrl, languageCode: "en-US" })
+          });
+          break;
+        } catch (error) {
+          errorText = error.message;
+          if (attempt === 4 || !/429|500|502|503|504/.test(errorText)) break;
+          await delay(attempt * 1500);
+        }
+      }
+      const index = result && result.inspectionResult && result.inspectionResult.indexStatusResult || {};
+      output.push({
+        host: property.host, url: inspectionUrl,
+        verdict: index.verdict || "INSPECTION_ERROR",
+        coverageState: index.coverageState || "",
+        robotsTxtState: index.robotsTxtState || "",
+        indexingState: index.indexingState || "",
+        pageFetchState: index.pageFetchState || "",
+        lastCrawlTime: index.lastCrawlTime || "",
+        googleCanonical: index.googleCanonical || "",
+        userCanonical: index.userCanonical || "",
+        error: errorText || ""
+      });
+      inspected++;
+      await delay(110);
+    }
+    log("URL inspection " + property.host + ": checked " + inspected + " of " + urls.length +
+      " sitemap URLs in this run (Google quota-safe rotating batch).");
+  }
+  const reportPath = path.join(OUTPUT, "url-inspection-report.json");
+  fs.writeFileSync(reportPath, JSON.stringify({
+    generatedAt: new Date().toISOString(),
+    note: "Rotating URL Inspection API checks; inspection reports current Google-known status and does not request indexing.",
+    results: output
+  }, null, 2) + "\\n", "utf8");
+  const summary = {};
+  for (const item of output) {
+    const key = item.host + " | " + item.verdict;
+    summary[key] = (summary[key] || 0) + 1;
+  }
+  for (const [key, count] of Object.entries(summary)) log("Index status " + key + ": " + count);
 }
 
 async function main() {
