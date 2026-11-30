@@ -185,21 +185,27 @@ async function submitAndReport() {
 
     const analyticsUrl = "https://www.googleapis.com/webmasters/v3/sites/" +
       encodeURIComponent(property.siteUrl) + "/searchAnalytics/query";
-    let metrics = null;
-    try {
-      metrics = await googleRequest(analyticsUrl, token, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          startDate: isoDate(start),
-          endDate: isoDate(end),
-          rowLimit: 1
-        })
-      });
-    } catch (error) {
-      log("Performance query warning for " + property.host + ": " + error.message);
-    }
-    const row = metrics && metrics.rows && metrics.rows[0] || {};
+    const queryAnalytics = async dimensions => {
+      try {
+        return await googleRequest(analyticsUrl, token, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            startDate: isoDate(start),
+            endDate: isoDate(end),
+            dimensions,
+            rowLimit: 1000
+          })
+        });
+      } catch (error) {
+        log("Performance query warning for " + property.host + " (" + dimensions.join(",") + "): " + error.message);
+        return { rows: [] };
+      }
+    };
+    const [aggregate, pageMetrics, queryMetrics] = await Promise.all([
+      queryAnalytics([]), queryAnalytics(["page"]), queryAnalytics(["query"])
+    ]);
+    const row = aggregate && aggregate.rows && aggregate.rows[0] || {};
     report.domains.push({
       host: property.host,
       property: property.siteUrl,
@@ -208,7 +214,17 @@ async function submitAndReport() {
       clicks: row.clicks || 0,
       impressions: row.impressions || 0,
       ctr: row.ctr || 0,
-      averagePosition: row.position || 0
+      averagePosition: row.position || 0,
+      topPages: (pageMetrics.rows || []).map(item => ({
+        page: item.keys && item.keys[0] || "",
+        clicks: item.clicks || 0, impressions: item.impressions || 0,
+        ctr: item.ctr || 0, position: item.position || 0
+      })),
+      topQueries: (queryMetrics.rows || []).map(item => ({
+        query: item.keys && item.keys[0] || "",
+        clicks: item.clicks || 0, impressions: item.impressions || 0,
+        ctr: item.ctr || 0, position: item.position || 0
+      }))
     });
   }
 
