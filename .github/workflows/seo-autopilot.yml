@@ -210,7 +210,7 @@ jobs:
           EXPECTED="$(tr -d '\\r\\n' < cloudtv-indexnow-key.txt)"
           for HOST in cloudtv.store cloudtv.site.je cloudtv.free.je ultron3000.infinityfree.me; do
             URL="https://$HOST/cloudtv-indexnow-key.txt"
-            ACTUAL="$(curl --fail --silent --show-error --location --max-time 25 "$URL" | tr -d '\\r\\n')"
+            ACTUAL="$(curl --fail --silent --show-error --location --retry 6 --retry-all-errors --retry-delay 3 --connect-timeout 12 --max-time 35 "$URL" | tr -d '\\r\\n')"
             [[ "$ACTUAL" == "$EXPECTED" ]] || { echo "$HOST: IndexNow key file does not match."; exit 1; }
             echo "$HOST: IndexNow ownership key verified."
           done
