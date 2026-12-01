@@ -96,7 +96,7 @@ async function main() {
     const siteUrl = site.Url || site.url;
     row.propertyFound = true;
     row.siteUrl = siteUrl;
-    row.isVerified = site.IsVerified === true;
+    row.isVerified = site.IsVerified === true || site.IsVerified === "true" || site.IsVerified === 1;
     if (site.AuthenticationCode) row.htmlVerificationCode = site.AuthenticationCode;
     if (site.DnsVerificationCode) row.dnsVerificationCode = site.DnsVerificationCode;
     if (!row.isVerified) {
@@ -114,15 +114,32 @@ async function main() {
       log(property.host + ": verification file prepared where an API code was available.");
       continue;
     }
+    // Read the existing feed list first. Avoid repeatedly submitting a sitemap
+    // that Bing already knows about; capture its current processing metadata.
     try {
-      await api(key, "SubmitFeed", {}, { siteUrl: siteUrl, feedUrl: property.sitemap });
-      row.sitemapSubmitted = true;
-      row.status = "Bing accepted the sitemap submission request.";
-      log(property.host + ": sitemap submitted.");
+      const feeds = await api(key, "GetFeeds", { siteUrl: siteUrl });
+      row.feeds = feeds;
+      const feedText = JSON.stringify(feeds || []).toLowerCase();
+      row.sitemapAlreadyRegistered = feedText.includes(property.sitemap.toLowerCase());
     } catch (error) {
-      row.submitError = error.message;
-      row.status = "Property verified, but sitemap submission failed.";
-      log(property.host + ": sitemap submission failed: " + error.message);
+      row.feedsError = error.message;
+      row.sitemapAlreadyRegistered = false;
+    }
+    if (row.sitemapAlreadyRegistered) {
+      row.sitemapSubmitted = true;
+      row.status = "Sitemap is already registered in Bing; latest feed details are included for processing monitoring.";
+      log(property.host + ": sitemap already registered; checked existing feed status.");
+    } else {
+      try {
+        await api(key, "SubmitFeed", {}, { siteUrl: siteUrl, feedUrl: property.sitemap });
+        row.sitemapSubmitted = true;
+        row.status = "Bing accepted the sitemap submission request.";
+        log(property.host + ": sitemap submitted.");
+      } catch (error) {
+        row.submitError = error.message;
+        row.status = "Property verified, but sitemap submission failed.";
+        log(property.host + ": sitemap submission failed: " + error.message);
+      }
     }
     const stats = [
       ["GetRankAndTrafficStats", "traffic"],
