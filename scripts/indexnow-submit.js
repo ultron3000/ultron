@@ -25,17 +25,23 @@ function log(message) {
 }
 function readUrls(file) {
   const xml = fs.readFileSync(file, "utf8");
-  return [...xml.matchAll(/<loc>([\\s\\S]*?)<\\/loc>/g)].map(match =>
+  return [...xml.matchAll(/<loc>([^<]+)<\\/loc>/g)].map(match =>
     match[1].replace(/&amp;/g, "&").replace(/&lt;/g, "<")
       .replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'")
   );
 }
 async function submit(property, key, urls) {
   const endpoint = "https://api.indexnow.org/IndexNow";
+  const keyUrl = "https://" + property.host + "/" + KEY_NAME;
+  const keyResponse = await fetch(keyUrl, { redirect: "follow" });
+  const hostedKey = (await keyResponse.text()).trim();
+  if (!keyResponse.ok || hostedKey !== key) {
+    throw new Error(property.host + " key verification file is not publicly available or does not match (HTTP " + keyResponse.status + ").");
+  }
   const payload = {
     host: property.host,
     key,
-    keyLocation: "https://" + property.host + "/" + KEY_NAME,
+    keyLocation: keyUrl,
     urlList: urls
   };
   const response = await fetch(endpoint, {
