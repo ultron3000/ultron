@@ -15,7 +15,8 @@ permissions:
 
 concurrency:
   group: cloudtv-seo-autopilot-v4
-  cancel-in-progress: true
+  # Queue scheduled and deployment-triggered runs; never cancel a run halfway through FTP publishing.
+  cancel-in-progress: false
 
 jobs:
   autopilot:
@@ -178,8 +179,8 @@ jobs:
             [[ "$CODE" == "200" ]] || { echo "$HOST verification file is not publicly accessible."; exit 1; }
           done
 
-      - name: Publish the matching IndexNow ownership key to all mirror domains
-        if: github.event_name == 'workflow_run'
+      - name: Reconcile the matching IndexNow ownership key on every run
+        if: steps.primary.outputs.changed != 'true'
         shell: bash
         env:
           FTP_USERNAME_SITEJE: ${{ secrets.FTP_USERNAME_SITEJE }}
@@ -198,8 +199,17 @@ jobs:
               ultron3000.infinityfree.me) USER="$FTP_USERNAME_INFINITY"; PASS="$FTP_PASSWORD_INFINITY" ;;
             esac
             echo "Publishing the shared IndexNow key file to $HOST"
-            curl --fail --silent --show-error --ftp-pasv --user "$USER:$PASS" \
-              --upload-file "$KEY_FILE" "ftp://ftpupload.net/htdocs/$KEY_FILE"
+            uploaded=false
+            for attempt in 1 2 3 4 5 6; do
+              if curl --fail --silent --show-error --ftp-pasv --connect-timeout 20 --max-time 90 --user "$USER:$PASS" \
+                --upload-file "$KEY_FILE" "ftp://ftpupload.net/htdocs/$KEY_FILE"; then
+                uploaded=true
+                break
+              fi
+              echo "$HOST: FTP attempt $attempt/6 failed; retrying."
+              sleep $((attempt * 5))
+            done
+            [[ "$uploaded" == true ]] || { echo "$HOST: key-file publishing failed after retries."; exit 1; }
           done
 
       - name: Diagnose IndexNow key-file access (non-blocking)
