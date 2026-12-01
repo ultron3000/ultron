@@ -13,8 +13,8 @@ const { execFileSync } = require("node:child_process");
 
 const ROOT = path.resolve(__dirname, "..");
 const OUTPUT = path.join(ROOT, ".seo-generated");
-const KEY_FILE = path.join(ROOT, "cloudtv-indexnow-key.txt");
-const KEY_NAME = "cloudtv-indexnow-key.txt";
+const KEY_FILE = path.join(ROOT, "ae8d4cfe32cc404296febd3d476f6f33.txt");
+const KEY_NAME = "ae8d4cfe32cc404296febd3d476f6f33.txt";
 const BOOTSTRAP_MARKER = path.join(ROOT, ".indexnow-bootstrap");
 const COMMIT = (process.env.INDEXNOW_COMMIT || process.env.GITHUB_SHA || "").trim();
 const PROPERTIES = [
