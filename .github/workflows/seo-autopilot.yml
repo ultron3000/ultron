@@ -14,7 +14,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: cloudtv-seo-autopilot
+  group: cloudtv-seo-autopilot-v2
   cancel-in-progress: false
 
 jobs:
@@ -151,12 +151,6 @@ jobs:
           done
           echo "Public-access diagnostics saved. Google Search Console submission will proceed; its sitemap processing status will be checked separately."
 
-      - name: Submit all four sitemaps and collect Search Console metrics
-        if: steps.primary.outputs.changed != 'true'
-        env:
-          GSC_SERVICE_ACCOUNT_JSON: ${{ secrets.GSC_SERVICE_ACCOUNT_JSON }}
-        run: node scripts/seo-autopilot.js submit
-
       - name: Submit sitemaps and collect Bing Webmaster reports
         if: always() && steps.primary.outputs.changed != 'true'
         env:
@@ -164,8 +158,14 @@ jobs:
           BING_WEBMASTER_API_KEY_CLOUDTV_STORE: ${{ secrets.BING_WEBMASTER_API_KEY_CLOUDTV_STORE }}
         run: node scripts/bing-webmaster-api.js
 
+      - name: Submit all four sitemaps and collect Search Console metrics
+        if: steps.primary.outputs.changed != 'true'
+        env:
+          GSC_SERVICE_ACCOUNT_JSON: ${{ secrets.GSC_SERVICE_ACCOUNT_JSON }}
+        run: node scripts/seo-autopilot.js submit
+
       - name: Notify Bing and participating search engines through IndexNow
-        if: (github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch') && steps.primary.outputs.changed != 'true'
+        if: steps.primary.outputs.changed != 'true'
         continue-on-error: true
         run: node scripts/indexnow-submit.js
 
