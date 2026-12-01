@@ -58,17 +58,26 @@ async function submit(property, key, urls) {
 async function main() {
   const key = fs.readFileSync(KEY_FILE, "utf8").trim();
   if (!/^[a-f0-9]{8,128}$/i.test(key)) throw new Error("IndexNow key file is missing or invalid.");
+  const failures = [];
   for (const property of SITEMAPS) {
-    const sitemap = path.join(OUTPUT, property.file);
-    if (!fs.existsSync(sitemap)) throw new Error("Missing generated sitemap: " + property.file);
-    const urls = [...new Set(readUrls(sitemap))];
-    if (!urls.length) throw new Error("Refusing to submit an empty URL list for " + property.host);
-    if (urls.some(url => new URL(url).hostname !== property.host)) {
-      throw new Error("Sitemap contains a URL outside the independent host " + property.host);
+    try {
+      const sitemap = path.join(OUTPUT, property.file);
+      if (!fs.existsSync(sitemap)) throw new Error("Missing generated sitemap: " + property.file);
+      const urls = [...new Set(readUrls(sitemap))];
+      if (!urls.length) throw new Error("Refusing to submit an empty URL list for " + property.host);
+      if (urls.some(url => new URL(url).hostname !== property.host)) {
+        throw new Error("Sitemap contains a URL outside the independent host " + property.host);
+      }
+      for (let offset = 0; offset < urls.length; offset += 10000) {
+        await submit(property, key, urls.slice(offset, offset + 10000));
+      }
+    } catch (error) {
+      failures.push(property.host + ": " + error.message);
+      log("FAILED " + property.host + ": " + error.message);
     }
-    for (let offset = 0; offset < urls.length; offset += 10000) {
-      await submit(property, key, urls.slice(offset, offset + 10000));
-    }
+  }
+  if (failures.length) {
+    throw new Error("IndexNow submissions failed for: " + failures.join(" | "));
   }
 }
 main().catch(error => {
