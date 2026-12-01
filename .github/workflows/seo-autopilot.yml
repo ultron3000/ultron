@@ -38,6 +38,7 @@ jobs:
           node --check scripts/seo-autopilot.js
           node --check scripts/seo-page-audit.js
           node --check scripts/indexnow-submit.js
+          node --check scripts/bing-webmaster-api.js
 
       - name: Generate independent sitemaps for all four domains
         run: node scripts/seo-autopilot.js generate
@@ -156,8 +157,16 @@ jobs:
           GSC_SERVICE_ACCOUNT_JSON: ${{ secrets.GSC_SERVICE_ACCOUNT_JSON }}
         run: node scripts/seo-autopilot.js submit
 
+      - name: Submit sitemaps and collect Bing Webmaster reports
+        if: always() && steps.primary.outputs.changed != 'true'
+        env:
+          BING_WEBMASTER_API_KEY: ${{ secrets.BING_WEBMASTER_API_KEY }}
+          BING_WEBMASTER_API_KEY_CLOUDTV_STORE: ${{ secrets.BING_WEBMASTER_API_KEY_CLOUDTV_STORE }}
+        run: node scripts/bing-webmaster-api.js
+
       - name: Notify Bing and participating search engines through IndexNow
         if: (github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch') && steps.primary.outputs.changed != 'true'
+        continue-on-error: true
         run: node scripts/indexnow-submit.js
 
       - name: Save the daily Search Console snapshot
