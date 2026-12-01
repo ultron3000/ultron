@@ -107,6 +107,7 @@ async function getAccessToken() {
   const assertion = unsigned + "." + signer.sign(account.private_key, "base64url");
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
+    signal: AbortSignal.timeout(15000),
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
@@ -122,7 +123,7 @@ async function getAccessToken() {
 async function googleRequest(url, token, options) {
   const response = await fetch(url, {
     ...options,
-    signal: AbortSignal.timeout(30000),
+    signal: AbortSignal.timeout(15000),
     headers: { authorization: "Bearer " + token, ...(options && options.headers || {}) }
   });
   const body = await response.text();
