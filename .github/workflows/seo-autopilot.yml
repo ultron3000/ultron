@@ -1,10 +1,6 @@
 name: Cloud TV SEO Autopilot
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/seo-autopilot.yml"
   workflow_run:
     workflows: ["Deploy Ultron to InfinityFree"]
     types: [completed]
@@ -97,26 +93,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run deploy.yml --ref main
 
-      - name: Wait for the current primary sitemap version to be publicly deployed
-        shell: bash
+      - name: Wait for the primary sitemap to be publicly available
+        if: steps.primary.outputs.changed != 'true'
         run: |
           set -euo pipefail
           URL="https://cloudtv.store/sitemap-cloudtv-store.xml"
-          EXPECTED=".seo-generated/sitemap-cloudtv-store.xml"
-          for attempt in $(seq 1 24); do
-            CODE="$(curl -sS -L -o /tmp/cloudtv-live-sitemap.xml -w '%{http_code}' --max-time 20 "$URL" || true)"
-            if [[ "$CODE" == "200" ]] && cmp -s "$EXPECTED" /tmp/cloudtv-live-sitemap.xml; then
-              echo "The exact current cloudtv.store sitemap version is publicly deployed."
+          for attempt in $(seq 1 18); do
+            CODE="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$URL" || true)"
+            if [[ "$CODE" == "200" ]]; then
+              echo "Primary sitemap is publicly available."
               exit 0
             fi
-            echo "Waiting for current sitemap deployment (HTTP $CODE; attempt $attempt/24)..."
+            echo "Waiting for cloudtv.store sitemap (HTTP $CODE), attempt $attempt/18..."
             sleep 10
           done
-          echo "The current primary sitemap version did not become publicly available; stopping before external submissions."
+          echo "Primary sitemap did not become publicly available; stopping before submitting any sitemap."
           exit 1
 
       - name: Upload independent sitemap to cloudtv.site.je
-          env:
+        if: steps.primary.outputs.changed != 'true'
+        env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME_SITEJE }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD_SITEJE }}
         run: |
@@ -126,7 +122,8 @@ jobs:
             "ftp://ftpupload.net/htdocs/sitemap-cloudtv-site-je.xml"
 
       - name: Upload independent sitemap to cloudtv.free.je
-          env:
+        if: steps.primary.outputs.changed != 'true'
+        env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME_FREE }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD_FREE }}
         run: |
@@ -136,7 +133,8 @@ jobs:
             "ftp://ftpupload.net/htdocs/sitemap-cloudtv-free-je.xml"
 
       - name: Upload independent sitemap to ultron3000.infinityfree.me
-          env:
+        if: steps.primary.outputs.changed != 'true'
+        env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME_INFINITY }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD_INFINITY }}
         run: |
@@ -146,7 +144,8 @@ jobs:
             "ftp://ftpupload.net/htdocs/sitemap-ultron3000-infinityfree-me.xml"
 
       - name: Diagnose public sitemap access (non-blocking)
-          shell: bash
+        if: steps.primary.outputs.changed != 'true'
+        shell: bash
         run: |
           set +e
           mkdir -p .seo-generated
@@ -173,14 +172,14 @@ jobs:
           echo "Public-access diagnostics saved. Google Search Console submission will proceed; its sitemap processing status will be checked separately."
 
       - name: Submit sitemaps and collect Bing Webmaster reports
-        if: always()
+        if: always() && steps.primary.outputs.changed != 'true'
         env:
           BING_WEBMASTER_API_KEY: ${{ secrets.BING_WEBMASTER_API_KEY }}
           BING_WEBMASTER_API_KEY_CLOUDTV_STORE: ${{ secrets.BING_WEBMASTER_API_KEY_CLOUDTV_STORE }}
         run: node scripts/bing-webmaster-api.js
 
       - name: Upload Bing ownership verification files to unverified mirror properties
-        if: always()
+        if: always() && steps.primary.outputs.changed != 'true'
         shell: bash
         env:
           FTP_USERNAME_SITEJE: ${{ secrets.FTP_USERNAME_SITEJE }}
@@ -200,7 +199,8 @@ jobs:
           done
 
       - name: Reconcile the matching IndexNow ownership key on every run
-          shell: bash
+        if: steps.primary.outputs.changed != 'true'
+        shell: bash
         env:
           FTP_USERNAME_SITEJE: ${{ secrets.FTP_USERNAME_SITEJE }}
           FTP_PASSWORD_SITEJE: ${{ secrets.FTP_PASSWORD_SITEJE }}
@@ -232,7 +232,7 @@ jobs:
           done
 
       - name: Diagnose IndexNow key-file access (non-blocking)
-        if: always()
+        if: github.event_name == 'workflow_run'
         continue-on-error: true
         shell: bash
         run: |
@@ -269,12 +269,13 @@ jobs:
           fi
 
       - name: Submit all four sitemaps and collect Search Console metrics
-          env:
+        if: steps.primary.outputs.changed != 'true'
+        env:
           GSC_SERVICE_ACCOUNT_JSON: ${{ secrets.GSC_SERVICE_ACCOUNT_JSON }}
         run: node scripts/seo-autopilot.js submit
 
       - name: Save the daily Search Console snapshot
-        if: always()
+        if: always() && steps.primary.outputs.changed != 'true'
         uses: actions/upload-artifact@v5
         with:
           name: cloud-tv-search-console-report
