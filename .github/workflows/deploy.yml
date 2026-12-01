@@ -21,6 +21,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Add hostname-specific GA4 to every HTML page
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          tag = '<script src="/assets/js/ga4-domain-tracking.js" defer></script>'
+          for page in Path('.').rglob('*.html'):
+              if any(part in {'.git', 'node_modules'} for part in page.parts):
+                  continue
+              content = page.read_text(encoding='utf-8')
+              if tag in content or 'ga4-domain-tracking.js' in content:
+                  continue
+              if '</head>' not in content.lower():
+                  continue
+              import re
+              updated, count = re.subn(r'</head>', tag + '\\n</head>', content, count=1, flags=re.IGNORECASE)
+              if count:
+                  page.write_text(updated, encoding='utf-8')
+          PY
+
       - name: Deploy to cloudtv.site.je
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
@@ -40,6 +60,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Add hostname-specific GA4 to every HTML page
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          tag = '<script src="/assets/js/ga4-domain-tracking.js" defer></script>'
+          for page in Path('.').rglob('*.html'):
+              if any(part in {'.git', 'node_modules'} for part in page.parts):
+                  continue
+              content = page.read_text(encoding='utf-8')
+              if tag in content or 'ga4-domain-tracking.js' in content:
+                  continue
+              if '</head>' not in content.lower():
+                  continue
+              import re
+              updated, count = re.subn(r'</head>', tag + '\\n</head>', content, count=1, flags=re.IGNORECASE)
+              if count:
+                  page.write_text(updated, encoding='utf-8')
+          PY
+
       - name: Deploy to ultron3000.infinityfree.me
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
@@ -58,6 +98,26 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Add hostname-specific GA4 to every HTML page
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          tag = '<script src="/assets/js/ga4-domain-tracking.js" defer></script>'
+          for page in Path('.').rglob('*.html'):
+              if any(part in {'.git', 'node_modules'} for part in page.parts):
+                  continue
+              content = page.read_text(encoding='utf-8')
+              if tag in content or 'ga4-domain-tracking.js' in content:
+                  continue
+              if '</head>' not in content.lower():
+                  continue
+              import re
+              updated, count = re.subn(r'</head>', tag + '\\n</head>', content, count=1, flags=re.IGNORECASE)
+              if count:
+                  page.write_text(updated, encoding='utf-8')
+          PY
 
       - name: Deploy to cloudtv.free.je
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
