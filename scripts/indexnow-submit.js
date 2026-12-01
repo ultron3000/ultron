@@ -25,7 +25,7 @@ function log(message) {
 }
 function readUrls(file) {
   const xml = fs.readFileSync(file, "utf8");
-  return [...xml.matchAll(/<loc>([^<]+)<\\/loc>/g)].map(match =>
+  return [...xml.matchAll(new RegExp("<loc>([^<]+)</loc>", "g"))].map(match =>
     match[1].replace(/&amp;/g, "&").replace(/&lt;/g, "<")
       .replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'")
   );
