@@ -100,9 +100,18 @@ async function main() {
     if (site.AuthenticationCode) row.htmlVerificationCode = site.AuthenticationCode;
     if (site.DnsVerificationCode) row.dnsVerificationCode = site.DnsVerificationCode;
     if (!row.isVerified) {
-      row.status = "Property added/found but Bing ownership verification is still required. Use the provided verification code in Bing or DNS.";
+      if (site.AuthenticationCode) {
+        const verifyDir = path.join(OUT, "bing-verification", property.host);
+        fs.mkdirSync(verifyDir, { recursive: true });
+        const xml = '<?xml version="1.0"?>\\n<users>\\n<user>' + String(site.AuthenticationCode).trim() + '</user>\\n</users>\\n';
+        fs.writeFileSync(path.join(verifyDir, "BingSiteAuth.xml"), xml);
+        row.verificationFilePrepared = true;
+        row.status = "Bing ownership verification file prepared for upload; awaiting Bing recheck.";
+      } else {
+        row.status = "Property is not verified and Bing did not return an XML verification code.";
+      }
       report.domains.push(row);
-      log(property.host + ": waiting for Bing ownership verification.");
+      log(property.host + ": verification file prepared where an API code was available.");
       continue;
     }
     try {
