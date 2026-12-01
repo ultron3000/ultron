@@ -109,14 +109,40 @@ function collectChangedUrls(commit) {
   }
   return { changes, urlsByHost };
 }
+async function fetchWithRetry(url, options = {}, attempts = 6) {
+  let lastError;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const response = await fetch(url, { ...options, signal: AbortSignal.timeout(30000) });
+      if (response.status >= 500 && attempt < attempts) {
+        await response.arrayBuffer().catch(() => {});
+        await new Promise(resolve => setTimeout(resolve, attempt * 2500));
+        continue;
+      }
+      return response;
+    } catch (error) {
+      lastError = error;
+      if (attempt < attempts) {
+        log("Temporary connection failure for " + url + " (attempt " + attempt + "/" + attempts + "): " + error.message);
+        await new Promise(resolve => setTimeout(resolve, attempt * 3000));
+      }
+    }
+  }
+  throw lastError || new Error("Request failed after retries: " + url);
+}
 async function submit(host, key, urls) {
   const keyUrl = "https://" + host + "/" + KEY_NAME;
-  const keyResponse = await fetch(keyUrl, { redirect: "follow" });
+  let keyResponse;
+  try {
+    keyResponse = await fetchWithRetry(keyUrl, { redirect: "follow" });
+  } catch (error) {
+    throw new Error("key file could not be fetched after retries at " + keyUrl + ": " + error.message);
+  }
   const hostedKey = (await keyResponse.text()).trim();
   if (!keyResponse.ok || hostedKey !== key) {
     throw new Error("key file check failed at " + keyUrl + " (HTTP " + keyResponse.status + ").");
   }
-  const response = await fetch("https://api.indexnow.org/IndexNow", {
+  const response = await fetchWithRetry("https://api.indexnow.org/IndexNow", {
     method: "POST",
     headers: { "content-type": "application/json; charset=utf-8" },
     body: JSON.stringify({ host, key, keyLocation: keyUrl, urlList: urls })
