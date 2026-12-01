@@ -2,7 +2,8 @@
   "use strict";
 
   // Each hostname reports to its own GA4 property.
-  var host = window.location.hostname.toLowerCase().replace(/^www\\./, "");
+  var host = window.location.hostname.toLowerCase();
+  if (host.indexOf("www.") === 0) host = host.slice(4);
   var measurementIds = {
     "cloudtv.store": "G-CC6LCH1EJH",
     "cloudtv.site.je": "G-X9YEPH7LB6",
