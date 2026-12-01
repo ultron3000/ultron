@@ -202,10 +202,16 @@ async function submitAndReport() {
         return { rows: [] };
       }
     };
-    const [aggregate, pageMetrics, queryMetrics] = await Promise.all([
-      queryAnalytics([]), queryAnalytics(["page"]), queryAnalytics(["query"])
+    const [aggregate, pageMetrics, queryMetrics, countryMetrics, deviceMetrics, dailyMetrics] = await Promise.all([
+      queryAnalytics([]), queryAnalytics(["page"]), queryAnalytics(["query"]),
+      queryAnalytics(["country"]), queryAnalytics(["device"]), queryAnalytics(["date"])
     ]);
     const row = aggregate && aggregate.rows && aggregate.rows[0] || {};
+    const metricRows = (response, key) => (response.rows || []).map(item => ({
+      [key]: item.keys && item.keys[0] || "",
+      clicks: item.clicks || 0, impressions: item.impressions || 0,
+      ctr: item.ctr || 0, position: item.position || 0
+    }));
     report.domains.push({
       host: property.host,
       property: property.siteUrl,
@@ -215,16 +221,11 @@ async function submitAndReport() {
       impressions: row.impressions || 0,
       ctr: row.ctr || 0,
       averagePosition: row.position || 0,
-      topPages: (pageMetrics.rows || []).map(item => ({
-        page: item.keys && item.keys[0] || "",
-        clicks: item.clicks || 0, impressions: item.impressions || 0,
-        ctr: item.ctr || 0, position: item.position || 0
-      })),
-      topQueries: (queryMetrics.rows || []).map(item => ({
-        query: item.keys && item.keys[0] || "",
-        clicks: item.clicks || 0, impressions: item.impressions || 0,
-        ctr: item.ctr || 0, position: item.position || 0
-      }))
+      topPages: metricRows(pageMetrics, "page"),
+      topQueries: metricRows(queryMetrics, "query"),
+      countries: metricRows(countryMetrics, "country"),
+      devices: metricRows(deviceMetrics, "device"),
+      dailyTrend: metricRows(dailyMetrics, "date")
     });
   }
 
