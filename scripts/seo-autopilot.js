@@ -122,6 +122,7 @@ async function getAccessToken() {
 async function googleRequest(url, token, options) {
   const response = await fetch(url, {
     ...options,
+    signal: AbortSignal.timeout(30000),
     headers: { authorization: "Bearer " + token, ...(options && options.headers || {}) }
   });
   const body = await response.text();
@@ -251,7 +252,7 @@ async function inspectSubmittedUrls(token) {
         .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
     );
     const day = Math.floor(Date.now() / 86400000);
-    const limit = Math.min(urls.length, 50);
+    const limit = Math.min(urls.length, 20);
     const start = urls.length > limit ? (day * limit) % urls.length : 0;
     const batch = Array.from({ length: limit }, (_, i) => urls[(start + i) % urls.length]);
     let inspected = 0;
@@ -293,7 +294,7 @@ async function inspectSubmittedUrls(token) {
   const reportPath = path.join(OUTPUT, "url-inspection-report.json");
   fs.writeFileSync(reportPath, JSON.stringify({
     generatedAt: new Date().toISOString(),
-    note: "Rotating sample of up to 50 URLs per property per run; inspection reports current Google-known status and does not request indexing. The rotating sample covers the sitemap over successive runs.",
+    note: "Rotating sample of up to 20 URLs per property per run; inspection reports current Google-known status and does not request indexing. The rotating sample covers the sitemap over successive runs.",
     results: output
   }, null, 2) + "\n", "utf8");
   const summary = {};
