@@ -230,8 +230,6 @@ async function submitAndReport() {
     });
   }
 
-  await inspectSubmittedUrls(token);
-
   const reportPath = path.join(OUTPUT, "search-console-performance.json");
   fs.writeFileSync(reportPath, JSON.stringify(report, null, 2) + "\n", "utf8");
   log("Completed all four sitemap submissions and saved the Search Console performance snapshot.");
@@ -311,8 +309,11 @@ async function main() {
     buildSitemaps();
   } else if (mode === "submit") {
     await submitAndReport();
+  } else if (mode === "inspect") {
+    const token = await getAccessToken();
+    await inspectSubmittedUrls(token);
   } else {
-    throw new Error("Unknown mode: " + mode + ". Use generate or submit.");
+    throw new Error("Unknown mode: " + mode + ". Use generate, submit, or inspect.");
   }
 }
 main().catch(error => {
