@@ -131,17 +131,10 @@ async function fetchWithRetry(url, options = {}, attempts = 6) {
   throw lastError || new Error("Request failed after retries: " + url);
 }
 async function submit(host, key, urls) {
+  // Let IndexNow validate keyLocation from its own network. Some InfinityFree
+  // hosts reset TLS connections from GitHub-hosted runners even when FTP upload
+  // succeeds; a local preflight fetch must not block the authoritative API check.
   const keyUrl = "https://" + host + "/" + KEY_NAME;
-  let keyResponse;
-  try {
-    keyResponse = await fetchWithRetry(keyUrl, { redirect: "follow" });
-  } catch (error) {
-    throw new Error("key file could not be fetched after retries at " + keyUrl + ": " + error.message);
-  }
-  const hostedKey = (await keyResponse.text()).trim();
-  if (!keyResponse.ok || hostedKey !== key) {
-    throw new Error("key file check failed at " + keyUrl + " (HTTP " + keyResponse.status + ").");
-  }
   const response = await fetchWithRetry("https://api.indexnow.org/IndexNow", {
     method: "POST",
     headers: { "content-type": "application/json; charset=utf-8" },
