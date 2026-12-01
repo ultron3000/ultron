@@ -252,7 +252,7 @@ async function inspectSubmittedUrls(token) {
         .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
     );
     const day = Math.floor(Date.now() / 86400000);
-    const limit = Math.min(urls.length, 20);
+    const limit = Math.min(urls.length, 5);
     const start = urls.length > limit ? (day * limit) % urls.length : 0;
     const batch = Array.from({ length: limit }, (_, i) => urls[(start + i) % urls.length]);
     let inspected = 0;
@@ -289,12 +289,12 @@ async function inspectSubmittedUrls(token) {
       await delay(110);
     }
     log("URL inspection " + property.host + ": checked " + inspected + " of " + urls.length +
-      " sitemap URLs in this run (50-URL quota-safe rotating batch).");
+      " sitemap URLs in this run (5-URL rotating batch).");
   }
   const reportPath = path.join(OUTPUT, "url-inspection-report.json");
   fs.writeFileSync(reportPath, JSON.stringify({
     generatedAt: new Date().toISOString(),
-    note: "Rotating sample of up to 20 URLs per property per run; inspection reports current Google-known status and does not request indexing. The rotating sample covers the sitemap over successive runs.",
+    note: "Rotating sample of up to 5 URLs per property per run; inspection reports current Google-known status and does not request indexing. The rotating sample covers the sitemap over successive runs.",
     results: output
   }, null, 2) + "\n", "utf8");
   const summary = {};
