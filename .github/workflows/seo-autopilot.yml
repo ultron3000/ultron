@@ -178,6 +178,43 @@ jobs:
             [[ "$CODE" == "200" ]] || { echo "$HOST verification file is not publicly accessible."; exit 1; }
           done
 
+      - name: Publish the matching IndexNow ownership key to all mirror domains
+        if: github.event_name == 'workflow_run'
+        shell: bash
+        env:
+          FTP_USERNAME_SITEJE: ${{ secrets.FTP_USERNAME_SITEJE }}
+          FTP_PASSWORD_SITEJE: ${{ secrets.FTP_PASSWORD_SITEJE }}
+          FTP_USERNAME_FREE: ${{ secrets.FTP_USERNAME_FREE }}
+          FTP_PASSWORD_FREE: ${{ secrets.FTP_PASSWORD_FREE }}
+          FTP_USERNAME_INFINITY: ${{ secrets.FTP_USERNAME_INFINITY }}
+          FTP_PASSWORD_INFINITY: ${{ secrets.FTP_PASSWORD_INFINITY }}
+        run: |
+          set -euo pipefail
+          KEY_FILE="cloudtv-indexnow-key.txt"
+          for HOST in cloudtv.site.je cloudtv.free.je ultron3000.infinityfree.me; do
+            case "$HOST" in
+              cloudtv.site.je) USER="$FTP_USERNAME_SITEJE"; PASS="$FTP_PASSWORD_SITEJE" ;;
+              cloudtv.free.je) USER="$FTP_USERNAME_FREE"; PASS="$FTP_PASSWORD_FREE" ;;
+              ultron3000.infinityfree.me) USER="$FTP_USERNAME_INFINITY"; PASS="$FTP_PASSWORD_INFINITY" ;;
+            esac
+            echo "Publishing the shared IndexNow key file to $HOST"
+            curl --fail --silent --show-error --ftp-pasv --user "$USER:$PASS" \
+              --upload-file "$KEY_FILE" "ftp://ftpupload.net/htdocs/$KEY_FILE"
+          done
+
+      - name: Verify IndexNow ownership key on all four domains
+        if: github.event_name == 'workflow_run'
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXPECTED="$(tr -d '\\r\\n' < cloudtv-indexnow-key.txt)"
+          for HOST in cloudtv.store cloudtv.site.je cloudtv.free.je ultron3000.infinityfree.me; do
+            URL="https://$HOST/cloudtv-indexnow-key.txt"
+            ACTUAL="$(curl --fail --silent --show-error --location --max-time 25 "$URL" | tr -d '\\r\\n')"
+            [[ "$ACTUAL" == "$EXPECTED" ]] || { echo "$HOST: IndexNow key file does not match."; exit 1; }
+            echo "$HOST: IndexNow ownership key verified."
+          done
+
       - name: Notify Bing and participating search engines through IndexNow
         id: indexnow
         if: github.event_name == 'workflow_run'
@@ -198,20 +235,6 @@ jobs:
             git commit -m "chore(seo): complete IndexNow domain bootstrap"
             git push origin main
           fi
-
-      - name: Verify IndexNow key file on all four independent domains
-        if: github.event_name == 'workflow_run'
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -euo pipefail
-          EXPECTED="$(tr -d '\\r\\n' < cloudtv-indexnow-key.txt)"
-          for HOST in cloudtv.store cloudtv.site.je cloudtv.free.je ultron3000.infinityfree.me; do
-            URL="https://$HOST/cloudtv-indexnow-key.txt"
-            ACTUAL="$(curl --fail --silent --show-error --location --max-time 25 "$URL" | tr -d '\\r\\n')"
-            [[ "$ACTUAL" == "$EXPECTED" ]] || { echo "$HOST: IndexNow key file does not match."; exit 1; }
-            echo "$HOST: IndexNow key file verified."
-          done
 
       - name: Submit all four sitemaps and collect Search Console metrics
         if: steps.primary.outputs.changed != 'true'
