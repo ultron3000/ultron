@@ -38,8 +38,27 @@ jobs:
         run: |
           node --check scripts/seo-autopilot.js
           node --check scripts/seo-page-audit.js
+          node --check scripts/seo-metadata-build.js
           node --check scripts/indexnow-submit.js
           node --check scripts/bing-webmaster-api.js
+
+      - name: Build primary-domain SEO metadata for GitHub Pages
+        run: node scripts/seo-metadata-build.js cloudtv.store
+
+      - name: Publish primary-domain metadata for GitHub Pages and FTP builds
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! git diff --quiet -- '*.html'; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -- '*.html'
+            git commit -m "chore(seo): refresh primary-domain page metadata"
+            git push origin main
+            echo "Primary-domain metadata committed. FTP deployment builds apply their own host-specific canonicals."
+          else
+            echo "Primary-domain metadata is already current."
+          fi
 
       - name: Generate independent sitemaps for all four domains
         run: node scripts/seo-autopilot.js generate
