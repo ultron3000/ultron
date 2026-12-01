@@ -50,6 +50,7 @@ jobs:
         run: node scripts/seo-metadata-build.js cloudtv.store
 
       - name: Publish primary-domain metadata for GitHub Pages and FTP builds
+        id: metadata
         shell: bash
         run: |
           set -euo pipefail
@@ -59,8 +60,10 @@ jobs:
             git add -- '*.html'
             git commit -m "chore(seo): refresh primary-domain page metadata"
             git push origin main
-            echo "Primary-domain metadata committed. FTP deployment builds apply their own host-specific canonicals."
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Primary-domain metadata committed. Mirror deployment will apply host-specific canonicals."
           else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "Primary-domain metadata is already current."
           fi
 
@@ -91,8 +94,8 @@ jobs:
             echo "Updated the primary-domain sitemap. A deployment will run before mirror sitemaps are uploaded."
           fi
 
-      - name: Trigger the existing deployment after a primary sitemap update
-        if: steps.primary.outputs.changed == 'true'
+      - name: Trigger mirror deployment after metadata or sitemap updates
+        if: steps.primary.outputs.changed == 'true' || steps.metadata.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run deploy.yml --ref main
