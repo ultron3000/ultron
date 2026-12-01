@@ -73,17 +73,38 @@ async function main() {
       continue;
     }
     const sites = keys.get(key) || [];
-    const site = sites.find(item => hostOf(item.Url || item.url || "") === property.host);
+    let site = sites.find(item => hostOf(item.Url || item.url || "") === property.host);
     if (!site) {
-      row.status = "This hostname was not returned by GetUserSites for the configured Bing account. Verify/add it in that Bing account or configure its account-specific key.";
+      const requestedSiteUrl = "https://" + property.host + "/";
+      try {
+        await api(key, "AddSite", {}, { siteUrl: requestedSiteUrl });
+        row.propertyAdded = true;
+        const refreshed = await api(key, "GetUserSites");
+        site = (Array.isArray(refreshed) ? refreshed : []).find(item =>
+          hostOf(item.Url || item.url || "") === property.host
+        );
+      } catch (error) {
+        row.addSiteError = error.message;
+      }
+    }
+    if (!site) {
+      row.status = "Could not add or locate this hostname in the configured Bing account. It may belong to a different Bing account.";
       report.domains.push(row);
-      log(property.host + ": not listed in the configured Bing account; no cross-domain action taken.");
+      log(property.host + ": add/list failed; no cross-account action taken.");
       continue;
     }
     const siteUrl = site.Url || site.url;
     row.propertyFound = true;
     row.siteUrl = siteUrl;
-    row.isVerified = site.IsVerified !== false;
+    row.isVerified = site.IsVerified === true;
+    if (site.AuthenticationCode) row.htmlVerificationCode = site.AuthenticationCode;
+    if (site.DnsVerificationCode) row.dnsVerificationCode = site.DnsVerificationCode;
+    if (!row.isVerified) {
+      row.status = "Property added/found but Bing ownership verification is still required. Use the provided verification code in Bing or DNS.";
+      report.domains.push(row);
+      log(property.host + ": waiting for Bing ownership verification.");
+      continue;
+    }
     try {
       await api(key, "SubmitFeed", {}, { siteUrl: siteUrl, feedUrl: property.sitemap });
       row.sitemapSubmitted = true;
@@ -91,7 +112,7 @@ async function main() {
       log(property.host + ": sitemap submitted.");
     } catch (error) {
       row.submitError = error.message;
-      row.status = "Property found, but sitemap submission failed.";
+      row.status = "Property verified, but sitemap submission failed.";
       log(property.host + ": sitemap submission failed: " + error.message);
     }
     const stats = [
