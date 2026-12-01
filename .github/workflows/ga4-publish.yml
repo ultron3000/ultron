@@ -1,0 +1,69 @@
+name: Publish GA4 tracking to all Cloud TV domains
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "assets/js/ga4-domain-tracking.js"
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: cloudtv-ga4-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Add the hostname-aware tracking loader to every page
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          tag = '<script src="/assets/js/ga4-domain-tracking.js" defer></script>'
+          changed = 0
+          for page in Path('.').rglob('*.html'):
+              if any(part in {'.git', 'node_modules'} for part in page.parts):
+                  continue
+              content = page.read_text(encoding='utf-8')
+              if 'ga4-domain-tracking.js' in content:
+                  continue
+              updated, count = re.subn(r'</head>', tag + '\\n</head>', content, count=1, flags=re.IGNORECASE)
+              if count:
+                  page.write_text(updated, encoding='utf-8')
+                  changed += 1
+          print(f'GA4 loader added to {changed} HTML pages.')
+          PY
+
+      - name: Commit the sitewide GA4 installation
+        id: commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- '*.html'
+          git commit -m "chore(analytics): install domain-specific GA4 on every page"
+          git push origin main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Trigger FTP deployment for all three mirror domains
+        if: steps.commit.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy.yml --ref main
