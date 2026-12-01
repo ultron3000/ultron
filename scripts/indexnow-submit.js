@@ -2,83 +2,144 @@
 "use strict";
 
 /*
- * Cloud TV IndexNow publisher.
- * Reads the four independently generated sitemaps and notifies IndexNow
- * separately for each hostname. It never edits HTML or canonical metadata.
+ * Cloud TV IndexNow change notifier.
+ * Sends only indexable HTML URLs changed in the deployment commit.
+ * Added, modified, renamed and deleted URLs are reported per independent host.
+ * No HTML, canonical tags, redirects or player code are modified.
  */
 const fs = require("node:fs");
 const path = require("node:path");
+const { execFileSync } = require("node:child_process");
 
 const ROOT = path.resolve(__dirname, "..");
 const OUTPUT = path.join(ROOT, ".seo-generated");
 const KEY_FILE = path.join(ROOT, "cloudtv-indexnow-key.txt");
 const KEY_NAME = "cloudtv-indexnow-key.txt";
-const SITEMAPS = [
-  { host: "cloudtv.store", file: "sitemap-cloudtv-store.xml" },
-  { host: "cloudtv.site.je", file: "sitemap-cloudtv-site-je.xml" },
-  { host: "cloudtv.free.je", file: "sitemap-cloudtv-free-je.xml" },
-  { host: "ultron3000.infinityfree.me", file: "sitemap-ultron3000-infinityfree-me.xml" }
+const COMMIT = (process.env.INDEXNOW_COMMIT || process.env.GITHUB_SHA || "").trim();
+const PROPERTIES = [
+  "cloudtv.store",
+  "cloudtv.site.je",
+  "cloudtv.free.je",
+  "ultron3000.infinityfree.me"
 ];
+const EXCLUDED = new Set(["search.html", "search1.html", "test.html", "tv.html", "upload.html"]);
 
 function log(message) {
   process.stdout.write("[Cloud TV IndexNow] " + message + "\n");
 }
-function readUrls(file) {
-  const xml = fs.readFileSync(file, "utf8");
-  return [...xml.matchAll(new RegExp("<loc>([^<]+)</loc>", "g"))].map(match =>
-    match[1].replace(/&amp;/g, "&").replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'")
-  );
+function git(args, allowFailure = false) {
+  try {
+    return execFileSync("git", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 20 * 1024 * 1024 });
+  } catch (error) {
+    if (allowFailure) return "";
+    throw error;
+  }
 }
-async function submit(property, key, urls) {
-  const endpoint = "https://api.indexnow.org/IndexNow";
-  const keyUrl = "https://" + property.host + "/" + KEY_NAME;
+function changedHtmlFiles(commit) {
+  if (!commit) throw new Error("Missing INDEXNOW_COMMIT; cannot safely identify changed pages.");
+  const parent = git(["rev-parse", commit + "^"], true).trim();
+  if (!parent) {
+    log("No parent commit found; first commit has no comparable HTML changes.");
+    return [];
+  }
+  const raw = git(["diff", "--name-status", "-M", "-z", parent, commit, "--", "*.html"]);
+  const fields = raw.split("\0").filter(Boolean);
+  const changes = [];
+  for (let i = 0; i < fields.length;) {
+    const status = fields[i++];
+    if (status.startsWith("R") || status.startsWith("C")) {
+      const oldPath = fields[i++];
+      const newPath = fields[i++];
+      changes.push({ status: "D", file: oldPath });
+      changes.push({ status: "A", file: newPath });
+    } else {
+      changes.push({ status: status[0], file: fields[i++] });
+    }
+  }
+  return changes.filter(item => item.file && item.file.toLowerCase().endsWith(".html"));
+}
+function htmlAt(commit, file) {
+  try {
+    return git(["show", commit + ":" + file]);
+  } catch (_) {
+    return "";
+  }
+}
+function isIndexableHtml(commit, file) {
+  if (EXCLUDED.has(path.posix.basename(file).toLowerCase())) return false;
+  const html = htmlAt(commit, file);
+  if (!html) return false;
+  return !/<meta\b[^>]*(?:name|property)\s*=\s*["']robots["'][^>]*content\s*=\s*["'][^"']*noindex/i.test(html) &&
+    !/<meta\b[^>]*content\s*=\s*["'][^"']*noindex[^"']*["'][^>]*(?:name|property)\s*=\s*["']robots["']/i.test(html);
+}
+function pageUrl(host, file) {
+  if (file === "index.html") return "https://" + host + "/";
+  return "https://" + host + "/" + file.split("/").map(encodeURIComponent).join("/");
+}
+function collectChangedUrls(commit) {
+  const changes = changedHtmlFiles(commit);
+  const urlsByHost = Object.fromEntries(PROPERTIES.map(host => [host, new Set()]));
+  for (const change of changes) {
+    const relevantCommit = change.status === "D" ? commit + "^" : commit;
+    if (!isIndexableHtml(relevantCommit, change.file)) continue;
+    for (const host of PROPERTIES) urlsByHost[host].add(pageUrl(host, change.file));
+  }
+  return { changes, urlsByHost };
+}
+async function submit(host, key, urls) {
+  const keyUrl = "https://" + host + "/" + KEY_NAME;
   const keyResponse = await fetch(keyUrl, { redirect: "follow" });
   const hostedKey = (await keyResponse.text()).trim();
   if (!keyResponse.ok || hostedKey !== key) {
-    throw new Error(property.host + " key verification file is not publicly available or does not match (HTTP " + keyResponse.status + ").");
+    throw new Error("key file check failed at " + keyUrl + " (HTTP " + keyResponse.status + ").");
   }
-  const payload = {
-    host: property.host,
-    key,
-    keyLocation: keyUrl,
-    urlList: urls
-  };
-  const response = await fetch(endpoint, {
+  const response = await fetch("https://api.indexnow.org/IndexNow", {
     method: "POST",
     headers: { "content-type": "application/json; charset=utf-8" },
-    body: JSON.stringify(payload)
+    body: JSON.stringify({ host, key, keyLocation: keyUrl, urlList: urls })
   });
   const body = await response.text();
   if (response.status !== 200 && response.status !== 202) {
-    throw new Error(property.host + " IndexNow HTTP " + response.status + ": " + body.slice(0, 500));
+    throw new Error("IndexNow HTTP " + response.status + ": " + body.slice(0, 500));
   }
-  log(property.host + ": accepted " + urls.length + " URLs (HTTP " + response.status + ")");
+  return { httpStatus: response.status, submitted: urls.length, response: body.slice(0, 300) };
 }
 async function main() {
+  fs.mkdirSync(OUTPUT, { recursive: true });
   const key = fs.readFileSync(KEY_FILE, "utf8").trim();
-  if (!/^[a-f0-9]{8,128}$/i.test(key)) throw new Error("IndexNow key file is missing or invalid.");
+  if (!/^[a-z0-9-]{8,128}$/i.test(key)) throw new Error("IndexNow key is missing or invalid.");
+  const { changes, urlsByHost } = collectChangedUrls(COMMIT);
+  const report = {
+    generatedAt: new Date().toISOString(),
+    commit: COMMIT,
+    mode: "changed-indexable-html-only",
+    changedHtmlFiles: changes,
+    domains: []
+  };
+  log("Deployment commit " + COMMIT + " contains " + changes.length + " changed HTML path events.");
   const failures = [];
-  for (const property of SITEMAPS) {
+  for (const host of PROPERTIES) {
+    const urls = [...urlsByHost[host]];
+    if (!urls.length) {
+      report.domains.push({ host, submitted: 0, status: "No indexable HTML changes in this deployment." });
+      log(host + ": no changed indexable HTML URLs; skipped.");
+      continue;
+    }
     try {
-      const sitemap = path.join(OUTPUT, property.file);
-      if (!fs.existsSync(sitemap)) throw new Error("Missing generated sitemap: " + property.file);
-      const urls = [...new Set(readUrls(sitemap))];
-      if (!urls.length) throw new Error("Refusing to submit an empty URL list for " + property.host);
-      if (urls.some(url => new URL(url).hostname !== property.host)) {
-        throw new Error("Sitemap contains a URL outside the independent host " + property.host);
-      }
+      const batches = [];
       for (let offset = 0; offset < urls.length; offset += 10000) {
-        await submit(property, key, urls.slice(offset, offset + 10000));
+        batches.push(await submit(host, key, urls.slice(offset, offset + 10000)));
       }
+      report.domains.push({ host, urls, batches, submitted: urls.length, status: "Accepted by IndexNow; indexing is not guaranteed." });
+      log(host + ": accepted " + urls.length + " changed URLs; HTTP " + batches.map(x => x.httpStatus).join(","));
     } catch (error) {
-      failures.push(property.host + ": " + error.message);
-      log("FAILED " + property.host + ": " + error.message);
+      failures.push(host + ": " + error.message);
+      report.domains.push({ host, urls, submitted: 0, status: "FAILED", error: error.message });
+      log(host + ": FAILED " + error.message);
     }
   }
-  if (failures.length) {
-    throw new Error("IndexNow submissions failed for: " + failures.join(" | "));
-  }
+  fs.writeFileSync(path.join(OUTPUT, "indexnow-report.json"), JSON.stringify(report, null, 2) + "\n");
+  if (failures.length) throw new Error("IndexNow failed for: " + failures.join(" | "));
 }
 main().catch(error => {
   process.stderr.write("[Cloud TV IndexNow] ERROR: " + error.stack + "\n");
