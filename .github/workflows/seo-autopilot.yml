@@ -37,6 +37,7 @@ jobs:
         run: |
           node --check scripts/seo-autopilot.js
           node --check scripts/seo-page-audit.js
+          node --check scripts/indexnow-submit.js
 
       - name: Generate independent sitemaps for all four domains
         run: node scripts/seo-autopilot.js generate
@@ -154,6 +155,10 @@ jobs:
         env:
           GSC_SERVICE_ACCOUNT_JSON: ${{ secrets.GSC_SERVICE_ACCOUNT_JSON }}
         run: node scripts/seo-autopilot.js submit
+
+      - name: Notify Bing and participating search engines through IndexNow
+        if: steps.primary.outputs.changed != 'true'
+        run: node scripts/indexnow-submit.js
 
       - name: Save the daily Search Console snapshot
         if: always() && steps.primary.outputs.changed != 'true'
