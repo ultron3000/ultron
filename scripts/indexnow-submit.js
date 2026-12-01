@@ -15,6 +15,7 @@ const ROOT = path.resolve(__dirname, "..");
 const OUTPUT = path.join(ROOT, ".seo-generated");
 const KEY_FILE = path.join(ROOT, "cloudtv-indexnow-key.txt");
 const KEY_NAME = "cloudtv-indexnow-key.txt";
+const BOOTSTRAP_MARKER = path.join(ROOT, ".indexnow-bootstrap");
 const COMMIT = (process.env.INDEXNOW_COMMIT || process.env.GITHUB_SHA || "").trim();
 const PROPERTIES = [
   "cloudtv.store",
@@ -76,6 +77,28 @@ function pageUrl(host, file) {
   if (file === "index.html") return "https://" + host + "/";
   return "https://" + host + "/" + file.split("/").map(encodeURIComponent).join("/");
 }
+function readSitemapUrls(file) {
+  const xml = fs.readFileSync(file, "utf8");
+  return [...xml.matchAll(/<loc>([\s\S]*?)<\/loc>/gi)].map(match =>
+    match[1].trim().replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+  ).filter(Boolean);
+}
+function collectBootstrapUrls() {
+  const sitemapFiles = {
+    "cloudtv.store": "sitemap-cloudtv-store.xml",
+    "cloudtv.site.je": "sitemap-cloudtv-site-je.xml",
+    "cloudtv.free.je": "sitemap-cloudtv-free-je.xml",
+    "ultron3000.infinityfree.me": "sitemap-ultron3000-infinityfree-me.xml"
+  };
+  const urlsByHost = {};
+  for (const [host, file] of Object.entries(sitemapFiles)) {
+    const urls = [...new Set(readSitemapUrls(path.join(OUTPUT, file)))];
+    if (!urls.length) throw new Error("Bootstrap sitemap is empty for " + host + ".");
+    if (urls.some(url => new URL(url).hostname !== host)) throw new Error("Bootstrap sitemap contains a URL for the wrong host: " + host);
+    urlsByHost[host] = new Set(urls);
+  }
+  return urlsByHost;
+}
 function collectChangedUrls(commit) {
   const changes = changedHtmlFiles(commit);
   const urlsByHost = Object.fromEntries(PROPERTIES.map(host => [host, new Set()]));
@@ -108,15 +131,19 @@ async function main() {
   fs.mkdirSync(OUTPUT, { recursive: true });
   const key = fs.readFileSync(KEY_FILE, "utf8").trim();
   if (!/^[a-z0-9-]{8,128}$/i.test(key)) throw new Error("IndexNow key is missing or invalid.");
-  const { changes, urlsByHost } = collectChangedUrls(COMMIT);
+  const bootstrap = fs.existsSync(BOOTSTRAP_MARKER);
+  const collected = bootstrap ? { changes: [], urlsByHost: collectBootstrapUrls() } : collectChangedUrls(COMMIT);
+  const { changes, urlsByHost } = collected;
   const report = {
     generatedAt: new Date().toISOString(),
     commit: COMMIT,
-    mode: "changed-indexable-html-only",
+    mode: bootstrap ? "one-time-full-sitemap-bootstrap" : "changed-indexable-html-only",
     changedHtmlFiles: changes,
     domains: []
   };
-  log("Deployment commit " + COMMIT + " contains " + changes.length + " changed HTML path events.");
+  log(bootstrap
+    ? "One-time bootstrap: submitting each independent domain's sitemap URLs."
+    : "Deployment commit " + COMMIT + " contains " + changes.length + " changed HTML path events.");
   const failures = [];
   for (const host of PROPERTIES) {
     const urls = [...urlsByHost[host]];
