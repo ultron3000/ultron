@@ -158,6 +158,26 @@ jobs:
           BING_WEBMASTER_API_KEY_CLOUDTV_STORE: ${{ secrets.BING_WEBMASTER_API_KEY_CLOUDTV_STORE }}
         run: node scripts/bing-webmaster-api.js
 
+      - name: Upload Bing ownership verification files to unverified mirror properties
+        if: always() && steps.primary.outputs.changed != 'true'
+        shell: bash
+        env:
+          FTP_USERNAME_SITEJE: ${{ secrets.FTP_USERNAME_SITEJE }}
+          FTP_PASSWORD_SITEJE: ${{ secrets.FTP_PASSWORD_SITEJE }}
+          FTP_USERNAME_FREE: ${{ secrets.FTP_USERNAME_FREE }}
+          FTP_PASSWORD_FREE: ${{ secrets.FTP_PASSWORD_FREE }}
+        run: |
+          set -euo pipefail
+          for HOST in cloudtv.site.je cloudtv.free.je; do
+            FILE=".seo-generated/bing-verification/$HOST/BingSiteAuth.xml"
+            [[ -f "$FILE" ]] || { echo "$HOST: no verification file requested by Bing API; skipping."; continue; }
+            if [[ "$HOST" == "cloudtv.site.je" ]]; then USER="$FTP_USERNAME_SITEJE"; PASS="$FTP_PASSWORD_SITEJE"; else USER="$FTP_USERNAME_FREE"; PASS="$FTP_PASSWORD_FREE"; fi
+            curl --fail --silent --show-error --ftp-pasv --user "$USER:$PASS" --upload-file "$FILE" "ftp://ftpupload.net/htdocs/BingSiteAuth.xml"
+            CODE="$(curl -L -sS -o /dev/null -w '%{http_code}' --max-time 20 "https://$HOST/BingSiteAuth.xml" || true)"
+            echo "$HOST: BingSiteAuth.xml uploaded; public HTTP $CODE"
+            [[ "$CODE" == "200" ]] || { echo "$HOST verification file is not publicly accessible."; exit 1; }
+          done
+
       - name: Notify Bing and participating search engines through IndexNow
         if: steps.primary.outputs.changed != 'true'
         continue-on-error: true
