@@ -70,6 +70,9 @@ jobs:
       - name: Generate independent sitemaps for all four domains
         run: node scripts/seo-autopilot.js generate
 
+      - name: Publish primary-domain robots.txt and root sitemap
+        run: node scripts/seo-robots-build.js cloudtv.store
+
       - name: Run read-only technical SEO audit
         run: node scripts/seo-page-audit.js
 
@@ -87,8 +90,8 @@ jobs:
             cp "$SOURCE" "$TARGET"
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add "$TARGET"
-            git commit -m "chore(seo): refresh cloudtv.store sitemap"
+            git add "$TARGET" robots.txt sitemap.xml
+            git commit -m "chore(seo): refresh cloudtv.store sitemap and crawl rules"
             git push origin main
             echo "changed=true" >> "$GITHUB_OUTPUT"
             echo "Updated the primary-domain sitemap. A deployment will run before mirror sitemaps are uploaded."
