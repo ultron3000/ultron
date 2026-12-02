@@ -48,13 +48,13 @@ class MainActivity:ComponentActivity(){
  private val movies=mutableStateListOf<Media>(); private val series=mutableStateListOf<Media>(); private val channels=mutableStateListOf<Media>()
  private val loading=mutableStateOf(true); private val message=mutableStateOf("Synchronising the Cloud TV universe…")
  private val selected=mutableStateOf<Media?>(null); private val episodes=mutableStateListOf<Media>()
- private val playing=mutableStateOf<Media?>(null); private val query=mutableStateOf("")
+ private val playing=mutableStateOf<Media?>(null); private val webFallback=mutableStateOf<String?>(null); private val query=mutableStateOf("")
  private lateinit var player:ExoPlayer; private var web:WebView?=null
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
   window.statusBarColor=android.graphics.Color.rgb(5,9,20);window.navigationBarColor=android.graphics.Color.rgb(5,9,20)
   player=ExoPlayer.Builder(this).build()
   setContent { CloudApp(movies,series,channels,loading.value,message.value,selected.value,episodes,playing.value,query.value,
-   {query.value=it},{loadCatalogue()},{open(it)},{play(it)},{closePlayer()},{selected.value=null}) }
+   {query.value=it},{loadCatalogue()},{open(it)},{play(it)},{closePlayer()},{selected.value=null},webFallback.value) }
   loadCatalogue()
  }
  private fun loadCatalogue(){loading.value=true;lifecycleScope.launch{
@@ -90,9 +90,9 @@ class MainActivity:ComponentActivity(){
    player.setMediaItem(MediaItem.fromUri(stream));player.prepare();player.play()
   }
  }
- private fun closePlayer(){playing.value=null;player.pause();player.clearMediaItems();web?.stopLoading()}
+ private fun closePlayer(){playing.value=null;webFallback.value=null;player.pause();player.clearMediaItems();web?.stopLoading()}
  override fun onDestroy(){web?.destroy();player.release();super.onDestroy()}
- @Composable fun CloudApp(movies:List<Media>,series:List<Media>,channels:List<Media>,loading:Boolean,message:String,selected:Media?,episodes:List<Media>,playing:Media?,query:String,onQuery:(String)->Unit,onRefresh:()->Unit,onOpen:(Media)->Unit,onPlay:(Media)->Unit,onClose:()->Unit,onBack:()->Unit){
+ @Composable fun CloudApp(movies:List<Media>,series:List<Media>,channels:List<Media>,loading:Boolean,message:String,selected:Media?,episodes:List<Media>,playing:Media?,query:String,onQuery:(String)->Unit,onRefresh:()->Unit,onOpen:(Media)->Unit,onPlay:(Media)->Unit,onClose:()->Unit,onBack:()->Unit,webFallback:String?){
   var tab by remember{mutableStateOf("FOR YOU")}
   val all=when(tab){"MOVIES"->movies;"SERIES"->series;"ANIMATION"->movies.filter{it.category.contains("animation",true)||it.raw.optString("_source").contains("animation",true)};"LIVE"->channels;else->movies+series}
   val filtered=all.filter{it.title.contains(query,true)||it.category.contains(query,true)||it.badge.contains(query,true)}
@@ -142,7 +142,7 @@ class MainActivity:ComponentActivity(){
      Surface(Modifier.fillMaxWidth().align(Alignment.BottomCenter),color=Color(0xFF080E1B),shadowElevation=24.dp){
       Column(Modifier.padding(12.dp)){
        Row(verticalAlignment=Alignment.CenterVertically){Text("NOW PLAYING · ${playing.title}",Modifier.weight(1f),color=cyan,fontSize=11.sp,fontWeight=FontWeight.Bold);IconButton(onClick=onClose){Icon(Icons.Default.Close,null,tint=Color.White)}}
-       AndroidView(Modifier.fillMaxWidth().height(210.dp),factory={ctx->PlayerView(ctx).apply{layoutParams=ViewGroup.LayoutParams(-1,-1);player=this@MainActivity.player;useController=true}},update={it.player=this@MainActivity.player})
+       if(webFallback!=null) AndroidView(Modifier.fillMaxWidth().height(210.dp),factory={ctx->WebView(ctx).apply{settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.mediaPlaybackRequiresUserGesture=false;webChromeClient=WebChromeClient();webViewClient=WebViewClient();loadUrl(webFallback)}},update={if(it.url!=webFallback)it.loadUrl(webFallback)}) else AndroidView(Modifier.fillMaxWidth().height(210.dp),factory={ctx->PlayerView(ctx).apply{layoutParams=ViewGroup.LayoutParams(-1,-1);player=this@MainActivity.player;useController=true}},update={it.player=this@MainActivity.player})
       }
      }
     }
