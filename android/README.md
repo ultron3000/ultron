@@ -1,23 +1,23 @@
-# Cloud TV Android
+# Cloud TV Nexus — Native Android
 
-A standalone Android installable app shell for Cloud TV, maintained separately from the existing website.
+Standalone Jetpack Compose application. The discovery interface is native Android UI; it does not load the Cloud TV website as its home screen.
 
-## Build locally
-- Android Studio with Android SDK 36 and JDK 17
-- Open this `android/` folder as the project
-- Run the `app` configuration, or execute `gradle :app:assembleDebug`
+## Repository-driven catalogue
+- `scripts/build-android-catalogue.js` extracts the current movies, series, individual series episode arrays, animation collections and `channels3.json` stream objects.
+- `cloudtv-app-catalogue.json` is published by the catalogue workflow after repository updates.
+- The app downloads this JSON at launch, so catalogue changes do not require reinstalling the APK.
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+## App experience
+- Native discovery tabs for For You, Movies, Series, Animation and Live TV.
+- Poster-led horizontal shelves, studio/network tags, title search and detail views.
+- Series episode data is sourced from each matching series detail page.
+- Media3 handles supported direct media streams. Embedded provider URLs use an isolated player WebView fallback rather than loading the site layout.
+- Favourites/history are not sent to a Cloud TV backend.
 
-## Build automatically
-GitHub Actions builds a debug APK whenever files under `android/` change and also supports manual runs. Download the `cloudtv-android-debug-apk` artifact from the workflow run.
+## Build
+Open this `android/` folder in Android Studio with JDK 17 and Android SDK 36, or run:
+`gradle --no-daemon :app:assembleDebug`
 
-## Behaviour
-- Native Android app shell with Cloud TV branding and navigation.
-- Loads the current Cloud TV site, so website catalogue/content changes appear without rebuilding the APK.
-- Uses Android WebView cache and normal browser storage for the website.
-- Does not add an app account, app-owned analytics, or an app-owned viewing-history backend.
-- The website and embedded third parties (including ad providers) may process network/device/ad-interaction data. Their processing is not controlled by this app shell.
-- Only HTTPS navigation to the Cloud TV domains stays inside the app; other HTTPS destinations open in the external browser.
+GitHub Actions publishes a direct-install debug APK artifact. This is not a Play Store release package.
 
-This APK is intended for direct installation. It is not a Play Store release package. A direct-install APK does not remove copyright or other legal obligations relating to material shown by the website.
+Stream availability depends on each source and provider; unsupported, expired, region-restricted or DRM-protected feeds may not play on every device. Only use media streams you are authorized to access or distribute.
