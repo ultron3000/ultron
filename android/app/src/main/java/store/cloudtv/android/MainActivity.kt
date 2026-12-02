@@ -57,7 +57,7 @@ class MainActivity:ComponentActivity(){
  private fun open(m:Media){selected.value=m;episodes.clear();if(m.type=="series"){val url=m.raw.optString("url",m.raw.optString("href"));val slug=url.substringBefore("?").substringAfterLast("/").substringBeforeLast(".html").substringBeforeLast(".htm");val detail=catalogue.optJSONObject("seriesDetails")?.optJSONObject(slug);val arr=detail?.optJSONArray("items");if(arr!=null)for(i in 0 until arr.length())arr.optJSONObject(i)?.let{episodes.add(toMedia(it,"episode",i))}}}
  private fun play(m:Media){val v=m.raw.opt("video");val cfg=if(v is JSONObject)v else JSONObject();val src=when(v){is String->v;is JSONObject->v.optString("mpd",v.optString("high",v.optString("url",v.optString("m3u8"))));else->m.raw.optString("url",m.raw.optString("link"))}
   if(src.isBlank()){status.value="No playable source is listed for this title";return}
-  exo.stop();exo.clearMediaItems();webConfig.value=cfg;playing.value=m
+  exo.stop();exo.clearMediaItems();webConfig.value=m.raw;playing.value=m
   val lower=src.lowercase()
   val direct=lower.contains(".m3u8")||lower.contains(".mpd")||lower.contains(".mp4")||lower.contains(".m4v")||lower.contains(".webm")
   if(direct&&cfg.optString("key").isBlank()){webUrl.value=src;exo.setMediaItem(MediaItem.fromUri(src));exo.prepare();exo.play()}
@@ -114,9 +114,22 @@ class MainActivity:ComponentActivity(){
  @Composable private fun Shelf(title:String,entries:List<Media>,onOpen:(Media)->Unit){if(entries.isNotEmpty()){itemHeader(title);LazyRow(contentPadding=PaddingValues(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(11.dp)){items(entries,key={it.id}){MediaCard(it){onOpen(it)}}}}}
  @Composable private fun itemHeader(title:String){Text(title,Modifier.padding(start=17.dp,top=17.dp,bottom=9.dp),color=cyan,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.2.sp)}
  @Composable private fun MediaCard(m:Media,onClick:()->Unit){Column(Modifier.width(116.dp).clickable{onClick()}){Box(Modifier.fillMaxWidth().height(164.dp).clip(RoundedCornerShape(12.dp)).background(panel).border(1.dp,Color.White.copy(.08f),RoundedCornerShape(12.dp))){if(m.image.isNotBlank())AsyncImage(m.image,m.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)else Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text(m.title.take(2),color=cyan,fontSize=24.sp)};if(m.badge.isNotBlank())Text(m.badge.uppercase(),Modifier.align(Alignment.BottomStart).padding(5.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xDD08111F)).padding(4.dp),color=cyan,fontSize=7.sp)};Text(m.title,Modifier.padding(top=6.dp),color=Color.White,fontSize=11.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis);Text(listOf(m.year,m.category).filter{it.isNotBlank()}.joinToString(" · "),color=Color.Gray,fontSize=8.sp,maxLines=1)}}
- @Composable private fun PlayerOverlay(m:Media,url:String?,cfg:JSONObject?,close:()->Unit){Column(Modifier.fillMaxSize().background(Color.Black).padding(top=24.dp)){Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){Text(m.title,Modifier.weight(1f),color=Color.White,fontWeight=FontWeight.Bold);IconButton(onClick=close){Icon(Icons.Default.Close,null,tint=Color.White)}}
-  if(url!=null&&cfg?.optString("key")?.isNotBlank()==true){AndroidView(factory={ctx->WebView(ctx).apply{settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.mediaPlaybackRequiresUserGesture=false;settings.allowContentAccess=true;webChromeClient=WebChromeClient();webViewClient=WebViewClient();val html="""<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><script src="https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.7.11/shaka-player.compiled.js"></script></head><body style="margin:0;background:#000"><video id="v" controls autoplay playsinline style="width:100vw;height:55vh"></video><script>async function go(){const p=new shaka.Player(document.getElementById('v'));p.configure({drm:{clearKeys:{'${cfg.optString("key").substringBefore(":")}':'${cfg.optString("key").substringAfter(":")}'}}});await p.load('${url}');}go().catch(console.error);</script></body></html>""";loadDataWithBaseURL("https://cloudtv.store/",html,"text/html","UTF-8",null)}},modifier=Modifier.fillMaxWidth().weight(1f))}
-  else if(url!=null&&(url.contains("turboembed")||!(url.contains(".m3u8")||url.contains(".mpd")||url.contains(".mp4")||url.contains(".webm")))){AndroidView(factory={ctx->WebView(ctx).apply{settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.mediaPlaybackRequiresUserGesture=false;settings.allowContentAccess=true;webChromeClient=WebChromeClient();webViewClient=WebViewClient();loadUrl(url)}},modifier=Modifier.fillMaxWidth().weight(1f))}
-  else AndroidView(factory={ctx->PlayerView(ctx).apply{layoutParams=ViewGroup.LayoutParams(-1,-1);player=this@MainActivity.exo;useController=true}},modifier=Modifier.fillMaxWidth().weight(1f),update={it.player=this@MainActivity.exo})
- }}
+ @Composable private fun PlayerOverlay(m:Media,url:String?,cfg:JSONObject?,close:()->Unit){
+  Column(Modifier.fillMaxSize().background(Color.Black).padding(top=24.dp)){
+   Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){Text(m.title,Modifier.weight(1f),color=Color.White,fontWeight=FontWeight.Bold);IconButton(onClick=close){Icon(Icons.Default.Close,null,tint=Color.White)}}
+   if(url!=null&&cfg!=null){
+    val encoded=android.util.Base64.encodeToString(cfg.toString().toByteArray(Charsets.UTF_8),android.util.Base64.NO_WRAP)
+    AndroidView(factory={ctx->WebView(ctx).apply{
+      setBackgroundColor(android.graphics.Color.BLACK)
+      settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.mediaPlaybackRequiresUserGesture=false
+      settings.allowContentAccess=true;settings.javaScriptCanOpenWindowsAutomatically=true;settings.loadsImagesAutomatically=true
+      settings.mixedContentMode=android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+      webChromeClient=WebChromeClient()
+      webViewClient=object:WebViewClient(){override fun onReceivedError(view:WebView,request:WebResourceRequest,error:WebResourceError){if(request.isForMainFrame)android.util.Log.e("CloudTVPlayer","Load failed: ${error.description}")}}
+      val html=ctx.assets.open("cloudtv-player.html").bufferedReader().use{it.readText()}.replace("%%CONFIG%%",encoded)
+      loadDataWithBaseURL("https://cloudtv.store/",html,"text/html","UTF-8",null)
+    }},modifier=Modifier.fillMaxWidth().weight(1f),onRelease={it.stopLoading();it.loadUrl("about:blank");it.destroy()})
+   }else Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center){Text("No stream URL is available",color=Color.White)}
+  }
+ }
 }
