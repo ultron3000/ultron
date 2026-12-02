@@ -76,27 +76,27 @@ jobs:
       - name: Run read-only technical SEO audit
         run: node scripts/seo-page-audit.js
 
-      - name: Publish the cloudtv.store sitemap to GitHub Pages
+      - name: Publish the cloudtv.store sitemap and robots.txt to GitHub Pages
         id: primary
         shell: bash
         run: |
           set -euo pipefail
           SOURCE=".seo-generated/sitemap-cloudtv-store.xml"
           TARGET="sitemap-cloudtv-store.xml"
-          if [[ -f "$TARGET" ]] && cmp -s "$SOURCE" "$TARGET" && \
-             [[ -f sitemap.xml ]] && cmp -s "$SOURCE" sitemap.xml && \
-             [[ -f robots.txt ]] && grep -Fqx "Sitemap: https://cloudtv.store/$TARGET" robots.txt; then
+          cp "$SOURCE" "$TARGET"
+          cp "$SOURCE" sitemap.xml
+          node scripts/seo-robots-build.js cloudtv.store
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f "$TARGET" robots.txt sitemap.xml
+          if git diff --cached --quiet; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "cloudtv.store sitemap and robots.txt are already current."
           else
-            cp "$SOURCE" "$TARGET"
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add "$TARGET" robots.txt sitemap.xml
-            git commit -m "chore(seo): refresh cloudtv.store sitemap and crawl rules"
+            git commit -m "chore(seo): publish clean sitemap and robots rules"
             git push origin main
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "Updated the primary-domain sitemap. A deployment will run before mirror sitemaps are uploaded."
+            echo "Published the current root sitemap and robots.txt; mirror deployment will follow."
           fi
 
       - name: Trigger mirror deployment after metadata or sitemap updates
