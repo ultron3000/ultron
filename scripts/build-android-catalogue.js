@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+"use strict";
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const root = path.resolve(__dirname, "..");
+const read = p => fs.existsSync(path.join(root,p)) ? fs.readFileSync(path.join(root,p),"utf8") : "";
+const slug = s => String(s||"").toLowerCase().replace(/\.html?$/i,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+function extractArray(src, name) {
+  const re = new RegExp("\\b(?:const|let|var)\\s+"+name+"\\s*=\\s*\\[","g");
+  const m=re.exec(src); if(!m) return null;
+  const start=src.indexOf("[",m.index); let depth=0,q="",esc=false,line=false,block=false;
+  for(let i=start;i<src.length;i++){const c=src[i],n=src[i+1];
+    if(line){if(c==="\n")line=false;continue;}
+    if(block){if(c==="*"&&n==="/"){block=false;i++;}continue;}
+    if(q){if(esc)esc=false;else if(c==="\\")esc=true;else if(c===q)q="";continue;}
+    if(c==="/"&&n==="/"){line=true;i++;continue;} if(c==="/"&&n==="*"){block=true;i++;continue;}
+    if(c==="'"||c==='"'||c==="\x60"){q=c;continue;}
+    if(c==="[")depth++; else if(c==="]"&&--depth===0){
+      try { const v=vm.runInNewContext("("+src.slice(start,i+1)+")",Object.create(null),{timeout:2000}); return Array.isArray(v)?v:null; } catch(e){return null;}
+    }
+  } return null;
+}
+function htmlFiles(dir=root,out=[]){for(const e of fs.readdirSync(dir,{withFileTypes:true})){if(e.isDirectory()){if(![".git","node_modules","build","dist"].includes(e.name)&&!e.name.startsWith("."))htmlFiles(path.join(dir,e.name),out);}else if(/\.html?$/i.test(e.name))out.push(path.relative(root,path.join(dir,e.name)).replace(/\\/g,"/"));}return out;}
+const moviesPage=read("movies.html"), seriesPage=read("series.html");
+const movieRows=extractArray(moviesPage,"movies")||[];
+const seriesRows=extractArray(seriesPage,"seriesData")||[];
+const seriesPages=new Map();
+for(const s of seriesRows){const u=String(s.url||s.href||s.page||"");const p=slug(u.split("?")[0].split("/").pop());if(p)seriesPages.set(p,s);}
+const details={}; const animationRows=[];
+for(const file of htmlFiles()){
+  if(file==="movies.html"||file==="series.html")continue;
+  const base=slug(path.basename(file));
+  const src=read(file);
+  const isSeries=seriesPages.has(base);
+  if(isSeries){
+    const candidates=["episodes","episodeData","episodeList","seasonData","seasons","movies","seriesData"];
+    for(const name of candidates){const arr=extractArray(src,name);if(arr&&arr.length){details[base]={page:file,series:seriesPages.get(base),arrayName:name,items:arr};break;}}
+  } else if(/animation|pixar|dreamworks|disney|sony|illumination|anime/i.test(file)){
+    const arr=extractArray(src,"movies")||extractArray(src,"animationMovies")||extractArray(src,"films");
+    if(arr) for(const row of arr) if(row&&typeof row==="object") animationRows.push({...row,category:row.category||"Animation",_source:file});
+  }
+}
+const seen=new Set();const movies=[];
+for(const row of [...movieRows,...animationRows]){
+  if(!row||typeof row!=="object")continue;
+  const title=String(row.title||row.name||"").trim(); if(!title)continue;
+  const k=title.toLowerCase(); if(seen.has(k))continue;seen.add(k);
+  movies.push({...row,title,_source:row._source||"movies.html"});
+}
+const channels=JSON.parse(read("channels3.json")||"[]");
+const studioNames=["NETFLIX","PARAMOUNT","APPLE","DISNEY","PIXAR","DREAMWORKS","BBC","HBO","MAX","MARVEL","DC","SONY","ILLUMINATION","UNIVERSAL","WARNER","PEACOCK","PRIME","MGM","AMC","HULU","STARZ"];
+const collections=studioNames.map(name=>({id:slug(name),title:name==="BBC"?"BBC":name+" UNIVERSE",kind:"studio",items:seriesRows.filter(x=>String(x.badge||"").toUpperCase().includes(name)).map(x=>String(x.title||""))})).filter(x=>x.items.length);
+const payload={schemaVersion:1,generatedAt:new Date().toISOString(),counts:{movies:movies.length,series:seriesRows.length,seriesDetailPages:Object.keys(details).length,channels:channels.length,animations:animationRows.length},movies,series:seriesRows,seriesDetails:details,channels,collections};
+const out=path.join(root,"cloudtv-app-catalogue.json");fs.writeFileSync(out,JSON.stringify(payload));
+console.log(JSON.stringify(payload.counts));
