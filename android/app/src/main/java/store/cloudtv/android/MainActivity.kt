@@ -133,7 +133,7 @@ class MainActivity:ComponentActivity(){
       }else{
        Text(if(loading)"SYNCING CATALOGUE…" else "${filtered.size} TITLES · ${tab}",Modifier.padding(16.dp),color=cyan,fontSize=10.sp)
        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(columns=androidx.compose.foundation.lazy.grid.GridCells.Fixed(3),contentPadding=PaddingValues(10.dp),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        items(filtered,key={it.id}){CardTile(it){onOpen(it)}}
+        items(count=filtered.size,key={index->filtered[index].id}){index->val entry=filtered[index];CardTile(entry){onOpen(entry)}}
        }
       }
      }
