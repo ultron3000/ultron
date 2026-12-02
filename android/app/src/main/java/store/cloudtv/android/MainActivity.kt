@@ -59,7 +59,7 @@ class MainActivity:ComponentActivity(){
  }
  private fun loadCatalogue(){loading.value=true;lifecycleScope.launch{
   val result=runCatching{withContext(Dispatchers.IO){val c=URL(CATALOGUE).openConnection() as HttpURLConnection;c.connectTimeout=15000;c.readTimeout=30000;c.setRequestProperty("Cache-Control","no-cache");val j=JSONObject(c.inputStream.bufferedReader().use{it.readText()});c.disconnect();j}}
-  result.onSuccess{j->movies.clear();series.clear();channels.clear()
+  result.onSuccess{j->cacheCatalogue=j.toString();movies.clear();series.clear();channels.clear()
    val ma=j.optJSONArray("movies")?:JSONArray();for(i in 0 until ma.length())ma.optJSONObject(i)?.let{movies.add(media(it,"movie",i))}
    val sa=j.optJSONArray("series")?:JSONArray();for(i in 0 until sa.length())sa.optJSONObject(i)?.let{series.add(media(it,"series",i))}
    val ca=j.optJSONArray("channels")?:JSONArray();for(i in 0 until ca.length())ca.optJSONObject(i)?.let{channels.add(media(it,"live",i))}
