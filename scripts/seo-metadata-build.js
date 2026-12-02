@@ -86,11 +86,11 @@ function setCanonical(html, url) {
 function extractImage(html) {
   const existing = (html.match(/<meta\b[^>]*>/gi) || [])
     .find(tag => attr(tag, "property").toLowerCase() === "og:image");
-  if (existing && /^https?:\/\//i.test(attr(existing, "content"))) return attr(existing, "content");
+  if (existing && /^https?:\/\//i.test(decode(attr(existing, "content")))) return decode(attr(existing, "content"));
 
   const candidates = [];
   for (const m of html.matchAll(/<img\b[^>]*>/gi)) {
-    const tag = m[0], src = attr(tag, "src");
+    const tag = m[0], src = decode(attr(tag, "src"));
     if (/^https?:\/\//i.test(src) && !/\$\{|<|>/i.test(src)) {
       candidates.push({ url: src, hint: attr(tag, "alt") + " " + attr(tag, "class") });
     }
