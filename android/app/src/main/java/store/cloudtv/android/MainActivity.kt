@@ -17,6 +17,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +41,8 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -62,10 +69,11 @@ private val HOSTS = listOf(
     "cloudtv.site.je"
 )
 private const val HOME_PATH = "/"
-private val Ink = Color(0xFF080D18)
-private val Panel = Color(0xFF111C2C)
-private val Aqua = Color(0xFF75E5DC)
-private val Violet = Color(0xFF9B8CFF)
+private val Ink = Color(0xFF050816)
+private val Panel = Color(0xFF0D1530)
+private val Aqua = Color(0xFF56F0FF)
+private val Violet = Color(0xFFB18CFF)
+private val Gold = Color(0xFFFFD98A)
 
 class MainActivity : ComponentActivity() {
     private var webView: WebView? = null
@@ -257,6 +265,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onMovies = { openPath("movies.html") },
                         onLive = { openPath("test.html") },
+                        onSearch = { openPath("search.html") },
                         onGuide = { guideOpen.value = true }
                     )
                 }
@@ -294,20 +303,34 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun Header(host: String) {
-    Row(
-        Modifier.fillMaxWidth().background(Panel).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    Column(
+        Modifier.fillMaxWidth()
+            .background(Brush.horizontalGradient(listOf(Color(0xFF101B3B), Color(0xFF080D20), Color(0xFF24143E))))
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
-        Surface(shape = RoundedCornerShape(13.dp), color = Aqua) {
-            Icon(Icons.Default.Tv, contentDescription = null, tint = Ink, modifier = Modifier.padding(9.dp).size(22.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Surface(shape = RoundedCornerShape(15.dp), color = Color(0xFF172E50), border = BorderStroke(1.dp, Aqua.copy(alpha = .7f))) {
+                Icon(Icons.Default.Public, contentDescription = "Global network", tint = Aqua, modifier = Modifier.padding(10.dp).size(23.dp))
+            }
+            Column {
+                Text("CLOUD TV", color = Color.White, fontSize = 18.sp, letterSpacing = 2.6.sp)
+                Text("ORBITAL ENTERTAINMENT NETWORK", color = Aqua, fontSize = 8.sp, letterSpacing = 1.1.sp)
+            }
+            Box(Modifier.weight(1f))
+            Surface(shape = CircleShape, color = Color(0xFF183B3C), border = BorderStroke(1.dp, Aqua.copy(alpha = .6f))) {
+                Row(Modifier.padding(horizontal = 9.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(Modifier.size(6.dp).background(Aqua, CircleShape))
+                    Text("4 RELAYS", color = Aqua, fontSize = 8.sp, letterSpacing = .6.sp)
+                }
+            }
         }
-        Column {
-            Text("CLOUD TV", color = Color.White, fontSize = 17.sp, letterSpacing = 2.sp)
-            Text("MIRROR: $host", color = Aqua, fontSize = 8.sp, letterSpacing = 0.5.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Gold, modifier = Modifier.size(13.dp))
+            Text("GLOBAL LINK  •  $host", color = Color(0xFFB9C8E8), fontSize = 9.sp)
+            Box(Modifier.weight(1f))
+            Text("SMART DISCOVERY", color = Violet, fontSize = 8.sp, letterSpacing = .7.sp)
         }
-        Box(Modifier.weight(1f))
-        Icon(Icons.Default.AutoAwesome, contentDescription = "Smart guide", tint = Violet)
     }
 }
 
@@ -317,15 +340,18 @@ private fun BottomBar(
     onBack: () -> Unit,
     onMovies: () -> Unit,
     onLive: () -> Unit,
+    onSearch: () -> Unit,
     onGuide: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().background(Panel).padding(horizontal = 2.dp, vertical = 5.dp),
+        Modifier.fillMaxWidth()
+            .background(Brush.horizontalGradient(listOf(Color(0xFF101B3B), Color(0xFF080D20), Color(0xFF24143E))))
+            .padding(horizontal = 1.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
         NavAction("Home", Icons.Default.Home, onHome)
-        NavAction("Back", Icons.Default.ArrowBack, onBack)
+        NavAction("Search", Icons.Default.Search, onSearch)
         NavAction("Movies", Icons.Default.Movie, onMovies)
         NavAction("Live", Icons.Default.Tv, onLive)
         NavAction("Smart", Icons.Default.AutoAwesome, onGuide)
@@ -347,17 +373,17 @@ private fun SmartGuide(onDismiss: () -> Unit, onChoose: (String) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        title = { Text("Cloud TV Smart Guide", color = Color.White) },
+        title = { Text("ORBITAL INTELLIGENCE", color = Color.White) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     "Quick discovery runs on your device. No AI subscription, account or viewing-history upload.",
                     color = Color.LightGray
                 )
-                TextButton(onClick = { onChoose("movies.html") }) { Text("I want a movie", color = Aqua) }
-                TextButton(onClick = { onChoose("series.html") }) { Text("I want a series", color = Aqua) }
-                TextButton(onClick = { onChoose("test.html") }) { Text("I want live TV", color = Aqua) }
-                TextButton(onClick = { onChoose("pixar-animation.html") }) { Text("I want animation", color = Aqua) }
+                TextButton(onClick = { onChoose("movies.html") }) { Text("Explore movies", color = Aqua) }
+                TextButton(onClick = { onChoose("series.html") }) { Text("Explore series", color = Aqua) }
+                TextButton(onClick = { onChoose("test.html") }) { Text("Open live channels", color = Aqua) }
+                TextButton(onClick = { onChoose("pixar-animation.html") }) { Text("Explore animation", color = Aqua) }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close", color = Violet) } }
