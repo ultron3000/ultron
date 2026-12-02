@@ -162,26 +162,28 @@ class MainActivity : ComponentActivity() {
         isLoading.value = true
         loadMessage.value = "Loading the latest channels3.json…"
         lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                var lastError: Exception? = null
-                for (host in RelayHosts) {
-                    try {
-                        val connection = URL("https://$host/channels3.json").openConnection() as HttpURLConnection
-                        connection.connectTimeout = 9000
-                        connection.readTimeout = 15000
-                        connection.setRequestProperty("Accept", "application/json")
-                        connection.setRequestProperty("Cache-Control", "no-cache")
-                        connection.connect()
-                        val body = connection.inputStream.bufferedReader().use { it.readText() }
-                        connection.disconnect()
-                        val parsed = parseChannels(JSONArray(body))
-                        if (parsed.isNotEmpty()) return@withContext Pair(parsed, "Connected · $host")
-                        lastError = IllegalStateException("No channel records found on $host")
-                    } catch (error: Exception) {
-                        lastError = error
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    var lastError: Exception? = null
+                    for (host in RelayHosts) {
+                        try {
+                            val connection = URL("https://$host/channels3.json").openConnection() as HttpURLConnection
+                            connection.connectTimeout = 9000
+                            connection.readTimeout = 15000
+                            connection.setRequestProperty("Accept", "application/json")
+                            connection.setRequestProperty("Cache-Control", "no-cache")
+                            connection.connect()
+                            val body = connection.inputStream.bufferedReader().use { it.readText() }
+                            connection.disconnect()
+                            val parsed = parseChannels(JSONArray(body))
+                            if (parsed.isNotEmpty()) return@withContext Pair(parsed, "Connected · $host")
+                            lastError = IllegalStateException("No channel records found on $host")
+                        } catch (error: Exception) {
+                            lastError = error
+                        }
                     }
+                    throw (lastError ?: IllegalStateException("No Cloud TV relay responded"))
                 }
-                throw (lastError ?: IllegalStateException("No Cloud TV relay responded"))
             }
             result.onSuccess { (items, message) ->
                 channels.clear()
