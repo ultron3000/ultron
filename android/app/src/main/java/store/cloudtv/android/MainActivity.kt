@@ -122,7 +122,13 @@ class MainActivity : ComponentActivity() {
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
-                    playerMessage.value = "Playback error · ${error.errorCodeName}"
+                    val channel = selectedChannel.value
+                    if (channel != null && fallbackUrl.value == null) {
+                        playerMessage.value = "Switching to embedded web playback · ${error.errorCodeName}"
+                        fallbackUrl.value = channel.streamUrl
+                    } else {
+                        playerMessage.value = "Playback unavailable · ${error.errorCodeName}"
+                    }
                 }
             })
         }
@@ -218,32 +224,18 @@ class MainActivity : ComponentActivity() {
         return parsed
     }
 
-    private fun isDirectMedia(url: String): Boolean {
-        val clean = url.substringBefore("?").lowercase()
-        return clean.endsWith(".m3u8") || clean.endsWith(".mpd") ||
-            clean.endsWith(".mp4") || clean.endsWith(".m4v") ||
-            clean.endsWith(".webm") || clean.endsWith(".mp3") ||
-            clean.endsWith(".aac") || clean.endsWith(".ts")
-    }
-
     private fun playChannel(channel: Channel) {
         selectedChannel.value = channel
         fallbackWebView?.stopLoading()
         fallbackUrl.value = null
-        if (isDirectMedia(channel.streamUrl)) {
-            fallbackWebView?.loadUrl("about:blank")
-            exoPlayer.stop()
-            exoPlayer.clearMediaItems()
-            exoPlayer.setMediaItem(MediaItem.fromUri(channel.streamUrl))
-            exoPlayer.prepare()
-            exoPlayer.playWhenReady = true
-            playerMessage.value = "CONNECTING · ${channel.title}"
-        } else {
-            exoPlayer.pause()
-            exoPlayer.clearMediaItems()
-            fallbackUrl.value = channel.streamUrl
-            playerMessage.value = "Opening channel's web player · ${channel.title}"
-        }
+        exoPlayer.stop()
+        exoPlayer.clearMediaItems()
+        // Try Media3 first even for extensionless URLs: some providers expose
+        // HLS/DASH manifests behind query URLs without a .m3u8/.mpd suffix.
+        exoPlayer.setMediaItem(MediaItem.fromUri(channel.streamUrl))
+        exoPlayer.prepare()
+        exoPlayer.playWhenReady = true
+        playerMessage.value = "CONNECTING · ${channel.title}"
     }
 
     private fun toggleFavourite(channel: Channel) {
