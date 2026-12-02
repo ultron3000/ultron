@@ -77,25 +77,9 @@ jobs:
             [[ "$uploaded" == true ]] || { echo "$HOST: unable to publish IndexNow key file."; exit 1; }
           done
 
-      - name: Verify public key file on every hostname
-        shell: bash
-        run: |
-          set -euo pipefail
-          EXPECTED="$(tr -d '\r\n' < cloudtv-indexnow-key.txt)"
-          for HOST in cloudtv.store cloudtv.site.je cloudtv.free.je ultron3000.infinityfree.me; do
-            URL="https://$HOST/cloudtv-indexnow-key.txt"
-            MATCH=false
-            for attempt in 1 2 3 4 5 6; do
-              ACTUAL="$(curl --fail --silent --show-error --location --connect-timeout 10 --max-time 25 "$URL" 2>/dev/null | tr -d '\r\n' || true)"
-              if [[ -n "$ACTUAL" && "$ACTUAL" == "$EXPECTED" ]]; then MATCH=true; break; fi
-              echo "$HOST: public key not confirmed yet (attempt $attempt/6)."
-              sleep $((attempt * 5))
-            done
-            [[ "$MATCH" == true ]] || { echo "$HOST: IndexNow key is not publicly accessible or does not match."; exit 1; }
-            echo "$HOST: public IndexNow key verified."
-          done
-
       - name: Submit full sitemap URLs or changed HTML URLs to IndexNow
+        # The IndexNow API itself validates each host's keyLocation. A runner-side HTTPS
+        # probe can fail on InfinityFree TLS even when the search engine can fetch the key.
         env:
           INDEXNOW_COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: node scripts/indexnow-submit.js
