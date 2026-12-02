@@ -20,9 +20,15 @@ function attr(tag, name) {
   return m ? (m[1] || m[2] || m[3] || "").trim() : "";
 }
 function decode(s) {
-  return String(s || "").replace(/&amp;/gi, "&").replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
+  let value = String(s || "");
+  for (let i = 0; i < 8; i++) {
+    const next = value.replace(/&amp;/gi, "&").replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+      .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
+    if (next === value) break;
+    value = next;
+  }
+  return value;
 }
 function cleanText(s) {
   return decode(String(s || "").replace(/<script\b[\s\S]*?<\/script>/gi, " ")
@@ -105,7 +111,8 @@ function getTitle(html, file) {
   let title = cleanText(raw);
   if (!title || /^cloud\s*tv$/i.test(title)) {
     const h1 = (html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i) || [,""])[1];
-    title = cleanText(h1) || pageLabel(file);
+    const heading = cleanText(h1);
+    title = heading && !/^cloud\s*tv$/i.test(heading) ? heading : pageLabel(file);
   }
   if (title.length < 20 && !/cloud\s*tv/i.test(title)) title += " | Cloud TV";
   return title;
@@ -115,10 +122,10 @@ function getDescription(html, title) {
   const existing = tags.find(tag =>
     attr(tag, "name").toLowerCase() === "description");
   let description = existing ? decode(attr(existing, "content")) : "";
-  if (!description || description.length < 70) {
-    const intro = (html.match(/<(?:h1|h2)\b[^>]*>([\s\S]*?)<\/(?:h1|h2)>/i) || [,""])[1];
-    const topic = cleanText(intro) || title.replace(/\s*\|\s*Cloud TV$/i, "");
-    description = "Explore " + topic + " on Cloud TV. Browse curated movie and television collections, discover titles, and view related entertainment information.";
+  const generic = /^Explore .+ on Cloud TV\. Browse curated movie and television collections, discover titles, and view related entertainment information\.$/i.test(description);
+  if (!description || description.length < 70 || generic) {
+    const topic = title.replace(/\s*\|\s*Cloud TV$/i, "").replace(/\s*—\s*Cloud TV$/i, "").trim();
+    description = "Browse " + topic + " on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.";
   } else if (description.length > 170) {
     description = description.slice(0, 167).replace(/\s+\S*$/, "") + "...";
   }
