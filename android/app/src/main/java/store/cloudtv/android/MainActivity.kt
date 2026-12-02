@@ -54,7 +54,7 @@ class MainActivity:ComponentActivity(){
   window.statusBarColor=android.graphics.Color.rgb(5,9,20);window.navigationBarColor=android.graphics.Color.rgb(5,9,20)
   player=ExoPlayer.Builder(this).build()
   setContent { CloudApp(movies,series,channels,loading.value,message.value,selected.value,episodes,playing.value,query.value,
-   {query.value=it},{loadCatalogue()},{open(it)},{play(it)},{closePlayer()}) }
+   {query.value=it},{loadCatalogue()},{open(it)},{play(it)},{closePlayer()},{selected.value=null}) }
   loadCatalogue()
  }
  private fun loadCatalogue(){loading.value=true;lifecycleScope.launch{
@@ -92,7 +92,7 @@ class MainActivity:ComponentActivity(){
  }
  private fun closePlayer(){playing.value=null;player.pause();player.clearMediaItems();web?.stopLoading()}
  override fun onDestroy(){web?.destroy();player.release();super.onDestroy()}
- @Composable fun CloudApp(movies:List<Media>,series:List<Media>,channels:List<Media>,loading:Boolean,message:String,selected:Media?,episodes:List<Media>,playing:Media?,query:String,onQuery:(String)->Unit,onRefresh:()->Unit,onOpen:(Media)->Unit,onPlay:(Media)->Unit,onClose:()->Unit){
+ @Composable fun CloudApp(movies:List<Media>,series:List<Media>,channels:List<Media>,loading:Boolean,message:String,selected:Media?,episodes:List<Media>,playing:Media?,query:String,onQuery:(String)->Unit,onRefresh:()->Unit,onOpen:(Media)->Unit,onPlay:(Media)->Unit,onClose:()->Unit,onBack:()->Unit){
   var tab by remember{mutableStateOf("FOR YOU")}
   val all=when(tab){"MOVIES"->movies;"SERIES"->series;"ANIMATION"->movies.filter{it.category.contains("animation",true)||it.raw.optString("_source").contains("animation",true)};"LIVE"->channels;else->movies+series}
   val filtered=all.filter{it.title.contains(query,true)||it.category.contains(query,true)||it.badge.contains(query,true)}
@@ -110,7 +110,7 @@ class MainActivity:ComponentActivity(){
       Icon(Icons.Default.Search,null,tint=cyan);Spacer(Modifier.width(9.dp));BasicTextField(query,onQuery,Modifier.weight(1f),singleLine=true,textStyle=androidx.compose.ui.text.TextStyle(color=Color.White,fontSize=13.sp),decorationBox={inner->if(query.isEmpty())Text("Search 4,900+ titles, studios, worlds…",color=Color.Gray,fontSize=12.sp);inner()})
      }
      if(selected!=null){
-      Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically){Text("← BACK TO DISCOVERY",Modifier.clickable{selected=null}.weight(1f),color=cyan,fontSize=11.sp);Text(selected.badge,color=violet,fontSize=10.sp)}
+      Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically){Text("← BACK TO DISCOVERY",Modifier.clickable{onBack()}.weight(1f),color=cyan,fontSize=11.sp);Text(selected.badge,color=violet,fontSize=10.sp)}
       AsyncImage(selected.backdrop,selected.title,Modifier.fillMaxWidth().height(220.dp).padding(horizontal=14.dp).clip(RoundedCornerShape(22.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
       Text(selected.title,Modifier.padding(start=18.dp,top=14.dp),fontSize=25.sp,fontWeight=FontWeight.Black,color=Color.White)
       Text(listOf(selected.year,selected.category,selected.badge).filter{it.isNotBlank()}.joinToString("  ·  "),Modifier.padding(horizontal=18.dp, vertical=5.dp),color=cyan,fontSize=10.sp)
