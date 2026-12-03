@@ -522,7 +522,7 @@ class MainActivity:ComponentActivity(){
   val payload=remember(m.id,catalogueRevision.intValue,liveMode,url){
    if(liveMode){
     JSONObject().put("mode","live").put("index",liveIndex)
-     .put("list",JSONArray().apply{live.forEach{put(JSONObject(it.raw.toString()).put("title",it.title))}})
+     .put("list",JSONArray().apply{live.forEach{val channel=JSONObject(it.raw.toString()).put("title",it.title);if(!channel.has("video")||channel.opt("video")==JSONObject.NULL)channel.put("video",resolveSource(channel));put(channel)}})
      .toString()
    }else{
     val raw=JSONObject((cfg?:m.raw).toString())
