@@ -33,7 +33,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.ExoPlayer
@@ -619,8 +618,14 @@ class MainActivity:ComponentActivity(){
        playerConfig.put("sourceUrl",source)
        if(!playerConfig.has("video"))playerConfig.put("video",source)
        val encoded=android.util.Base64.encodeToString(playerConfig.toString().toByteArray(Charsets.UTF_8),android.util.Base64.NO_WRAP)
-       val html=ctx.assets.open("cloudtv-player.html").bufferedReader().use{it.readText()}.replace("%%CONFIG%%",encoded)
-       loadDataWithBaseURL("https://cloudtv.store/",html,"text/html","UTF-8",null)
+       if(isProvider&&!isYoutube){
+        // Provider pages are opened as the top-level WebView document. Nesting
+        // them inside another iframe causes X-Frame-Options/CSP frame blocks.
+        loadUrl(source)
+       }else{
+        val html=ctx.assets.open("cloudtv-player.html").bufferedReader().use{it.readText()}.replace("%%CONFIG%%",encoded)
+        loadDataWithBaseURL("https://cloudtv.store/",html,"text/html","UTF-8",null)
+       }
       }
      },modifier=Modifier.fillMaxSize(),update={it.keepScreenOn=true},onRelease={it.keepScreenOn=false;it.stopLoading();it.loadUrl("about:blank");it.destroy()})}
     }
@@ -652,7 +657,6 @@ class MainActivity:ComponentActivity(){
     val videoId=if(id.contains("youtube.com")||id.contains("youtu.be")) {
      try { val uri=Uri.parse(id);uri.getQueryParameter("v")?:uri.lastPathSegment?:id } catch(e:Exception){id}
     } else id
-    val safeId=android.util.Base64.encodeToString(videoId.toByteArray(Charsets.UTF_8),android.util.Base64.NO_WRAP)
     val html="""<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="origin"><style>html,body{margin:0;width:100%;height:100%;background:#000}iframe{width:100%;height:100%;border:0}</style></head><body><iframe src="https://www.youtube.com/embed/$videoId?autoplay=1&controls=1&playsinline=1&rel=0&origin=https%3A%2F%2Fcloudtv.store" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="origin"></iframe></body></html>"""
     loadDataWithBaseURL("https://cloudtv.store/",html,"text/html","UTF-8",null)
    }},modifier=Modifier.fillMaxWidth().weight(1f),onRelease={it.stopLoading();it.destroy()})
