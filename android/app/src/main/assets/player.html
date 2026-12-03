@@ -606,9 +606,11 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
       currentMovieIndex = index;
       const movie = movies[index];
       const media = movie.video || movie.url || "";
-      const streamUrl = typeof media === "object" && media !== null
-        ? (media.high || media.mpd || Object.values(media).find(value => typeof value === "string" && /^https?:/i.test(value)) || "")
-        : media;
+      const streamUrl = (typeof movie._appResolvedUrl === "string" && /^https?:/i.test(movie._appResolvedUrl))
+        ? movie._appResolvedUrl
+        : (typeof media === "object" && media !== null
+          ? (media.high || media.mpd || Object.values(media).find(value => typeof value === "string" && /^https?:/i.test(value)) || "")
+          : media);
 
       modalTitle.textContent = movie.title || "";
       modalDesc.textContent = movie.description || "";
@@ -617,7 +619,10 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
       modal.classList.add("active");
       document.body.style.overflow = "hidden";
 
-      if (!streamUrl) return;
+      if (!streamUrl) {
+        modalDesc.textContent = (movie.description || "") + "  •  No playable video URL was supplied for this item.";
+        return;
+      }
       const lower = streamUrl.toLowerCase();
       const isYouTube = /youtube\.com|youtu\.be|youtube-nocookie\.com/.test(lower);
       const isEmbed = /mega\.nz|turboembed\.com|lizer123\.site|\/embed\//.test(lower) ||
