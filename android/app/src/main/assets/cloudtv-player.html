@@ -65,10 +65,10 @@ function sourceFromConfig(){const v=cfg.video??cfg.stream??cfg.playback??null;if
 function isYoutube(s){return /youtube\.com|youtu\.be/i.test(s)}
 function youtubeEmbed(s){if(/youtube\.com\/embed\//i.test(s))return s;if(/youtu\.be\//i.test(s))return "https://www.youtube-nocookie.com/embed/"+s.split("youtu.be/")[1].split(/[?&]/)[0]+"?autoplay=1";try{const u=new URL(s);const id=u.searchParams.get("v");if(id)return "https://www.youtube-nocookie.com/embed/"+id+"?autoplay=1"}catch(e){}return s}
 async function start(){
- clear();const vcfg=cfg.video&&typeof cfg.video==="object"?cfg.video:null;let src=sourceFromConfig();
+ clear();const vcfg=(cfg.video&&typeof cfg.video==="object"?cfg.video:(cfg.stream&&typeof cfg.stream==="object"?cfg.stream:(cfg.playback&&typeof cfg.playback==="object"?cfg.playback:null)));let src=sourceFromConfig();
  if(!src||src==="00"){fail("No playable stream URL is listed for this title.");return}
  if(!/^https?:/i.test(src))src="https://"+src;activeUrl=src;const low=src.toLowerCase();
- const dashUrl=(vcfg&&vcfg.mpd)||(/\\.mpd(?:$|[?#])/i.test(src)?src:"");
+ const dashUrl=(vcfg&&(vcfg.mpd||vcfg.dash||vcfg.manifest))||(/\.mpd(?:$|[?#])/i.test(src)?src:"");
  if(dashUrl){const v=makeVideo();if(!window.shaka){fail("DASH playback engine could not load.");return}try{shakaPlayer=new shaka.Player(v);shakaPlayer.addEventListener("error",e=>fail("DASH playback error: "+(e.detail?.message||"stream rejected")));const clearKey=(vcfg&&vcfg.key)||cfg.key;if(clearKey){const pair=String(clearKey).split(":");if(pair.length===2)shakaPlayer.configure({drm:{clearKeys:{[pair[0]]:pair[1]}}})}await shakaPlayer.load(dashUrl);ready();await v.play().catch(()=>{});return}catch(e){fail("DASH playback could not start: "+(e.message||e));return}}
  if(isYoutube(src)){makeFrame(youtubeEmbed(src));return}
  const knownFrame=["turboembed","mega.nz/embed","waptv.wapka.xyz","tv4wab.pages.dev","tv4wav1.pages.dev","trend8.st","trend48.st","24spn-webhost8.blogspot.com","livesportz.cfd","tvwap.pages.dev","sonucdn-v3.pages.dev","live4wab.pages.dev","joplay.lrl45.workers.dev","jiogo.pages.dev","tvgotk.wapka.site","dood","vidcdn","ok.ru","livecricketsl.cc.nf"];
