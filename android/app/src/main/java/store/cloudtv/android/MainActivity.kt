@@ -287,6 +287,10 @@ class MainActivity:ComponentActivity(){
   }
  }
  @Composable private fun DetailView(m:Media,eps:List<Media>,back:()->Unit,onPlay:(Media)->Unit,onTrailer:(String)->Unit){
+  val seasons=remember(m.id,eps.size){eps.map{it.raw.optInt("season",1)}.distinct().sorted()}
+  var selectedSeason by remember(m.id){mutableIntStateOf(seasons.firstOrNull()?:1)}
+  var seasonMenu by remember(m.id){mutableStateOf(false)}
+  val seasonEpisodes=remember(m.id,eps.size,selectedSeason){eps.filter{it.raw.optInt("season",1)==selectedSeason}.sortedBy{it.raw.optInt("episode",0)}}
   LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=18.dp)){
    item{Text("‹  BACK TO DISCOVERY",Modifier.clickable{back()}.padding(15.dp),color=cyan,fontSize=11.sp,fontWeight=FontWeight.Bold)}
    item{AsyncImage(m.image,m.title,Modifier.fillMaxWidth().height(235.dp).padding(horizontal=13.dp).clip(RoundedCornerShape(18.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop)}
@@ -295,10 +299,6 @@ class MainActivity:ComponentActivity(){
    item{Text(m.description,Modifier.padding(horizontal=17.dp,vertical=7.dp),color=Color.LightGray,fontSize=12.sp,lineHeight=18.sp)}
    item{Row(Modifier.padding(horizontal=13.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={onPlay(m)},colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){Icon(Icons.Default.PlayArrow,null);Text(if(m.type=="live")"WATCH LIVE" else "PLAY NOW")};if(m.trailerId.isNotBlank())OutlinedButton(onClick={onTrailer(m.trailerId)}){Text("WATCH TRAILER",color=Color.White)}}}
    if(eps.isNotEmpty()){
-    val seasons=eps.map{it.raw.optInt("season",1)}.distinct().sorted()
-    var selectedSeason by remember(m.id){mutableIntStateOf(seasons.firstOrNull()?:1)}
-    var seasonMenu by remember(m.id){mutableStateOf(false)}
-    val seasonEpisodes=eps.filter{it.raw.optInt("season",1)==selectedSeason}.sortedBy{it.raw.optInt("episode",0)}
     item{
      Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=12.dp)){
       Text("Seasons & Episodes",color=Color.White,fontSize=17.sp,fontWeight=FontWeight.Bold)
