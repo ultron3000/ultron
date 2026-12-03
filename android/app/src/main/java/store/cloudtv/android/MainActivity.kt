@@ -519,7 +519,7 @@ class MainActivity:ComponentActivity(){
   val liveIndex=live.indexOfFirst{it.id==m.id}.coerceAtLeast(0)
   val payload=remember(m.id,catalogueRevision.intValue,liveMode){
    if(liveMode)JSONArray().apply{live.forEach{put(JSONObject(it.raw.toString()))}}.toString()
-   else JSONObject(raw.toString()).apply{put("title",m.title)}.toString()
+   else JSONObject(raw.toString()).apply{put("title",m.title);if(!has("video"))put("video",resolveSource(this))}.toString()
   }
   val encoded=remember(payload){android.util.Base64.encodeToString(payload.toByteArray(Charsets.UTF_8),android.util.Base64.NO_WRAP)}
   val page=if(liveMode)"tv.html" else "movies.html"
