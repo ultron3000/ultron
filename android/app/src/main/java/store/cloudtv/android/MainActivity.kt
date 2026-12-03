@@ -528,6 +528,7 @@ class MainActivity:ComponentActivity(){
        settings.allowContentAccess=true
        settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
        settings.cacheMode=WebSettings.LOAD_DEFAULT
+       settings.userAgentString="Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
        CookieManager.getInstance().setAcceptCookie(true)
        CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
        webViewClient=object:WebViewClient(){
@@ -564,7 +565,11 @@ class MainActivity:ComponentActivity(){
         val encoded=android.util.Base64.encodeToString(playerConfig.toString().toByteArray(Charsets.UTF_8),android.util.Base64.NO_WRAP)
         val html=ctx.assets.open("cloudtv-player.html").bufferedReader().use{it.readText()}.replace("%%CONFIG%%",encoded)
         loadDataWithBaseURL("https://cloudtv.store/",html,"text/html","UTF-8",null)
-       }else loadUrl(target)
+       }else{
+        val safeTarget=target.replace("&","&amp;").replace("\"","&quot;").replace("<","&lt;")
+        val wrapper="<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no\"><style>html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden}iframe{width:100%;height:100%;border:0;background:#000}</style></head><body><iframe id=\"provider\" src=\""+safeTarget+"\" allow=\"autoplay; encrypted-media; picture-in-picture; fullscreen\" allowfullscreen webkitallowfullscreen></iframe></body></html>"
+        loadDataWithBaseURL("https://cloudtv.store/",wrapper,"text/html","UTF-8",null)
+       }
       }
      },modifier=Modifier.fillMaxSize(),update={it.keepScreenOn=true},onRelease={it.keepScreenOn=false;it.stopLoading();it.loadUrl("about:blank");it.destroy()})
      if(webLoading)CircularProgressIndicator(Modifier.align(Alignment.Center),color=cyan)
