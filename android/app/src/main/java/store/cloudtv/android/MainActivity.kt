@@ -188,23 +188,40 @@ class MainActivity:ComponentActivity(){
    if(arr!=null)for(i in 0 until arr.length())arr.optJSONObject(i)?.let{episodes.add(toMedia(it,"episode",i))}
   }
  }
+ private fun resolveSource(raw:JSONObject):String{
+  fun from(value:Any?):String=when(value){
+   is String->value.trim()
+   is JSONObject->{
+    val keys=listOf("mpd","dash","high","url","m3u8","hls","src","file","manifest","stream","playback")
+    keys.firstNotNullOfOrNull{k->value.optString(k,"").trim().takeIf{it.isNotBlank()}}
+     ?:value.keys().asSequence().mapNotNull{k->value.optString(k,"").trim().takeIf{it.startsWith("http://",true)||it.startsWith("https://",true)}}.firstOrNull().orEmpty()
+   }
+   else->""
+  }
+  for(key in listOf("video","stream","playback","source","streamUrl","playbackUrl","src","url","href","link")){
+   val value=from(raw.opt(key))
+   if(value.isNotBlank())return value
+  }
+  return ""
+ }
  private fun play(m:Media){
   if(m.type=="series"){
    val first=episodes.sortedWith(compareBy<Media>{it.raw.optInt("season",1)}.thenBy{it.raw.optInt("episode",0)}).firstOrNull()
    if(first!=null){play(first);return}
    status.value="No episodes are listed for "+displayTitle(m.title);return
   }
-  val raw=m.raw
-  val video=raw.opt("video")
-  val src=when(video){
-   is String->video
-   is JSONObject->video.optString("high","").ifBlank{video.optString("mpd","")}.ifBlank{video.optString("url","")}.ifBlank{video.optString("m3u8","")}.ifBlank{video.optString("src","")}
-   else->listOf("streamUrl","playbackUrl","source","src","url","href","link").firstNotNullOfOrNull{k->raw.optString(k,"").takeIf{it.isNotBlank()}}?:""
-  }
+  val src=resolveSource(m.raw)
   if(src.isBlank()){status.value="No playable source is listed for "+m.title;return}
   webUrl.value=src
-  webConfig.value=raw
+  webConfig.value=m.raw
   playing.value=m
+ }
+ private fun switchLive(delta:Int){
+  val current=playing.value?:return
+  if(live.isEmpty())return
+  val index=live.indexOfFirst{it.id==current.id}
+  if(index<0)return
+  play(live[(index+delta+live.size)%live.size])
  }
  private fun closePlayer(){playing.value=null;webUrl.value=null;webConfig.value=null}
  override fun onBackPressed(){
@@ -477,14 +494,9 @@ class MainActivity:ComponentActivity(){
  @OptIn(androidx.media3.common.util.UnstableApi::class)
  @Composable private fun PlayerOverlay(m:Media,url:String?,cfg:JSONObject?,close:()->Unit){
   val raw=cfg?:m.raw
-  val video=raw.opt("video")
-  val videoObject=video as? JSONObject
+  val videoObject=raw.optJSONObject("video")?:raw.optJSONObject("stream")?:raw.optJSONObject("playback")
   val mpd=videoObject?.optString("mpd","")?.takeIf{it.isNotBlank()}
-  val source=when(video){
-   is String->video
-   is JSONObject->video.optString("high","").ifBlank{video.optString("url","")}.ifBlank{video.optString("m3u8","")}.ifBlank{video.optString("src","")}.ifBlank{video.optString("mpd","")}
-   else->listOf("streamUrl","playbackUrl","source","src","url","href","link").firstNotNullOfOrNull{k->raw.optString(k,"").takeIf{it.isNotBlank()}}?:url.orEmpty()
-  }.ifBlank{url.orEmpty()}
+  val source=resolveSource(raw).ifBlank{url.orEmpty()}
   val lower=source.lowercase(Locale.ROOT)
   val isYoutube=lower.contains("youtube.com")||lower.contains("youtu.be")||lower.contains("youtube-nocookie.com")
   val embedHosts=listOf("turboembed.com","mega.nz","lizer123.site","waptv.wapka.xyz","tv4wab.pages.dev","tv4wav1.pages.dev","trend8.st","trend48.st","24spn-webhost8.blogspot.com","livesportz.cfd","tvwap.pages.dev","sonucdn-v3.pages.dev","live4wab.pages.dev","joplay.lrl45.workers.dev","jiogo.pages.dev","tvgotk.wapka.site","dood","vidcdn","ok.ru","livecricketsl.cc.nf")
@@ -495,20 +507,30 @@ class MainActivity:ComponentActivity(){
   var playerError by remember(m.id,source){mutableStateOf("")}
   var pageError by remember(m.id,source){mutableStateOf("")}
   var webLoading by remember(m.id,source){mutableStateOf(true)}
+  var fullScreen by remember(m.id){mutableStateOf(false)}
   androidx.activity.compose.BackHandler(enabled=true){
    if(activity?.customPlayerView!=null){
     val host=activity
     (host.customPlayerView?.parent as? ViewGroup)?.removeView(host.customPlayerView)
     host.customPlayerView=null;host.customPlayerCallback?.onCustomViewHidden();host.customPlayerCallback=null
     host.window.decorView.systemUiVisibility=host.previousSystemUiVisibility
+   }else if(fullScreen){
+    fullScreen=false
+    activity?.window?.decorView?.systemUiVisibility=View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
    }else close()
   }
-  Column(Modifier.fillMaxSize().background(Color.Black).navigationBarsPadding()){
-   Row(Modifier.fillMaxWidth().background(Color(0xFF0B1220)).padding(start=12.dp,end=6.dp,top=8.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
+  Column(Modifier.fillMaxSize().background(Color.Black)){
+   if(!fullScreen)Row(Modifier.fillMaxWidth().background(Color(0xFF0B1220)).padding(start=12.dp,end=6.dp,top=8.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
     Column(Modifier.weight(1f)){
      Text(displayTitle(m.title),color=Color.White,fontSize=15.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
      Text(if(m.type=="live")"LIVE TV  ·  "+m.category.uppercase() else "CLOUD TV PLAYER",color=cyan,fontSize=9.sp,letterSpacing=1.sp)
     }
+    IconButton(onClick={
+     fullScreen=!fullScreen
+     activity?.window?.decorView?.systemUiVisibility=if(fullScreen)
+      (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
+     else (View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+    }){Icon(if(fullScreen)Icons.Default.FullscreenExit else Icons.Default.Fullscreen,null,tint=Color.White)}
     IconButton(onClick=close){Icon(Icons.Default.Close,null,tint=Color.White)}
    }
    if(source.isBlank()){
@@ -566,10 +588,9 @@ class MainActivity:ComponentActivity(){
         val html=ctx.assets.open("cloudtv-player.html").bufferedReader().use{it.readText()}.replace("%%CONFIG%%",encoded)
         loadDataWithBaseURL("https://cloudtv.store/",html,"text/html","UTF-8",null)
        }else{
-        val safeTarget=target.replace("&","&amp;").replace("\"","&quot;").replace("<","&lt;")
-        val wrapper="<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no\"><style>html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden}iframe{width:100%;height:100%;border:0;background:#000}</style></head><body><iframe id=\"provider\" src=\""+safeTarget+"\" allow=\"autoplay; encrypted-media; picture-in-picture; fullscreen\" allowfullscreen webkitallowfullscreen></iframe></body></html>"
-        loadDataWithBaseURL("https://cloudtv.store/",wrapper,"text/html","UTF-8",null)
-       }
+        // Load provider URLs as top-level pages. Wrapping them in a Cloud TV iframe
+       // causes multiple hosts to reject playback through frame-ancestors policies.
+       loadUrl(target)
       }
      },modifier=Modifier.fillMaxSize(),update={it.keepScreenOn=true},onRelease={it.keepScreenOn=false;it.stopLoading();it.loadUrl("about:blank");it.destroy()})
      if(webLoading)CircularProgressIndicator(Modifier.align(Alignment.Center),color=cyan)
@@ -615,7 +636,13 @@ class MainActivity:ComponentActivity(){
      }
     }
    }
-   Text(if(isEmbed)"EMBED PROVIDER PLAYBACK" else if(source.contains(".m3u8",true)||source.contains("index_",true))"NATIVE HLS PLAYBACK" else if(mpd!=null||source.contains(".mpd",true))"DASH / MPD PLAYBACK" else "NATIVE VIDEO PLAYBACK",Modifier.fillMaxWidth().background(Color(0xFF0B1220)).padding(9.dp),color=Color.Gray,fontSize=9.sp,letterSpacing=1.sp)
+   if(!fullScreen)Row(Modifier.fillMaxWidth().background(Color(0xFF0B1220)).padding(horizontal=12.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically){
+    Text(if(isDash)"DASH / MPD" else if(isEmbed)"EMBED PROVIDER" else if(lower.contains(".m3u8")||lower.contains("index_"))"HLS STREAM" else "VIDEO STREAM",Modifier.weight(1f),color=Color.Gray,fontSize=9.sp,letterSpacing=1.sp)
+    if(m.type=="live"){
+     TextButton(onClick={activity?.switchLive(-1)}){Icon(Icons.Default.SkipPrevious,null,tint=cyan);Text("PREV",color=Color.White,fontSize=9.sp)}
+     TextButton(onClick={activity?.switchLive(1)}){Text("NEXT",color=Color.White,fontSize=9.sp);Icon(Icons.Default.SkipNext,null,tint=cyan)}
+    }
+   }
   }
  }
  @Composable private fun TrailerOverlay(id:String,close:()->Unit){
