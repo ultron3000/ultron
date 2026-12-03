@@ -198,7 +198,7 @@ class MainActivity:ComponentActivity(){
   }
   val hero=heroPool.getOrNull(if(heroPool.isEmpty())0 else heroIndex%heroPool.size)
   LaunchedEffect(heroPool.size,tab){
-   while(tab=="HOME"&&heroPool.size>1){delay(10000);heroIndex=(heroIndex+1)%heroPool.size}
+   while(tab=="HOME"&&heroPool.size>1){delay(20000);heroIndex=(heroIndex+1)%heroPool.size}
   }
   MaterialTheme(colorScheme=darkColorScheme(primary=cyan,background=bg,surface=panel)){
    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF172943),bg,Color(0xFF080D17))))){
@@ -235,11 +235,12 @@ class MainActivity:ComponentActivity(){
  private fun shuffleHero(poolSize:Int,current:Int):Int{if(poolSize<2)return current;var n=current;while(n==current)n=(0 until poolSize).random();return n}
  @Composable private fun HomeView(hero:Media?,heroIndex:Int,onShuffle:()->Unit,onOpen:(Media)->Unit,onPlay:(Media)->Unit,onTrailer:(String)->Unit,query:String){
   val trendingMovies=remember(catalogueRevision.intValue){movies.sortedByDescending{it.year.toIntOrNull()?:0}.take(35)}
+  val trendingSeries=remember(catalogueRevision.intValue){shows.sortedWith(compareByDescending<Media>{it.raw.has("_releaseSignal")}.thenByDescending{it.year.toIntOrNull()?:0}).take(35)}
   LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=18.dp)){
    if(hero!=null)item(key="hero"){HeroBanner(hero,onShuffle,onOpen,onPlay,onTrailer,heroIndex, (movies.size+shows.size))}
    item(key="status"){Text(if(loading.value)"Syncing library…" else status.value,Modifier.padding(start=17.dp,top=7.dp),color=Color.Gray,fontSize=9.sp)}
    item(key="new-movies"){Shelf("New & Trending Movies",trendingMovies,onOpen)}
-   item(key="series"){Shelf("Series to Discover",shows.take(35),onOpen)}
+   item(key="series"){Shelf("Series to Discover",trendingSeries,onOpen)}
    item(key="animation-studios"){WorldShelf("Animation Studios",curated.filter{it.category=="animation-studios"},onOpen)}
    item(key="curated-worlds"){WorldShelf("Curated Worlds",curated.filter{it.category!="animation-studios"},onOpen)}
    item(key="sequels"){Shelf("Sequel Universe",sequels,onOpen)}
