@@ -504,7 +504,7 @@ class MainActivity:ComponentActivity(){
  @Composable private fun PlayerOverlay(m:Media,url:String?,cfg:JSONObject?,close:()->Unit){
   val raw=cfg?:m.raw
   val videoObject=raw.optJSONObject("video")?:raw.optJSONObject("stream")?:raw.optJSONObject("playback")
-  val mpd=videoObject?.optString("mpd","")?.takeIf{it.isNotBlank()}
+  val mpd=videoObject?.let{o->listOf("mpd","dash","manifest").firstNotNullOfOrNull{k->o.optString(k,"").takeIf{it.isNotBlank()}}}
   val source=resolveSource(raw).ifBlank{url.orEmpty()}
   val lower=source.lowercase(Locale.ROOT)
   val isYoutube=lower.contains("youtube.com")||lower.contains("youtu.be")||lower.contains("youtube-nocookie.com")
@@ -616,7 +616,7 @@ class MainActivity:ComponentActivity(){
        }else source
        if(isDash){
         val playerConfig=JSONObject(raw.toString())
-        if(videoObject==null)playerConfig.put("video",JSONObject().put("mpd",source))
+        if(videoObject==null)playerConfig.put("video",JSONObject().put("mpd",source)) else if(!videoObject.has("mpd"))playerConfig.put("video",JSONObject(videoObject.toString()).put("mpd",mpd?:source))
         val encoded=android.util.Base64.encodeToString(playerConfig.toString().toByteArray(Charsets.UTF_8),android.util.Base64.NO_WRAP)
         val html=ctx.assets.open("cloudtv-player.html").bufferedReader().use{it.readText()}.replace("%%CONFIG%%",encoded)
         loadDataWithBaseURL("https://cloudtv.store/",html,"text/html","UTF-8",null)
