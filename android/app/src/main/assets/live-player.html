@@ -304,7 +304,7 @@ const playbackModal = document.getElementById('playbackModal');
     function isMP4(url) { return /\.mp4($|\?)/i.test((url||'')); }
     function isHls(url) {
       if (!url) return false;
-      return url.includes('.m3u8') || url.includes('index-') || /index.*\.txt/i.test(url) || url.includes('manifest') || url.includes('master');
+      return /\.m3u8(?:$|\?)/i.test(url) || /index-/i.test(url) || /index.*\.txt/i.test(url) || /manifest|master/i.test(url);
     }
     function isYouTube(url) {
       if (!url) return false;
@@ -479,7 +479,7 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
         return;
       }
 
-      // MP4 streams fallback loop 
+      // MP4 streams fallback loop (original tv.html behavior).
       if (isMP4(src)) {
         const v = document.getElementById(modalVideoId);
         v.src = src;
@@ -487,10 +487,9 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
         playPauseBtn.innerHTML = '<i class="fas fa-pause"></i><span>Pause</span>';
         return;
       }
-    }
 
-      // Direct MPD URLs and other direct media types supported by the movies.html player.
-      if (/\\.mpd(?:$|\\?)/i.test(src) && window.shaka && window.shaka.Player) {
+      // Direct MPD URLs, in addition to the original ClearKey object form.
+      if (/\.mpd(?:$|\?)/i.test(src) && window.shaka && window.shaka.Player) {
         const v = document.getElementById(modalVideoId);
         try {
           window.shakaPlayer = new shaka.Player(v);
@@ -500,12 +499,15 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
           return;
         } catch (e) { console.error("DASH playback failed", e); }
       }
+
+      // Same generic direct-media fallback used by movies.html.
       const directVideo = document.getElementById(modalVideoId);
-      if (directVideo && /^https?:\\/\\//i.test(src)) {
+      if (directVideo && /^https?:\/\//i.test(src)) {
         directVideo.src = src;
         directVideo.play().catch(()=>{});
         playPauseBtn.innerHTML = '<i class="fas fa-pause"></i><span>Pause</span>';
       }
+    }
 
     function togglePlayPause() {
       const v = document.getElementById(modalVideoId);
