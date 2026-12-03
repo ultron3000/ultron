@@ -540,7 +540,7 @@ class MainActivity:ComponentActivity(){
   val startIndex=data.optInt("index",0).coerceIn(0,(items.length()-1).coerceAtLeast(0))
   val first=remember(payload){items.optJSONObject(startIndex)?:data.optJSONObject("item")?:JSONObject()}
   val firstSource=remember(payload){resolveSource(first)}
-  val embedPattern=Regex("mega\.nz|mega\.co\.nz|turboembed\.com|lizer123\.site|youtube\.com|youtu\.be|youtube-nocookie\.com|waptv\.wapka\.xyz|tv4wab\.pages\.dev|tv4wav1\.pages\.dev|trend8\.st|trend48\.st|24spn-webhost8\.blogspot\.com|livesportz\.cfd|tvwap\.pages\.dev|sonucdn-v3\.pages\.dev|live4wab\.pages\.dev|joplay\.lrl45\.workers\.dev|jiogo\.pages\.dev|tvgotk\.wapka\.site|dood|vidcdn|ok\.ru|livecricketsl\.cc\.nf|/embed/",RegexOption.IGNORE_CASE)
+  val embedPattern=Regex("mega\\.nz|mega\\.co\\.nz|turboembed\\.com|lizer123\\.site|youtube\\.com|youtu\\.be|youtube-nocookie\\.com|waptv\\.wapka\\.xyz|tv4wab\\.pages\\.dev|tv4wav1\\.pages\\.dev|trend8\\.st|trend48\\.st|24spn-webhost8\\.blogspot\\.com|livesportz\\.cfd|tvwap\\.pages\\.dev|sonucdn-v3\\.pages\\.dev|live4wab\\.pages\\.dev|joplay\\.lrl45\\.workers\\.dev|jiogo\\.pages\\.dev|tvgotk\\.wapka\\.site|dood|vidcdn|ok\\.ru|livecricketsl\\.cc\\.nf|/embed/",RegexOption.IGNORE_CASE)
   val firstVideo=first.optJSONObject("video")
   val hasClearKey=first.has("key")||(firstVideo?.has("key")==true)
   if(embedPattern.containsMatchIn(firstSource)||hasClearKey){
