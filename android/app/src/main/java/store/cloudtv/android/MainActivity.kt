@@ -257,7 +257,7 @@ class MainActivity:ComponentActivity(){
     val latest=j.optLong("versionCode",0L)
     val current=if(Build.VERSION.SDK_INT>=28)packageManager.getPackageInfo(packageName,0).longVersionCode else packageManager.getPackageInfo(packageName,0).versionCode.toLong()
     val url=j.optString("apkUrl","")
-    if(latest<=0L||url.isBlank()){appUpdateAvailable.value=false;appUpdateStatus.value="The in-app update channel is waiting for the one-time stable signing setup."}
+    if(latest<=0L||url.isBlank()){appUpdateAvailable.value=false;appUpdateStatus.value="No app update has been published yet. Check again shortly."}
     else if(latest>current&&url.startsWith("https://")){
      appUpdateAvailable.value=true
      appUpdateVersion.value=j.optString("versionName","New version")
