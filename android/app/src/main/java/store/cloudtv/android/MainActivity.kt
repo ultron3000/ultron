@@ -46,7 +46,7 @@ private val cyan=Color(0xFF67E8F9)
 private val purple=Color(0xFF9B8AFB)
 private const val FEED="https://raw.githubusercontent.com/ultron3000/ultron/main/cloudtv-app-catalogue.json"
 private const val CACHE="cloudtv-app-catalogue.json"
-private const val CLOUD_TV_LOGO="https://static.readdy.ai/image/0ece273271c4ee2094ead0eb9c84c9b.png"
+private const val CLOUD_TV_LOGO="https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png"
 
 data class Media(val id:String,val title:String,val type:String,val image:String,val description:String,val category:String,val badge:String,val year:String,val trailerId:String,val raw:JSONObject)
 
