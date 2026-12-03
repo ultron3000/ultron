@@ -100,6 +100,7 @@ class MainActivity:ComponentActivity(){
  private val appUpdateAvailable=mutableStateOf(false)
  private val appUpdateVersion=mutableStateOf("")
  private val appUpdateUrl=mutableStateOf("")
+ private val updateRequiresReinstall=mutableStateOf(false)
  private var updateDownloadId=-1L
  private var pendingUpdateUri:Uri?=null
  private val updateReceiver=object:BroadcastReceiver(){override fun onReceive(context:Context?,intent:Intent?){if(intent?.action==DownloadManager.ACTION_DOWNLOAD_COMPLETE&&intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID,-1L)==updateDownloadId)finishUpdateDownload()}}
@@ -257,7 +258,13 @@ class MainActivity:ComponentActivity(){
     val current=if(Build.VERSION.SDK_INT>=28)packageManager.getPackageInfo(packageName,0).longVersionCode else packageManager.getPackageInfo(packageName,0).versionCode.toLong()
     val url=j.optString("apkUrl","")
     if(latest<=0L||url.isBlank()){appUpdateAvailable.value=false;appUpdateStatus.value="The in-app update channel is waiting for the one-time stable signing setup."}
-    else if(latest>current&&url.startsWith("https://")){appUpdateAvailable.value=true;appUpdateVersion.value=j.optString("versionName","New version");appUpdateUrl.value=url;appUpdateStatus.value="Cloud TV "+appUpdateVersion.value+" is ready to install."}
+    else if(latest>current&&url.startsWith("https://")){
+     appUpdateAvailable.value=true
+     appUpdateVersion.value=j.optString("versionName","New version")
+     appUpdateUrl.value=url
+     updateRequiresReinstall.value=j.optString("installMode","reinstall")!="in_place"
+     appUpdateStatus.value=if(updateRequiresReinstall.value)"Cloud TV "+appUpdateVersion.value+" is ready. This first update needs a one-time reinstall because the current APK has no shared signing key." else "Cloud TV "+appUpdateVersion.value+" is ready to install."
+    }
     else{appUpdateAvailable.value=false;appUpdateStatus.value="You’re using the latest installed app ("+packageManager.getPackageInfo(packageName,0).versionName+")."}
    }.onFailure{appUpdateStatus.value="Could not check app updates. Try again when online."}
   }
