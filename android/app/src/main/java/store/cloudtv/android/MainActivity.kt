@@ -241,7 +241,7 @@ class MainActivity:ComponentActivity(){
   if(!url.startsWith("https://")){appUpdateStatus.value="No verified update download is available.";return}
   runCatching{
    val manager=getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-   val request=DownloadManager.Request(Uri.parse(url)).setTitle("Cloud TV "+appUpdateVersion.value).setDescription("Downloading the official Cloud TV app update").setMimeType("application/vnd.android.package-archive").setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED).setDestinationInExternalFilesDir(this,android.os.Environment.DIRECTORY_DOWNLOADS,"cloudtv-update.apk")
+   val request=DownloadManager.Request(Uri.parse(url)).setTitle("Cloud TV "+appUpdateVersion.value).setDescription("Downloading the official Cloud TV app update").setMimeType("application/vnd.android.package-archive").setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED).setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS,"CloudTV-update.apk")
    updateDownloadId=manager.enqueue(request);appUpdateStatus.value="Downloading Cloud TV "+appUpdateVersion.value+"…"
   }.onFailure{appUpdateStatus.value="Could not start the app update download."}
  }
