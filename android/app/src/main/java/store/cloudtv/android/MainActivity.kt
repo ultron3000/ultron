@@ -211,11 +211,13 @@ class MainActivity:ComponentActivity(){
   if(customPlayerView!=null){(customPlayerView?.parent as? ViewGroup)?.removeView(customPlayerView);customPlayerView=null;customPlayerCallback?.onCustomViewHidden();customPlayerCallback=null;window.decorView.systemUiVisibility=previousSystemUiVisibility;return}
   super.onBackPressed()
  }
+ @Suppress("DEPRECATION")
  private fun registerUpdateReceiver(){
   val filter=IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
-  if(Build.VERSION.SDK_INT>=33)registerReceiver(updateReceiver,filter,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(updateReceiver,filter)
+  if(Build.VERSION.SDK_INT>=33)registerReceiver(updateReceiver,filter,Context.RECEIVER_NOT_EXPORTED) else registerReceiver(updateReceiver,filter)
  }
  override fun onDestroy(){runCatching{unregisterReceiver(updateReceiver)};super.onDestroy()}
+ @Suppress("DEPRECATION")
  private fun checkForAppUpdate(){
   appUpdateStatus.value="Checking for a newer Cloud TV app build…"
   lifecycleScope.launch{
@@ -226,7 +228,7 @@ class MainActivity:ComponentActivity(){
    }}
    result.onSuccess{j->
     val latest=j.optLong("versionCode",0L)
-    val current=if(Build.VERSION.SDK_INT>=28)packageManager.getPackageInfo(packageName,0).longVersionCode else @Suppress("DEPRECATION") packageManager.getPackageInfo(packageName,0).versionCode.toLong()
+    val current=if(Build.VERSION.SDK_INT>=28)packageManager.getPackageInfo(packageName,0).longVersionCode else packageManager.getPackageInfo(packageName,0).versionCode.toLong()
     val url=j.optString("apkUrl","")
     if(latest>current&&url.startsWith("https://")){appUpdateAvailable.value=true;appUpdateVersion.value=j.optString("versionName","New version");appUpdateUrl.value=url;appUpdateStatus.value="Cloud TV "+appUpdateVersion.value+" is ready to install."}
     else if(latest>current){appUpdateAvailable.value=false;appUpdateStatus.value="A newer build is being prepared. Stable signing is not configured yet."}
