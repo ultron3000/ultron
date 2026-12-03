@@ -187,32 +187,284 @@
 <div class="controls-row"><button id="prevBtn" class="btn">◀ Prev</button><button id="playPauseBtn" class="btn">Ⅱ Pause</button><button id="nextBtn" class="btn">Next ▶</button><button id="fullscreenBtn" class="btn">⛶</button><button id="muteBtn" class="btn">🔊</button><button id="closeBtn" class="btn">✕</button></div></div>
 </div></div>
 <script>
-'use strict';
-const playbackModal=document.getElementById('playbackModal'),playerWrapper=document.getElementById('playerWrapper');
-const modalTitle=document.getElementById('modalTitle'),modalDesc=document.getElementById('modalDesc');
-const prevBtn=document.getElementById('prevBtn'),nextBtn=document.getElementById('nextBtn'),playPauseBtn=document.getElementById('playPauseBtn'),fullscreenBtn=document.getElementById('fullscreenBtn'),muteBtn=document.getElementById('muteBtn');
-let currentHls=null,currentFiltered=[],currentIndex=null,shakaPlayer=null;
-function videoElement(){return document.getElementById('modalVideo')}
-function isMP4(url){return /\.(mp4|m4v|webm|ogv|ts)($|\?)/i.test(url||'')}
-function isHls(url){return !!url&&(/\.m3u8/i.test(url)||url.includes('index-')||/index.*\.txt/i.test(url)||/manifest|master/i.test(url))}
-function isYouTube(url){return /youtube\.com|youtu\.be|youtube-nocookie\.com/i.test(url||'')}
-function sourceOf(video){if(typeof video==='string')return video.trim();if(video&&typeof video==='object'){for(const k of ['high','mpd','dash','manifest','url','m3u8','hls','src','file','stream','playback','embed','iframe','link'])if(typeof video[k]==='string'&&/^https?:\/\//i.test(video[k]))return video[k].trim();for(const v of Object.values(video))if(typeof v==='string'&&/^https?:\/\//i.test(v))return v.trim()}return ''}
-function isEmbedHost(url){return /mega\.nz|mega\.co\.nz|turboembed\.com|lizer123\.site|waptv\.wapka\.xyz|tv4wab\.pages\.dev|tv4wav1\.pages\.dev|trend8\.st|trend48\.st|24spn-webhost8\.blogspot\.com|livesportz\.cfd|tvwap\.pages\.dev|sonucdn-v3\.pages\.dev|live4wab\.pages\.dev|joplay\.lrl45\.workers\.dev|jiogo\.pages\.dev|tvgotk\.wapka\.site|dood|vidcdn|ok\.ru|livecricketsl\.cc\.nf|\/embed\//i.test(url||'')}
-function resetPlayerContainer(){if(currentHls){try{currentHls.destroy()}catch(e){}currentHls=null}if(shakaPlayer){try{shakaPlayer.destroy()}catch(e){}shakaPlayer=null}const old=videoElement();if(old){try{old.pause();old.removeAttribute('src');old.load()}catch(e){}}playerWrapper.innerHTML='<video id="modalVideo" controls playsinline webkit-playsinline preload="metadata" style="width:100%;height:100%;background:#000"></video><button id="topCloseBtn" aria-label="Close">✕</button>';document.getElementById('topCloseBtn').addEventListener('click',closeModalHandler)}
-function embedSource(src){if(isYouTube(src)){try{const u=new URL(src);if(u.hostname.includes('youtu.be'))return 'https://www.youtube.com/embed/'+u.pathname.split('/').filter(Boolean)[0]+'?autoplay=1&playsinline=1';if(u.pathname==='/watch'&&u.searchParams.get('v'))return 'https://www.youtube.com/embed/'+u.searchParams.get('v')+'?autoplay=1&playsinline=1'}catch(e){}}return src}
-async function openPlayer(list,index){if(!Array.isArray(list)||!list.length||index<0||index>=list.length)return;currentFiltered=list;currentIndex=index;const item=list[index]||{},media=item.video??item.url??'',src=sourceOf(media);modalTitle.textContent=item.title||item.name||'Cloud TV';modalDesc.textContent=item.language?(item.language+' • Live Channel'):(item.description||item.year||'');prevBtn.disabled=index===0;nextBtn.disabled=index===list.length-1;resetPlayerContainer();if(!src)return;const v=videoElement();const mpd=(media&&typeof media==='object'&&media.mpd)?media.mpd:((/\.mpd(?:$|\?)/i.test(src))?src:'');
-if(mpd){try{if(!window.shaka){document.getElementById('modalDesc').textContent='DASH engine unavailable';return}shakaPlayer=new shaka.Player(v);shakaPlayer.addEventListener('error',()=>{modalDesc.textContent='DASH playback error'});if(media&&typeof media==='object'&&media.key){const p=String(media.key).split(':');if(p.length===2)shakaPlayer.configure({drm:{clearKeys:{[p[0]]:p[1]}}})}await shakaPlayer.load(mpd);v.play().catch(()=>{});playPauseBtn.textContent='Ⅱ Pause';return}catch(e){modalDesc.textContent='DASH stream could not be loaded';return}}
-if(isEmbedHost(src)||isYouTube(src)||(!isHls(src)&&!isMP4(src))){const frame=document.createElement('iframe');frame.src=embedSource(src);frame.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';frame.allowFullscreen=true;frame.setAttribute('allowfullscreen','');frame.referrerPolicy='no-referrer-when-downgrade';frame.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0;background:#000';frame.title=item.title||'Cloud TV stream';v.replaceWith(frame);playPauseBtn.textContent='Ⅱ Pause';return}
-if(isHls(src)){if(window.Hls&&Hls.isSupported()){currentHls=new Hls({maxBufferLength:30,maxMaxBufferLength:60,liveSyncDurationCount:3,liveMaxLatencyDurationCount:6,enableWorker:true,lowLatencyMode:true,abrEwmaDefaultEstimate:5000000,backBufferLength:30});currentHls.loadSource(src);currentHls.attachMedia(v);currentHls.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal){if(d.type===Hls.ErrorTypes.NETWORK_ERROR)currentHls.startLoad();else if(d.type===Hls.ErrorTypes.MEDIA_ERROR)currentHls.recoverMediaError()}});currentHls.on(Hls.Events.MANIFEST_PARSED,()=>v.play().catch(()=>{}));return}if(v.canPlayType('application/vnd.apple.mpegurl')){v.src=src;v.play().catch(()=>{});return}modalDesc.textContent='HLS playback is not supported by this WebView';return}
-v.src=src;v.play().catch(()=>{modalDesc.textContent='Press Play to start playback'})}
-function playNext(){if(currentIndex!=null&&currentIndex<currentFiltered.length-1)openPlayer(currentFiltered,currentIndex+1)}
-function playPrev(){if(currentIndex!=null&&currentIndex>0)openPlayer(currentFiltered,currentIndex-1)}
-function togglePlayPause(){const v=videoElement();if(!v)return;if(v.paused){v.play().catch(()=>{});playPauseBtn.textContent='Ⅱ Pause'}else{v.pause();playPauseBtn.textContent='▶ Play'}}
-function toggleFullscreen(){const el=playerWrapper.querySelector('video,iframe');if(!el)return;if(!document.fullscreenElement){const fn=el.requestFullscreen||playerWrapper.requestFullscreen;if(fn)fn.call(el).catch(()=>{})}else document.exitFullscreen()}
-function toggleMute(){const v=videoElement();if(v){v.muted=!v.muted;muteBtn.textContent=v.muted?'🔇':'🔊'}}
-function closeModalHandler(){resetPlayerContainer();if(window.CloudTvNative&&window.CloudTvNative.closePlayer)window.CloudTvNative.closePlayer()}
-playPauseBtn.addEventListener('click',togglePlayPause);nextBtn.addEventListener('click',playNext);prevBtn.addEventListener('click',playPrev);fullscreenBtn.addEventListener('click',toggleFullscreen);muteBtn.addEventListener('click',toggleMute);document.getElementById('closeBtn').addEventListener('click',closeModalHandler);document.getElementById('topCloseBtn').addEventListener('click',closeModalHandler);
-window.CloudPlayer={open:data=>{currentFiltered=Array.isArray(data.list)?data.list:(data.item?[data.item]:[]);currentIndex=Number(data.index)||0;openPlayer(currentFiltered,currentIndex)}};
-if(window.__CLOUD_TV_PENDING_PAYLOAD){const pending=window.__CLOUD_TV_PENDING_PAYLOAD;window.__CLOUD_TV_PENDING_PAYLOAD=null;window.CloudPlayer.open(pending)}
-window.addEventListener('error',e=>{if(e.target&&e.target.tagName==='VIDEO')modalDesc.textContent='Video playback error'});
+    // App playback receives its media list from the native app.
+    let movies = [];
+
+    const playbackModal = document.getElementById('playbackModal');
+    const playerWrapper = document.getElementById('playerWrapper');
+    const modalVideoId = 'modalVideo';
+    const modalTitle = document.getElementById('modalTitle');
+    const modalDesc = document.getElementById('modalDesc');
+
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const playPauseBtn = document.getElementById('playPauseBtn');
+    const fullscreenBtn = document.getElementById('fullscreenBtn');
+    const muteBtn = document.getElementById('muteBtn');
+
+    let currentHls = null;
+    let currentFiltered = [];
+    let currentIndex = null;
+
+    function isMP4(url) { return /\.mp4($|\?)/i.test((url||'')); }
+    function isHls(url) {
+      if (!url) return false;
+      return url.includes('.m3u8') || url.includes('index-') || /index.*\.txt/i.test(url) || url.includes('manifest') || url.includes('master');
+    }
+    function isYouTube(url) {
+      if (!url) return false;
+      return url.includes('youtube.com') || url.includes('youtu.be') || url.includes('youtube-nocookie.com') || url.includes('/embed/');
+    }
+
+    function resetPlayerContainer() {
+      if (currentHls) {
+        try { currentHls.destroy(); } catch(e) {}
+        currentHls = null;
+      }
+      if (window.shakaPlayer) {
+        try { window.shakaPlayer.destroy(); } catch(e) {}
+        window.shakaPlayer = null;
+      }
+      playerWrapper.innerHTML = `<video id="${modalVideoId}" controls playsinline webkit-playsinline preload="metadata" style="width:100%;height:100%;background:#000"></video><button id="topCloseBtn" aria-label="Close" style="position:absolute;right:12px;top:12px;z-index:999;background:#111;color:#fff;border:0;border-radius:50%;width:42px;height:42px">✕</button>`;
+      document.getElementById('topCloseBtn').addEventListener('click', () => { if (window.CloudTvNative && window.CloudTvNative.closePlayer) window.CloudTvNative.closePlayer(); });
+    }
+
+    function triggerExternalFallback(movie, src) {
+  console.log("Playback failed. Staying in modal player.");
+}
+
+    function showModal() {
+      playbackModal.classList.add('active');
+      document.body.style.overflow = 'hidden';
+    }
+    function hideModal() {
+      playbackModal.classList.remove('active');
+      document.body.style.overflow = '';
+    }
+
+    async function openPlayer(list, index) {
+      // Gate playback without changing the page URL or reloading on channel click.
+      // The Check Again button performs the fresh reload after Shields are changed.
+      if (!window.__ultronAdblockVerified) {
+        if (typeof window.__ultronDetectAdBlocker === "function" && window.__ultronDetectAdBlocker()) {
+          window.__ultronPendingChannel = [list, index];
+          window.__ultronShowAdblockMessage();
+          return;
+        }
+
+        window.__ultronAdblockVerified = true;
+      }
+      if (!Array.isArray(list) || list.length === 0 || index == null || index < 0 || index >= list.length) return;
+      
+      currentFiltered = list;
+      currentIndex = index;
+      const movie = list[index];
+      if (!movie) return;
+
+      modalTitle.textContent = movie.title || '';
+      modalDesc.textContent = movie.language ? `${movie.language} • Live Channel` : 'Live Channel';
+
+      resetPlayerContainer();
+      showModal();
+
+      let src = (typeof movie.video === 'object' && movie.video !== null) ? (movie.video.high || Object.values(movie.video)[0]) : movie.video;
+      if (!src) return;
+
+    
+
+      const lc = src.toLowerCase();
+
+      // Native Element Error Hook for global fallback handling
+      setTimeout(() => {
+        const vEl = document.getElementById(modalVideoId);
+        if (vEl) {
+          vEl.addEventListener('error', () => triggerExternalFallback(movie, src));
+        }
+      }, 100);
+
+      // DASH / MPD Key setup
+      if (typeof movie.video === 'object' && movie.video.mpd) {
+        const v = document.getElementById(modalVideoId);
+        try {
+          window.shakaPlayer = new shaka.Player(v);
+          window.shakaPlayer.addEventListener('error', () => triggerExternalFallback(movie, src));
+          if (movie.video.key) {
+            const [kid, key] = movie.video.key.split(':');
+            window.shakaPlayer.configure({ drm: { clearKeys: { [kid]: key } } });
+          }
+          await window.shakaPlayer.load(movie.video.mpd);
+          v.play().catch(()=>{});
+          playPauseBtn.innerHTML = '<i class="fas fa-pause"></i><span>Pause</span>';
+          return;
+        } catch (e) { 
+          triggerExternalFallback(movie, src);
+          return;
+        }
+      }
+
+      // Live TV web frame links handler logic block
+      if (lc.includes('mega.nz') || lc.includes('mega.co.nz') || lc.includes('turboembed.com') || lc.includes('/embed/') || lc.includes('waptv.wapka.xyz') || lc.includes('tv4wab.pages.dev') || lc.includes('tv4wav1.pages.dev') || lc.includes('trend8.st') || lc.includes('trend48.st') || lc.includes('24spn-webhost8.blogspot.com') ||
+          lc.includes('livesportz.cfd') || lc.includes('tvwap.pages.dev') || lc.includes('sonucdn-v3.pages.dev') || lc.includes('live4wab.pages.dev') ||
+          lc.includes('joplay.lrl45.workers.dev') || lc.includes('jiogo.pages.dev') || lc.includes('tvgotk.wapka.site') || 
+          lc.includes('dood') || lc.includes('vidcdn') || lc.includes('ok.ru') || lc.includes('livecricketsl.cc.nf')) {
+        playerWrapper.innerHTML = `<iframe src="${src}" width="100%" height="100%" frameborder="0" allowfullscreen allow="autoplay; encrypted-media" style="background:#000"></iframe>`;
+        playPauseBtn.innerHTML = '<i class="fas fa-pause"></i><span>Pause</span>';
+        return;
+      }
+
+      // YouTube player
+      if (isYouTube(src)) {
+        let embed = src;
+        if (src.includes('watch') && src.includes('v=')) {
+          const v = new URLSearchParams(src.split('?')[1]).get('v');
+          if (v) embed = `https://www.youtube.com/embed/${v}`;
+        }
+        playerWrapper.innerHTML = `<iframe src="${embed}?autoplay=1&modestbranding=1" width="100%" height="100%" frameborder="0" allowfullscreen allow="autoplay; encrypted-media"></iframe>`;
+        playPauseBtn.innerHTML = '<i class="fas fa-pause"></i><span>Pause</span>';
+        return;
+      }
+
+      // Optimized Lag-Fixing HLS Stream Engine Implementation with advanced configuration tuning
+      if (isHls(src)) {
+        const v = document.getElementById(modalVideoId);
+        if (window.Hls && Hls.isSupported()) {
+          currentHls = new Hls({
+            maxBufferLength: 30,             // Maximizes local timeline segment downloads
+            maxMaxBufferLength: 60,          // Prevents memory loops while keeping stream solid
+            liveSyncDurationCount: 3,        // Targets ideal safe distance from target edge 
+            liveMaxLatencyDurationCount: 6,  // Smart adaptive boundary to handle fast/slow nets
+            enableWorker: true,              // Moves data demux tasks to webworker to fix UI stuttering
+            lowLatencyMode: true,            // Processes chunked transfer streams instantly
+            abrEwmaDefaultEstimate: 5000000, // Starts off requesting high-grade stream variants
+            backBufferLength: 30             // Retains past segments safely for short backward checks
+          });
+          currentHls.loadSource(src);
+          currentHls.attachMedia(v);
+          
+          // Enhanced recovery mechanics inside live HLS play loops
+          currentHls.on(Hls.Events.ERROR, function (event, data) {
+            if (data.fatal) {
+              switch (data.type) {
+                case Hls.ErrorTypes.NETWORK_ERROR:
+                  console.log("Fatal network error encountered, attempting to recover...");
+                  currentHls.startLoad();
+                  break;
+                case Hls.ErrorTypes.MEDIA_ERROR:
+                  console.log("Fatal media process error encountered, trying buffer recovery...");
+                  currentHls.recoverMediaError();
+                  break;
+                default:
+                  triggerExternalFallback(movie, src);
+                  break;
+              }
+            }
+          });
+
+          currentHls.on(Hls.Events.MANIFEST_PARSED, () => {
+  currentHls.startLoad(-1);
+
+  v.play().catch(() => {
+    console.log("Waiting for playback permission");
+  });
+
+  playPauseBtn.innerHTML = '<i class="fas fa-pause"></i><span>Pause</span>';
+});
+
+currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
+  if (v.paused) {
+    v.play().catch(() => {});
+  }
+});
+        } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
+          v.src = src;
+          v.play().catch(()=>{});
+          playPauseBtn.innerHTML = '<i class="fas fa-pause"></i><span>Pause</span>';
+        } else {
+          triggerExternalFallback(movie, src);
+        }
+        return;
+      }
+
+      // MP4 streams fallback loop 
+      if (isMP4(src)) {
+        const v = document.getElementById(modalVideoId);
+        v.src = src;
+        v.play().catch(()=>{});
+        playPauseBtn.innerHTML = '<i class="fas fa-pause"></i><span>Pause</span>';
+        return;
+      }
+    }
+
+    function togglePlayPause() {
+      const v = document.getElementById(modalVideoId);
+      if (!v) return;
+      if (v.paused) {
+        v.play().catch(()=>{});
+        playPauseBtn.innerHTML = '<i class="fas fa-pause"></i><span>Pause</span>';
+      } else {
+        v.pause();
+        playPauseBtn.innerHTML = '<i class="fas fa-play"></i><span>Play</span>';
+      }
+    }
+
+    function playNext() {
+      if (!currentFiltered.length) currentFiltered = movies.slice();
+      if (currentIndex != null && currentIndex < currentFiltered.length - 1) openPlayer(currentFiltered, currentIndex + 1);
+    }
+
+    function playPrev() {
+      if (!currentFiltered.length) currentFiltered = movies.slice();
+      if (currentIndex != null && currentIndex > 0) openPlayer(currentFiltered, currentIndex - 1);
+    }
+
+    function toggleFullscreen() {
+      const el = document.getElementById(modalVideoId) || playerWrapper.querySelector('iframe');
+      if (!el) return;
+      if (!document.fullscreenElement) (el.requestFullscreen || playerWrapper.requestFullscreen).call(el).catch(()=>{});
+      else document.exitFullscreen();
+    }
+
+    function toggleMute() {
+      const v = document.getElementById(modalVideoId);
+      if (!v) return;
+      v.muted = !v.muted;
+      muteBtn.innerHTML = v.muted ? '<i class="fas fa-volume-mute"></i>' : '<i class="fas fa-volume-up"></i>';
+    }
+
+    function closeModalHandler() {
+      if (currentHls) { currentHls.destroy(); currentHls = null; }
+      const v = document.getElementById(modalVideoId);
+      if (v) { v.pause(); v.removeAttribute('src'); v.load(); }
+      resetPlayerContainer();
+      hideModal();
+      playPauseBtn.innerHTML = '<i class="fas fa-play"></i><span>Play</span>';
+    }
+
+    playPauseBtn.addEventListener('click', togglePlayPause);
+    nextBtn.addEventListener('click', playNext);
+    prevBtn.addEventListener('click', playPrev);
+    fullscreenBtn.addEventListener('click', toggleFullscreen);
+    muteBtn.addEventListener('click', toggleMute);
+    document.getElementById('closeBtn').addEventListener('click', closeModalHandler);
+    document.getElementById('topCloseBtn').addEventListener('click', closeModalHandler);
+    playbackModal.addEventListener('click', (e) => { if (e.target === playbackModal) closeModalHandler(); });
+
+
+    // Native app bridge: the same tv.html openPlayer() handles every source.
+    document.getElementById('closeBtn').addEventListener('click', () => {
+      if (window.CloudTvNative && window.CloudTvNative.closePlayer) window.CloudTvNative.closePlayer();
+    });
+    window.CloudPlayer = {
+      open(data) {
+        currentFiltered = Array.isArray(data.list) ? data.list : (data.item ? [data.item] : []);
+        currentIndex = Number(data.index) || 0;
+        openPlayer(currentFiltered, currentIndex);
+      }
+    };
+    if (window.__CLOUD_TV_PENDING_PAYLOAD) {
+      const pending = window.__CLOUD_TV_PENDING_PAYLOAD;
+      window.__CLOUD_TV_PENDING_PAYLOAD = null;
+      window.CloudPlayer.open(pending);
+    }
+
 </script></body></html>
