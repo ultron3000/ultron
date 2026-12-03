@@ -65,6 +65,7 @@ class MainActivity:ComponentActivity(){
  private val curated=mutableStateListOf<Media>()
  private val sequels=mutableStateListOf<Media>()
  private val studioCollections=mutableStateListOf<Pair<String,List<String>>>()
+ private val catalogueRevision=mutableIntStateOf(0)
  private val loading=mutableStateOf(true)
  private val status=mutableStateOf("Connecting to Cloud TV…")
  private val selected=mutableStateOf<Media?>(null)
@@ -170,7 +171,7 @@ class MainActivity:ComponentActivity(){
   var tab by remember{mutableStateOf("HOME")}
   var query by remember{mutableStateOf("")}
   var heroIndex by remember{mutableIntStateOf(0)}
-  val heroPool=remember(catalogue.optString("generatedAt"),movies.size,shows.size){(movies.filter{it.image.isNotBlank()}+shows.filter{it.image.isNotBlank()}).shuffled()}
+  val heroPool=remember(catalogueRevision.intValue,movies.size,shows.size){(movies.filter{it.image.isNotBlank()}+shows.filter{it.image.isNotBlank()}).shuffled()}
   val hero=heroPool.getOrNull(if(heroPool.isEmpty())0 else heroIndex%heroPool.size)
   LaunchedEffect(heroPool.size,tab){
    while(tab=="HOME"&&heroPool.size>1){delay(10000);heroIndex=(heroIndex+1)%heroPool.size}
