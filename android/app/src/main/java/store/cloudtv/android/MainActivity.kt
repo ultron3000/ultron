@@ -263,7 +263,7 @@ class MainActivity:ComponentActivity(){
      appUpdateVersion.value=j.optString("versionName","New version")
      appUpdateUrl.value=url
      updateRequiresReinstall.value=j.optString("installMode","reinstall")!="in_place"
-     appUpdateStatus.value=if(updateRequiresReinstall.value)"Cloud TV "+appUpdateVersion.value+" is ready. This first update needs a one-time reinstall because the current APK has no shared signing key." else "Cloud TV "+appUpdateVersion.value+" is ready to install."
+     appUpdateStatus.value=if(updateRequiresReinstall.value)"Cloud TV "+appUpdateVersion.value+" is ready. This build requires reinstall because the current app does not share a persistent signing key. In-place updates need the stable signing key configured." else "Cloud TV "+appUpdateVersion.value+" is ready to install."
     }
     else{appUpdateAvailable.value=false;appUpdateStatus.value="You’re using the latest installed app ("+packageManager.getPackageInfo(packageName,0).versionName+")."}
    }.onFailure{appUpdateStatus.value="Could not check app updates. Try again when online."}
