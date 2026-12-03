@@ -531,7 +531,52 @@ class MainActivity:ComponentActivity(){
     JSONObject().put("mode","movie").put("item",raw).put("index",0).put("list",JSONArray().put(raw)).toString()
    }
   }
-  AppPlayerSurface(payload,Modifier.fillMaxSize(),close)
+  if(liveMode) AppTvSurface(m.title,Modifier.fillMaxSize(),close)
+  else AppPlayerSurface(payload,Modifier.fillMaxSize(),close)
+ }
+
+ @Composable private fun AppTvSurface(channelTitle:String,modifier:Modifier,close:()->Unit){
+  val encodedTitle=remember(channelTitle){java.net.URLEncoder.encode(channelTitle,"UTF-8")}
+  AndroidView(modifier=modifier,factory={ctx->
+   WebView(ctx).apply{
+    setBackgroundColor(android.graphics.Color.BLACK)
+    setLayerType(View.LAYER_TYPE_HARDWARE,null)
+    settings.javaScriptEnabled=true
+    settings.domStorageEnabled=true
+    settings.mediaPlaybackRequiresUserGesture=false
+    settings.javaScriptCanOpenWindowsAutomatically=true
+    settings.setSupportMultipleWindows(false)
+    settings.loadsImagesAutomatically=true
+    settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+    settings.cacheMode=WebSettings.LOAD_DEFAULT
+    CookieManager.getInstance().setAcceptCookie(true)
+    CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
+    webViewClient=object:WebViewClient(){
+     override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest?):Boolean{
+      val scheme=request?.url?.scheme?.lowercase(Locale.ROOT).orEmpty()
+      return scheme.isNotBlank()&&scheme !in setOf("http","https","about","blob","data","javascript")
+     }
+     override fun onRenderProcessGone(view:WebView?,detail:RenderProcessGoneDetail?):Boolean{return true}
+    }
+    webChromeClient=object:WebChromeClient(){
+     override fun onShowCustomView(view:View?,callback:CustomViewCallback?){
+      if(view==null)return
+      if(customPlayerView!=null){callback?.onCustomViewHidden();return}
+      customPlayerView=view;customPlayerCallback=callback;previousSystemUiVisibility=window.decorView.systemUiVisibility
+      (window.decorView as? ViewGroup)?.addView(view,ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
+      window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+     }
+     override fun onHideCustomView(){
+      (customPlayerView?.parent as? ViewGroup)?.removeView(customPlayerView)
+      customPlayerView=null;customPlayerCallback?.onCustomViewHidden();customPlayerCallback=null
+      window.decorView.systemUiVisibility=previousSystemUiVisibility
+     }
+    }
+    val tvHtml=ctx.assets.open("tv.html").bufferedReader().use{it.readText()}
+    // The base URL is the site root so the untouched tv.html resolves channels2.json correctly.
+    loadDataWithBaseURL("https://cloudtv.store/tv.html?channel=$encodedTitle",tvHtml,"text/html","UTF-8",null)
+   }
+  },onRelease={it.stopLoading();it.loadUrl("about:blank");it.destroy()})
  }
 
  @Composable private fun AppPlayerSurface(payload:String,modifier:Modifier,close:()->Unit){
