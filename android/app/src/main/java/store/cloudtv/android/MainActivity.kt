@@ -538,7 +538,7 @@ class MainActivity:ComponentActivity(){
     Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center){Text("No playable video source is listed for this title.",color=Color.White)}
    }else if(isEmbed){
     Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black)){
-     key(m.id,source){AndroidView(factory={ctx->
+     key(m.id,source){AndroidView(factory={ctx:Context->
       WebView(ctx).apply{
        setBackgroundColor(android.graphics.Color.BLACK)
        setLayerType(View.LAYER_TYPE_HARDWARE,null)
