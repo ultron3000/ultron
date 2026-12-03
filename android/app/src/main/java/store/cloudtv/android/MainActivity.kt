@@ -593,6 +593,7 @@ class MainActivity:ComponentActivity(){
        // causes multiple hosts to reject playback through frame-ancestors policies.
        loadUrl(target)
       }
+     }
      },modifier=Modifier.fillMaxSize(),update={it.keepScreenOn=true},onRelease={it.keepScreenOn=false;it.stopLoading();it.loadUrl("about:blank");it.destroy()})}
      if(webLoading)CircularProgressIndicator(Modifier.align(Alignment.Center),color=cyan)
      if(pageError.isNotBlank())Text(pageError,Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xDD111827)).padding(12.dp),color=Color.White,fontSize=12.sp)
