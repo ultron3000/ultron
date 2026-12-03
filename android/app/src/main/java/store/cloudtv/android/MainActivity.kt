@@ -1,6 +1,14 @@
 package store.cloudtv.android
 
 import android.os.Bundle
+import android.os.Build
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
+import android.provider.Settings
 import android.webkit.*
 import android.view.View
 import android.view.ViewGroup
@@ -47,6 +55,7 @@ private val purple=Color(0xFF9B8AFB)
 private const val FEED="https://raw.githubusercontent.com/ultron3000/ultron/main/cloudtv-app-catalogue.json"
 private const val CACHE="cloudtv-app-catalogue.json"
 private const val CLOUD_TV_LOGO="https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png"
+private const val UPDATE_FEED="https://raw.githubusercontent.com/ultron3000/ultron/main/android-update.json"
 
 data class Media(val id:String,val title:String,val type:String,val image:String,val description:String,val category:String,val badge:String,val year:String,val trailerId:String,val raw:JSONObject)
 
@@ -78,6 +87,13 @@ class MainActivity:ComponentActivity(){
  private val lastSynced=mutableStateOf("Not synced yet")
  private val repoGeneratedAt=mutableStateOf("")
  private val syncing=mutableStateOf(false)
+ private val appUpdateStatus=mutableStateOf("Not checked yet")
+ private val appUpdateAvailable=mutableStateOf(false)
+ private val appUpdateVersion=mutableStateOf("")
+ private val appUpdateUrl=mutableStateOf("")
+ private var updateDownloadId=-1L
+ private var pendingUpdateUri:Uri?=null
+ private val updateReceiver=object:BroadcastReceiver(){override fun onReceive(context:Context?,intent:Intent?){if(intent?.action==DownloadManager.ACTION_DOWNLOAD_COMPLETE&&intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID,-1L)==updateDownloadId)finishUpdateDownload()}}
  private val selected=mutableStateOf<Media?>(null)
  private val episodes=mutableStateListOf<Media>()
  private val playing=mutableStateOf<Media?>(null)
@@ -98,12 +114,14 @@ class MainActivity:ComponentActivity(){
   scheduleCatalogueRefresh()
   setContent{AppScreen()}
   loadCacheThenRefresh()
+  registerUpdateReceiver()
+  checkForAppUpdate()
  }
  private fun scheduleCatalogueRefresh(){
   val request=PeriodicWorkRequestBuilder<CatalogueRefreshWorker>(15,TimeUnit.MINUTES).build()
   WorkManager.getInstance(this).enqueueUniquePeriodicWork("cloudtv-catalogue-refresh",ExistingPeriodicWorkPolicy.KEEP,request)
  }
- override fun onResume(){super.onResume();val now=android.os.SystemClock.elapsedRealtime();if(now-lastRefreshElapsed>300000L)refreshCatalogue(false)}
+ override fun onResume(){super.onResume();val now=android.os.SystemClock.elapsedRealtime();if(now-lastRefreshElapsed>300000L)refreshCatalogue(false);if(pendingUpdateUri!=null&&(Build.VERSION.SDK_INT<26||packageManager.canRequestPackageInstalls()))installPendingUpdate()}
  private fun loadCacheThenRefresh(){
   lifecycleScope.launch{
    withContext(Dispatchers.IO){runCatching{File(filesDir,CACHE).takeIf{it.exists()}?.readText()?.let{JSONObject(it)}}}.getOrNull()?.let{applyCatalogue(it)}
@@ -193,7 +211,61 @@ class MainActivity:ComponentActivity(){
   if(customPlayerView!=null){(customPlayerView?.parent as? ViewGroup)?.removeView(customPlayerView);customPlayerView=null;customPlayerCallback?.onCustomViewHidden();customPlayerCallback=null;window.decorView.systemUiVisibility=previousSystemUiVisibility;return}
   super.onBackPressed()
  }
- override fun onDestroy(){super.onDestroy()}
+ private fun registerUpdateReceiver(){
+  val filter=IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+  if(Build.VERSION.SDK_INT>=33)registerReceiver(updateReceiver,filter,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(updateReceiver,filter)
+ }
+ override fun onDestroy(){runCatching{unregisterReceiver(updateReceiver)};super.onDestroy()}
+ private fun checkForAppUpdate(){
+  appUpdateStatus.value="Checking for a newer Cloud TV app build…"
+  lifecycleScope.launch{
+   val result=runCatching{withContext(Dispatchers.IO){
+    val connection=URL(UPDATE_FEED+"?refresh="+System.currentTimeMillis()).openConnection() as HttpURLConnection
+    connection.connectTimeout=10000;connection.readTimeout=15000;connection.setRequestProperty("Cache-Control","no-cache")
+    val body=connection.inputStream.bufferedReader().use{it.readText()};connection.disconnect();JSONObject(body)
+   }}
+   result.onSuccess{j->
+    val latest=j.optLong("versionCode",0L)
+    val current=if(Build.VERSION.SDK_INT>=28)packageManager.getPackageInfo(packageName,0).longVersionCode else @Suppress("DEPRECATION") packageManager.getPackageInfo(packageName,0).versionCode.toLong()
+    val url=j.optString("apkUrl","")
+    if(latest>current&&url.startsWith("https://")){appUpdateAvailable.value=true;appUpdateVersion.value=j.optString("versionName","New version");appUpdateUrl.value=url;appUpdateStatus.value="Cloud TV "+appUpdateVersion.value+" is ready to install."}
+    else if(latest>current){appUpdateAvailable.value=false;appUpdateStatus.value="A newer build is being prepared. Stable signing is not configured yet."}
+    else{appUpdateAvailable.value=false;appUpdateStatus.value="You’re using the latest installed app ("+packageManager.getPackageInfo(packageName,0).versionName+")."}
+   }.onFailure{appUpdateStatus.value="Could not check app updates. Try again when online."}
+  }
+ }
+ private fun downloadAppUpdate(){
+  val url=appUpdateUrl.value
+  if(!url.startsWith("https://")){appUpdateStatus.value="No verified update download is available.";return}
+  runCatching{
+   val manager=getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+   val request=DownloadManager.Request(Uri.parse(url)).setTitle("Cloud TV "+appUpdateVersion.value).setDescription("Downloading the official Cloud TV app update").setMimeType("application/vnd.android.package-archive").setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED).setDestinationInExternalFilesDir(this,android.os.Environment.DIRECTORY_DOWNLOADS,"cloudtv-update.apk")
+   updateDownloadId=manager.enqueue(request);appUpdateStatus.value="Downloading Cloud TV "+appUpdateVersion.value+"…"
+  }.onFailure{appUpdateStatus.value="Could not start the app update download."}
+ }
+ private fun finishUpdateDownload(){
+  val manager=getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+  val query=DownloadManager.Query().setFilterById(updateDownloadId)
+  manager.query(query)?.use{cursor->
+   if(cursor.moveToFirst()){
+    val statusIndex=cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+    if(statusIndex>=0&&cursor.getInt(statusIndex)==DownloadManager.STATUS_SUCCESSFUL){
+     pendingUpdateUri=manager.getUriForDownloadedFile(updateDownloadId)
+     if(pendingUpdateUri!=null)installPendingUpdate() else appUpdateStatus.value="Downloaded update could not be opened."
+    }else appUpdateStatus.value="App update download failed. Please retry."
+   }
+  }
+ }
+ private fun installPendingUpdate(){
+  val uri=pendingUpdateUri?:return
+  if(Build.VERSION.SDK_INT>=26&&!packageManager.canRequestPackageInstalls()){
+   appUpdateStatus.value="Allow Cloud TV to install updates, then return here."
+   startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")))
+   return
+  }
+  val install=Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+  startActivity(install);pendingUpdateUri=null;appUpdateStatus.value="Android is ready to install the update. Confirm the system prompt."
+ }
 
  @Composable private fun AppScreen(){
   var tab by remember{mutableStateOf("HOME")}
@@ -226,7 +298,12 @@ class MainActivity:ComponentActivity(){
        if(syncing.value)CircularProgressIndicator(Modifier.size(16.dp),strokeWidth=2.dp,color=bg) else Icon(Icons.Default.Sync,null)
        Spacer(Modifier.width(8.dp));Text(if(syncing.value)"SYNCING…" else "SYNC LATEST REPOSITORY")
       }
-      Text("Content updates are fetched directly from the Cloud TV repository. App-code updates require an Android-approved APK update.",Modifier.padding(top=10.dp),color=Color.Gray,fontSize=10.sp,lineHeight=14.sp)
+      Text("Content updates are fetched directly from the Cloud TV repository.",Modifier.padding(top=10.dp),color=Color.Gray,fontSize=10.sp,lineHeight=14.sp)
+      Spacer(Modifier.height(18.dp));HorizontalDivider(color=Color.White.copy(.1f))
+      Text("APP UPDATES",Modifier.padding(top=16.dp),color=cyan,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.2.sp)
+      Text(appUpdateStatus.value,Modifier.padding(top=7.dp),color=Color.LightGray,fontSize=10.sp,lineHeight=14.sp)
+      OutlinedButton(onClick={checkForAppUpdate()},modifier=Modifier.fillMaxWidth().padding(top=9.dp)){Icon(Icons.Default.SystemUpdate,null,tint=cyan);Spacer(Modifier.width(7.dp));Text("CHECK APP UPDATES",color=Color.White)}
+      if(appUpdateAvailable.value)Button(onClick={downloadAppUpdate()},modifier=Modifier.fillMaxWidth().padding(top=7.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){Icon(Icons.Default.Download,null);Spacer(Modifier.width(7.dp));Text("DOWNLOAD "+appUpdateVersion.value.uppercase())}
       Spacer(Modifier.height(20.dp));HorizontalDivider(color=Color.White.copy(.1f))
       Text("EXPLORE",Modifier.padding(top=16.dp,bottom=8.dp),color=cyan,fontSize=10.sp,fontWeight=FontWeight.Bold)
       listOf("HOME","MOVIES","SERIES","STUDIOS","LIVE").forEach{dest->NavigationDrawerItem(label={Text(dest.replaceFirstChar{it.titlecase()})},selected=tab==dest,onClick={tab=dest;selected.value=null;query="";drawerScope.launch{drawerState.close()}},icon={Icon(when(dest){"HOME"->Icons.Default.Home;"MOVIES"->Icons.Default.Movie;"SERIES"->Icons.Default.LiveTv;"STUDIOS"->Icons.Default.AutoAwesomeMosaic;else->Icons.Default.Tv},null,tint=cyan)},colors=NavigationDrawerItemDefaults.colors(unselectedContainerColor=Color.Transparent,selectedContainerColor=cyan.copy(.14f),selectedTextColor=cyan,unselectedTextColor=Color.White))}
