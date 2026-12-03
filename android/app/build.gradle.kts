@@ -24,6 +24,19 @@ android {
         }
     }
 
+    val stableKeystore = rootProject.file("cloudtv-signing.keystore")
+    if (stableKeystore.exists()) {
+        signingConfigs {
+            create("cloudtvStable") {
+                storeFile = stableKeystore
+                storePassword = System.getenv("CLOUDTV_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("CLOUDTV_KEY_ALIAS")
+                keyPassword = System.getenv("CLOUDTV_KEY_PASSWORD")
+            }
+        }
+        buildTypes.getByName("debug").signingConfig = signingConfigs.getByName("cloudtvStable")
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
