@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
@@ -123,19 +124,21 @@ class MainActivity:ComponentActivity(){
    dest.clear();val arr=j.optJSONArray(name)?:JSONArray()
    for(i in 0 until arr.length())arr.optJSONObject(i)?.let{dest.add(toMedia(it,type,i))}
   }
-  fill("movies",movies,"movie");fill("series",shows,"series");fill("channels",live,"live")
-  curated.clear();val worldArr=j.optJSONArray("curatedWorlds")?:JSONArray()
-  for(i in 0 until worldArr.length())worldArr.optJSONObject(i)?.let{curated.add(toMedia(it,"world",i))}
-  sequels.clear();val sequelArr=j.optJSONArray("sequels")?:JSONArray()
-  for(i in 0 until sequelArr.length())sequelArr.optJSONObject(i)?.let{sequels.add(toMedia(it,"sequel",i))}
-  studioCollections.clear();val collections=j.optJSONArray("collections")?:JSONArray()
-  for(i in 0 until collections.length())collections.optJSONObject(i)?.let{o->
-   val names=o.optJSONArray("items")?:JSONArray()
-   studioCollections.add(o.optString("title") to (0 until names.length()).map{names.optString(it)})
+  Snapshot.withMutableSnapshot {
+   fill("movies",movies,"movie");fill("series",shows,"series");fill("channels",live,"live")
+   curated.clear();val worldArr=j.optJSONArray("curatedWorlds")?:JSONArray()
+   for(i in 0 until worldArr.length())worldArr.optJSONObject(i)?.let{curated.add(toMedia(it,"world",i))}
+   sequels.clear();val sequelArr=j.optJSONArray("sequels")?:JSONArray()
+   for(i in 0 until sequelArr.length())sequelArr.optJSONObject(i)?.let{sequels.add(toMedia(it,"sequel",i))}
+   studioCollections.clear();val collections=j.optJSONArray("collections")?:JSONArray()
+   for(i in 0 until collections.length())collections.optJSONObject(i)?.let{o->
+    val names=o.optJSONArray("items")?:JSONArray()
+    studioCollections.add(o.optString("title") to (0 until names.length()).map{names.optString(it)})
+   }
+   catalogueRevision.intValue++
+   status.value=movies.size.toString()+" movies & animation  ·  "+shows.size+" series  ·  "+live.size+" live channels"
+   loading.value=false
   }
-  catalogueRevision.intValue++
-  status.value=movies.size.toString()+" movies & animation  ·  "+shows.size+" series  ·  "+live.size+" live channels"
-  loading.value=false
  }
  private fun toMedia(o:JSONObject,type:String,i:Int):Media{
   val title=o.optString("title",o.optString("name","Untitled"))
@@ -189,7 +192,7 @@ class MainActivity:ComponentActivity(){
   val heroPool=remember(catalogueRevision.intValue,movies.size,shows.size){
    val trending=(movies+shows).filter{it.image.isNotBlank()&&it.raw.has("_releaseSignal")}.shuffled()
    val series=shows.filter{it.image.isNotBlank()&&it.trailerId.isNotBlank()}.shuffled()
-   val films=movies.filter{it.image.isNotBlank()&&!it.raw.has("_releaseSignal")}.shuffled().take(100)
+   val films=movies.filter{it.image.isNotBlank()&&!it.raw.has("_releaseSignal")}.shuffled()
    val seriesFallback=shows.filter{it.image.isNotBlank()&&it.trailerId.isBlank()}.shuffled()
    buildList { addAll(trending); for(i in 0 until maxOf(series.size,films.size,seriesFallback.size)){if(i<series.size)add(series[i]);if(i<films.size)add(films[i]);if(i<seriesFallback.size)add(seriesFallback[i])} }.distinctBy{it.id}
   }
@@ -247,7 +250,7 @@ class MainActivity:ComponentActivity(){
  @Composable private fun HeroBanner(m:Media,onShuffle:()->Unit,onOpen:(Media)->Unit,onPlay:(Media)->Unit,onTrailer:(String)->Unit,index:Int,total:Int){
   Box(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=7.dp).heightIn(min=250.dp,max=350.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF15243A))){
    if(m.type=="series"&&m.trailerId.isNotBlank()){
-    key(m.id){AndroidView(factory={ctx->WebView(ctx).apply{setBackgroundColor(android.graphics.Color.BLACK);settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.mediaPlaybackRequiresUserGesture=false;isFocusable=false;isClickable=false;settings.loadsImagesAutomatically=true;settings.mixedContentMode=WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE;CookieManager.getInstance().setAcceptThirdPartyCookies(this,true);setLayerType(View.LAYER_TYPE_HARDWARE,null);webChromeClient=WebChromeClient();webViewClient=WebViewClient();loadUrl("https://www.youtube-nocookie.com/embed/"+m.trailerId+"?autoplay=1&mute=1&controls=0&loop=1&playlist="+m.trailerId+"&playsinline=1&rel=0&enablejsapi=1")}},modifier=Modifier.fillMaxSize())}
+    key(m.id){AndroidView(factory={ctx->WebView(ctx).apply{setBackgroundColor(android.graphics.Color.BLACK);settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.mediaPlaybackRequiresUserGesture=false;isFocusable=false;isClickable=false;settings.loadsImagesAutomatically=true;settings.mixedContentMode=WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE;CookieManager.getInstance().setAcceptThirdPartyCookies(this,true);setLayerType(View.LAYER_TYPE_HARDWARE,null);webChromeClient=WebChromeClient();webViewClient=WebViewClient();loadUrl("https://www.youtube-nocookie.com/embed/"+m.trailerId+"?autoplay=1&mute=1&controls=0&loop=1&playlist="+m.trailerId+"&playsinline=1&rel=0&enablejsapi=1")}},modifier=Modifier.fillMaxSize(),onRelease={it.stopLoading();it.loadUrl("about:blank");it.destroy()})}
    }else AsyncImage(m.image,m.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xCC050914),Color(0x55050914),Color(0x11050914)))))
    Row(Modifier.fillMaxSize().padding(15.dp),verticalAlignment=Alignment.CenterVertically){
