@@ -154,6 +154,11 @@ class MainActivity:ComponentActivity(){
   }
  }
  private fun play(m:Media){
+  if(m.type=="series"){
+   val first=episodes.sortedWith(compareBy<Media>{it.raw.optInt("season",1)}.thenBy{it.raw.optInt("episode",0)}).firstOrNull()
+   if(first!=null){play(first);return}
+   status.value="No episodes are listed for "+displayTitle(m.title);return
+  }
   val raw=m.raw
   val video=raw.opt("video")
   val src=when(video){
@@ -218,10 +223,11 @@ class MainActivity:ComponentActivity(){
  private fun displayTitle(value:String):String=value.trim().split(Regex("\\s+")).joinToString(" "){word->word.replaceFirstChar{if(it.isLowerCase())it.titlecase() else it.toString()}}
  private fun shuffleHero(poolSize:Int,current:Int):Int{if(poolSize<2)return current;var n=current;while(n==current)n=(0 until poolSize).random();return n}
  @Composable private fun HomeView(hero:Media?,heroIndex:Int,onShuffle:()->Unit,onOpen:(Media)->Unit,onPlay:(Media)->Unit,onTrailer:(String)->Unit,query:String){
+  val trendingMovies=remember(catalogueRevision.intValue){movies.sortedByDescending{it.year.toIntOrNull()?:0}.take(35)}
   LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=18.dp)){
    if(hero!=null)item(key="hero"){HeroBanner(hero,onShuffle,onOpen,onPlay,onTrailer,heroIndex, (movies.size+shows.size))}
    item(key="status"){Text(if(loading.value)"Syncing library…" else status.value,Modifier.padding(start=17.dp,top=7.dp),color=Color.Gray,fontSize=9.sp)}
-   item(key="new-movies"){Shelf("NEW & TRENDING MOVIES",movies.sortedByDescending{it.year.toIntOrNull()?:0}.take(35),onOpen)}
+   item(key="new-movies"){Shelf("NEW & TRENDING MOVIES",trendingMovies,onOpen)}
    item(key="series"){Shelf("SERIES TO DISCOVER",shows.take(35),onOpen)}
    item(key="animation-studios"){WorldShelf("ANIMATION STUDIOS",curated.filter{it.category=="animation-studios"},onOpen)}
    item(key="curated-worlds"){WorldShelf("CURATED WORLDS",curated.filter{it.category!="animation-studios"},onOpen)}
@@ -233,9 +239,9 @@ class MainActivity:ComponentActivity(){
  @Composable private fun HeroBanner(m:Media,onShuffle:()->Unit,onOpen:(Media)->Unit,onPlay:(Media)->Unit,onTrailer:(String)->Unit,index:Int,total:Int){
   Box(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=7.dp).heightIn(min=250.dp,max=350.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF15243A))){
    if(m.type=="series"&&m.trailerId.isNotBlank()){
-    key(m.id){AndroidView(factory={ctx->WebView(ctx).apply{setBackgroundColor(android.graphics.Color.BLACK);settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.mediaPlaybackRequiresUserGesture=false;isFocusable=false;isClickable=false;settings.mediaPlaybackRequiresUserGesture=false;settings.loadsImagesAutomatically=true;settings.mixedContentMode=WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE;CookieManager.getInstance().setAcceptThirdPartyCookies(this,true);setLayerType(View.LAYER_TYPE_HARDWARE,null);webChromeClient=WebChromeClient();webViewClient=WebViewClient();loadUrl("https://www.youtube-nocookie.com/embed/"+m.trailerId+"?autoplay=1&mute=1&controls=0&loop=1&playlist="+m.trailerId+"&playsinline=1&rel=0&enablejsapi=1")}},modifier=Modifier.fillMaxSize())}
+    key(m.id){AndroidView(factory={ctx->WebView(ctx).apply{setBackgroundColor(android.graphics.Color.BLACK);settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.mediaPlaybackRequiresUserGesture=false;isFocusable=false;isClickable=false;settings.loadsImagesAutomatically=true;settings.mixedContentMode=WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE;CookieManager.getInstance().setAcceptThirdPartyCookies(this,true);setLayerType(View.LAYER_TYPE_HARDWARE,null);webChromeClient=WebChromeClient();webViewClient=WebViewClient();loadUrl("https://www.youtube-nocookie.com/embed/"+m.trailerId+"?autoplay=1&mute=1&controls=0&loop=1&playlist="+m.trailerId+"&playsinline=1&rel=0&enablejsapi=1")}},modifier=Modifier.fillMaxSize())}
    }else AsyncImage(m.image,m.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
-   Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xFF050914),Color(0xAA050914),Color(0x33050914)))).background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xCC050914)))))
+   Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xCC050914),Color(0x55050914),Color(0x11050914)))))
    Row(Modifier.fillMaxSize().padding(15.dp),verticalAlignment=Alignment.CenterVertically){
     AsyncImage(m.image,m.title,Modifier.width(104.dp).height(154.dp).clip(RoundedCornerShape(12.dp)).border(1.dp,Color.White.copy(.3f),RoundedCornerShape(12.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
     Column(Modifier.weight(1f).padding(start=14.dp)){
