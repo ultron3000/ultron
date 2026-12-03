@@ -540,6 +540,9 @@ class MainActivity:ComponentActivity(){
  @Composable private fun AppTvSurface(channelTitle:String,modifier:Modifier,close:()->Unit){
   val encodedTitle=remember(channelTitle){java.net.URLEncoder.encode(channelTitle,"UTF-8")}
   AndroidView(modifier=modifier,factory={ctx->
+   // WebView may call onPageFinished again for provider iframe navigations.
+   // Replaying the payload there destroys/reloads the iframe before it renders.
+   var playerPayloadDelivered=false
    WebView(ctx).apply{
     setBackgroundColor(android.graphics.Color.BLACK)
     setLayerType(View.LAYER_TYPE_HARDWARE,null)
@@ -603,6 +606,9 @@ class MainActivity:ComponentActivity(){
     addJavascriptInterface(object{ @JavascriptInterface fun closePlayer(){runOnUiThread{close()}} },"CloudTvNative")
     webViewClient=object:WebViewClient(){
      override fun onPageFinished(view:WebView?,pageUrl:String?){
+      // Initialise the top-level player only once; iframe loads must not reopen it.
+      if(playerPayloadDelivered)return
+      playerPayloadDelivered=true
       // Queue the payload even if the player script has not finished initializing.
       // The local player consumes this value as soon as CloudPlayer is registered.
       view?.evaluateJavascript("(function(){try{var bin=atob('$encoded');var pct='';for(var i=0;i<bin.length;i++){pct+='%'+('0'+bin.charCodeAt(i).toString(16)).slice(-2)}var payload=JSON.parse(decodeURIComponent(pct));window.__CLOUD_TV_PENDING_PAYLOAD=payload;if(window.CloudPlayer&&typeof window.CloudPlayer.open==='function'){window.CloudPlayer.open(payload);window.__CLOUD_TV_PENDING_PAYLOAD=null}else{document.body.innerHTML='<div style=\\\"background:#070a12;color:white;min-height:100vh;display:grid;place-items:center;font:16px sans-serif;padding:24px;text-align:center\\\">Cloud TV player script did not initialise.</div>'}}catch(e){document.body.innerHTML='<div style=\\\"background:#070a12;color:white;min-height:100vh;display:grid;place-items:center;font:16px sans-serif;padding:24px;text-align:center\\\">Player initialisation error: '+String(e)+'</div>';}})()",null)
