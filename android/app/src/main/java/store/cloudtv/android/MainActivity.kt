@@ -535,118 +535,53 @@ class MainActivity:ComponentActivity(){
  }
 
  @Composable private fun AppPlayerSurface(payload:String,modifier:Modifier,close:()->Unit){
-  val data=remember(payload){JSONObject(payload)}
-  val items=remember(payload){data.optJSONArray("list")?:JSONArray()}
-  val startIndex=data.optInt("index",0).coerceIn(0,(items.length()-1).coerceAtLeast(0))
-  val first=remember(payload){items.optJSONObject(startIndex)?:data.optJSONObject("item")?:JSONObject()}
-  val firstSource=remember(payload){resolveSource(first)}
-  val embedPattern=Regex("mega\\.nz|mega\\.co\\.nz|turboembed\\.com|lizer123\\.site|youtube\\.com|youtu\\.be|youtube-nocookie\\.com|waptv\\.wapka\\.xyz|tv4wab\\.pages\\.dev|tv4wav1\\.pages\\.dev|trend8\\.st|trend48\\.st|24spn-webhost8\\.blogspot\\.com|livesportz\\.cfd|tvwap\\.pages\\.dev|sonucdn-v3\\.pages\\.dev|live4wab\\.pages\\.dev|joplay\\.lrl45\\.workers\\.dev|jiogo\\.pages\\.dev|tvgotk\\.wapka\\.site|dood|vidcdn|ok\\.ru|livecricketsl\\.cc\\.nf|/embed/",RegexOption.IGNORE_CASE)
-  val firstVideo=first.optJSONObject("video")
-  val hasClearKey=first.has("key")||(firstVideo?.has("key")==true)
-  if(embedPattern.containsMatchIn(firstSource)||hasClearKey){
-   val encoded=remember(payload){android.util.Base64.encodeToString(payload.toByteArray(Charsets.UTF_8),android.util.Base64.NO_WRAP)}
-   AndroidView(
-    modifier=modifier,
-    factory={ctx->
-     WebView(ctx).apply{
-      setBackgroundColor(android.graphics.Color.BLACK)
-      setLayerType(View.LAYER_TYPE_HARDWARE,null)
-      settings.javaScriptEnabled=true
-      settings.domStorageEnabled=true
-      settings.mediaPlaybackRequiresUserGesture=false
-      settings.javaScriptCanOpenWindowsAutomatically=true
-      settings.setSupportMultipleWindows(false)
-      settings.loadsImagesAutomatically=true
-      settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-      settings.cacheMode=WebSettings.LOAD_DEFAULT
-      CookieManager.getInstance().setAcceptCookie(true)
-      CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
-      addJavascriptInterface(object{ @JavascriptInterface fun closePlayer(){ runOnUiThread{close()} } },"CloudTvNative")
-      webViewClient=object:WebViewClient(){
-       override fun onPageFinished(view:WebView?,pageUrl:String?){
-        if(pageUrl?.startsWith("https://cloudtv.store/app-player/")==true){
-         view?.evaluateJavascript("window.CloudPlayer&&window.CloudPlayer.open(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('$encoded'),function(c){return c.charCodeAt(0)}))))",null)
-        }
-       }
-       override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest?):Boolean{
-        val scheme=request?.url?.scheme?.lowercase(Locale.ROOT).orEmpty()
-        return scheme.isNotBlank()&&scheme !in setOf("http","https","about","blob","data","javascript")
-       }
-       override fun onRenderProcessGone(view:WebView?,detail:RenderProcessGoneDetail?):Boolean{return true}
+  val encoded=remember(payload){android.util.Base64.encodeToString(payload.toByteArray(Charsets.UTF_8),android.util.Base64.NO_WRAP)}
+  AndroidView(modifier=modifier,factory={ctx->
+   WebView(ctx).apply{
+    setBackgroundColor(android.graphics.Color.BLACK)
+    setLayerType(View.LAYER_TYPE_HARDWARE,null)
+    settings.javaScriptEnabled=true
+    settings.domStorageEnabled=true
+    settings.mediaPlaybackRequiresUserGesture=false
+    settings.javaScriptCanOpenWindowsAutomatically=true
+    settings.setSupportMultipleWindows(false)
+    settings.loadsImagesAutomatically=true
+    settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+    settings.cacheMode=WebSettings.LOAD_DEFAULT
+    CookieManager.getInstance().setAcceptCookie(true)
+    CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
+    addJavascriptInterface(object{ @JavascriptInterface fun closePlayer(){runOnUiThread{close()}} },"CloudTvNative")
+    webViewClient=object:WebViewClient(){
+     override fun onPageFinished(view:WebView?,pageUrl:String?){
+      if(pageUrl?.startsWith("https://cloudtv.store/app-player/")==true){
+       view?.evaluateJavascript("window.CloudPlayer&&window.CloudPlayer.open(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('$encoded'),function(c){return c.charCodeAt(0)}))))",null)
       }
-      webChromeClient=object:WebChromeClient(){
-       override fun onShowCustomView(view:View?,callback:CustomViewCallback?){
-        if(view==null)return
-        if(customPlayerView!=null){callback?.onCustomViewHidden();return}
-        customPlayerView=view;customPlayerCallback=callback;previousSystemUiVisibility=window.decorView.systemUiVisibility
-        (window.decorView as? ViewGroup)?.addView(view,ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
-        window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-       }
-       override fun onHideCustomView(){
-        (customPlayerView?.parent as? ViewGroup)?.removeView(customPlayerView)
-        customPlayerView=null;customPlayerCallback?.onCustomViewHidden();customPlayerCallback=null
-        window.decorView.systemUiVisibility=previousSystemUiVisibility
-       }
-      }
-      val playerHtml=ctx.assets.open("player.html").bufferedReader().use{it.readText()}
-      loadDataWithBaseURL("https://cloudtv.store/app-player/","$playerHtml","text/html","UTF-8",null)
      }
-    },
-    onRelease={it.stopLoading();it.loadUrl("about:blank");it.destroy()}
-   )
-  }else{
-   NativePlayerSurface(items,startIndex,modifier,close)
-  }
- }
-
- @Composable private fun NativePlayerSurface(items:JSONArray,startIndex:Int,modifier:Modifier,close:()->Unit){
-  val context=androidx.compose.ui.platform.LocalContext.current
-  var selectedIndex by remember(items,startIndex){mutableIntStateOf(startIndex)}
-  val current=remember(items,selectedIndex){items.optJSONObject(selectedIndex)?:JSONObject()}
-  val source=remember(items,selectedIndex){resolveSource(current)}
-  val title=current.optString("title",current.optString("name","Cloud TV"))
-  val player=remember(context){androidx.media3.exoplayer.ExoPlayer.Builder(context).build()}
-  LaunchedEffect(source){
-   if(source.isNotBlank()){
-    val lower=source.lowercase(Locale.ROOT)
-    val builder=androidx.media3.common.MediaItem.Builder().setUri(source)
-    when{
-     lower.contains(".m3u8")->builder.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
-     lower.contains(".mpd")->builder.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_MPD)
+     override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest?):Boolean{
+      val scheme=request?.url?.scheme?.lowercase(Locale.ROOT).orEmpty()
+      return scheme.isNotBlank()&&scheme !in setOf("http","https","about","blob","data","javascript")
+     }
+     override fun onRenderProcessGone(view:WebView?,detail:RenderProcessGoneDetail?):Boolean{return true}
     }
-    player.setMediaItem(builder.build())
-    player.prepare()
-    player.playWhenReady=true
-   }else{
-    player.stop()
-   }
-  }
-  DisposableEffect(player){
-   onDispose{player.release()}
-  }
-  Column(modifier=modifier.fillMaxSize().background(Color.Black)){
-   AndroidView(
-    modifier=Modifier.fillMaxWidth().weight(1f),
-    factory={ctx->
-     androidx.media3.ui.PlayerView(ctx).apply{
-      setBackgroundColor(android.graphics.Color.BLACK)
-      useController=true
-      setUseTextureView(true)
-      controllerShowTimeoutMs=5000
-      this.player=player
+    webChromeClient=object:WebChromeClient(){
+     override fun onShowCustomView(view:View?,callback:CustomViewCallback?){
+      if(view==null)return
+      if(customPlayerView!=null){callback?.onCustomViewHidden();return}
+      customPlayerView=view;customPlayerCallback=callback;previousSystemUiVisibility=window.decorView.systemUiVisibility
+      (window.decorView as? ViewGroup)?.addView(view,ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
+      window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
      }
-    },
-    update={it.player=player}
-   )
-   Row(modifier=Modifier.fillMaxWidth().background(Color(0xFF0B1422)).padding(horizontal=12.dp,vertical=9.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-    Text(title,color=Color.White,maxLines=1,modifier=Modifier.weight(1f))
-    if(selectedIndex>0)TextButton(onClick={selectedIndex--;player.seekTo(0)}){Text("PREV")}
-    if(selectedIndex<items.length()-1)TextButton(onClick={selectedIndex++;player.seekTo(0)}){Text("NEXT")}
-    TextButton(onClick=close){Text("CLOSE",color=Color(0xFF67E8F9))}
+     override fun onHideCustomView(){
+      (customPlayerView?.parent as? ViewGroup)?.removeView(customPlayerView)
+      customPlayerView=null;customPlayerCallback?.onCustomViewHidden();customPlayerCallback=null
+      window.decorView.systemUiVisibility=previousSystemUiVisibility
+     }
+    }
+    val playerHtml=ctx.assets.open("player.html").bufferedReader().use{it.readText()}
+    loadDataWithBaseURL("https://cloudtv.store/app-player/","$playerHtml","text/html","UTF-8",null)
    }
-  }
+  },onRelease={it.stopLoading();it.loadUrl("about:blank");it.destroy()})
  }
-
  @Composable private fun TrailerOverlay(id:String,close:()->Unit){
   val videoUrl=if(id.startsWith("http",true))id else "https://www.youtube.com/watch?v=$id"
   val payload=remember(videoUrl){JSONObject().put("mode","movie").put("index",0).put("list",JSONArray().put(JSONObject().put("title","Official Trailer").put("video",videoUrl))).put("item",JSONObject().put("title","Official Trailer").put("video",videoUrl)).toString()}
