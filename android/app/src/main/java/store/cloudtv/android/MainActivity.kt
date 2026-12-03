@@ -231,19 +231,19 @@ class MainActivity:ComponentActivity(){
    }
   }
  }
- private fun displayTitle(value:String):String=value.trim().split(Regex("\\s+")).joinToString(" "){word->word.replaceFirstChar{if(it.isLowerCase())it.titlecase() else it.toString()}}
+ private fun displayTitle(value:String):String=value.trim().split(Regex("\\s+")).joinToString(" "){word->val upper=word.uppercase();if(upper in setOf("BBC","HBO","DC","TV","TV+","MCU","USA","UK","IPL","WWE","UFC","NASA","FBI","IMAX","4K","3D")||word.any{it.isDigit()}||upper.matches(Regex("[IVXLCDM]+")))upper else word.lowercase().replaceFirstChar{it.titlecase()}}
  private fun shuffleHero(poolSize:Int,current:Int):Int{if(poolSize<2)return current;var n=current;while(n==current)n=(0 until poolSize).random();return n}
  @Composable private fun HomeView(hero:Media?,heroIndex:Int,onShuffle:()->Unit,onOpen:(Media)->Unit,onPlay:(Media)->Unit,onTrailer:(String)->Unit,query:String){
   val trendingMovies=remember(catalogueRevision.intValue){movies.sortedByDescending{it.year.toIntOrNull()?:0}.take(35)}
   LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=18.dp)){
    if(hero!=null)item(key="hero"){HeroBanner(hero,onShuffle,onOpen,onPlay,onTrailer,heroIndex, (movies.size+shows.size))}
    item(key="status"){Text(if(loading.value)"Syncing library…" else status.value,Modifier.padding(start=17.dp,top=7.dp),color=Color.Gray,fontSize=9.sp)}
-   item(key="new-movies"){Shelf("NEW & TRENDING MOVIES",trendingMovies,onOpen)}
-   item(key="series"){Shelf("SERIES TO DISCOVER",shows.take(35),onOpen)}
-   item(key="animation-studios"){WorldShelf("ANIMATION STUDIOS",curated.filter{it.category=="animation-studios"},onOpen)}
-   item(key="curated-worlds"){WorldShelf("CURATED WORLDS",curated.filter{it.category!="animation-studios"},onOpen)}
-   item(key="sequels"){Shelf("SEQUEL UNIVERSE",sequels,onOpen)}
-   item(key="live-tv"){Shelf("LIVE TV  ·  CHANNELS",live.take(45),onPlay)}
+   item(key="new-movies"){Shelf("New & Trending Movies",trendingMovies,onOpen)}
+   item(key="series"){Shelf("Series to Discover",shows.take(35),onOpen)}
+   item(key="animation-studios"){WorldShelf("Animation Studios",curated.filter{it.category=="animation-studios"},onOpen)}
+   item(key="curated-worlds"){WorldShelf("Curated Worlds",curated.filter{it.category!="animation-studios"},onOpen)}
+   item(key="sequels"){Shelf("Sequel Universe",sequels,onOpen)}
+   item(key="live-tv"){Shelf("Live TV · Channels",live.take(45),onPlay)}
    item(key="studios"){studioCollections.forEach{(name,names)->val entries=names.mapNotNull{title->shows.firstOrNull{it.title.equals(title,true)}};if(entries.isNotEmpty())Shelf(name,entries,onOpen)}}
   }
  }
@@ -290,7 +290,7 @@ class MainActivity:ComponentActivity(){
  }
  @Composable private fun StudioView(onOpen:(Media)->Unit,onPlay:(Media)->Unit){
   LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=18.dp)){
-   item{Text("STUDIOS & SEQUELS",Modifier.padding(16.dp),color=cyan,fontSize=17.sp,fontWeight=FontWeight.Black)}
+   item{Text("Studios & Sequels",Modifier.padding(16.dp),color=cyan,fontSize=17.sp,fontWeight=FontWeight.Black)}
    studioCollections.forEach{(name,names)->val entries=names.mapNotNull{title->shows.firstOrNull{it.title.equals(title,true)}};if(entries.isNotEmpty())item{Shelf(name,entries,onOpen)}}
    item{Shelf("SEQUEL UNIVERSE",sequels,onOpen)}
    item{WorldShelf("ANIMATION STUDIOS",curated.filter{it.category=="animation-studios"},onOpen)}
@@ -306,7 +306,7 @@ class MainActivity:ComponentActivity(){
    item{Text("‹  BACK TO DISCOVERY",Modifier.clickable{back()}.padding(15.dp),color=cyan,fontSize=11.sp,fontWeight=FontWeight.Bold)}
    item{AsyncImage(m.image,m.title,Modifier.fillMaxWidth().height(235.dp).padding(horizontal=13.dp).clip(RoundedCornerShape(18.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop)}
    item{Text(displayTitle(m.title),Modifier.padding(start=17.dp,top=12.dp),color=Color.White,fontSize=25.sp,fontWeight=FontWeight.Black)}
-   item{Text(listOf(m.year,m.category,m.badge).filter{it.isNotBlank()}.joinToString("  ·  "),Modifier.padding(horizontal=17.dp,vertical=5.dp),color=cyan,fontSize=10.sp)}
+   item{Text(listOf(m.year,displayTitle(m.category),displayTitle(m.badge)).filter{it.isNotBlank()}.joinToString("  ·  "),Modifier.padding(horizontal=17.dp,vertical=5.dp),color=cyan,fontSize=10.sp)}
    item{Text(m.description,Modifier.padding(horizontal=17.dp,vertical=7.dp),color=Color.LightGray,fontSize=12.sp,lineHeight=18.sp)}
    item{Row(Modifier.padding(horizontal=13.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={onPlay(m)},colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){Icon(Icons.Default.PlayArrow,null);Text(if(m.type=="live")"WATCH LIVE" else "PLAY NOW")};if(m.trailerId.isNotBlank())OutlinedButton(onClick={onTrailer(m.trailerId)}){Text("WATCH TRAILER",color=Color.White)}}}
    if(eps.isNotEmpty()){
@@ -344,11 +344,11 @@ class MainActivity:ComponentActivity(){
  }
  @Composable private fun Shelf(title:String,entries:List<Media>,onOpen:(Media)->Unit){
   if(entries.isNotEmpty()){
-   Column{Text(title,Modifier.padding(start=16.dp,top=15.dp,bottom=9.dp),color=cyan,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.1.sp);LazyRow(contentPadding=PaddingValues(horizontal=13.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(entries,key={it.id}){m->MediaCard(m){onOpen(m)}}}}
+   Column{Text(displayTitle(title),Modifier.padding(start=16.dp,top=15.dp,bottom=9.dp),color=cyan,fontSize=12.sp,fontWeight=FontWeight.Bold,letterSpacing=.3.sp);LazyRow(contentPadding=PaddingValues(horizontal=13.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(entries,key={it.id}){m->MediaCard(m){onOpen(m)}}}}
   }
  }
  @Composable private fun WorldShelf(title:String,entries:List<Media>,onOpen:(Media)->Unit){
-  if(entries.isNotEmpty()){Column{Text(title,Modifier.padding(start=16.dp,top=15.dp,bottom=9.dp),color=cyan,fontSize=10.sp,fontWeight=FontWeight.Bold);LazyRow(contentPadding=PaddingValues(horizontal=13.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(entries,key={it.id}){m->Column(Modifier.width(150.dp).clickable{onOpen(m)}){AsyncImage(m.image,m.title,Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(12.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop);Text(displayTitle(m.title),Modifier.padding(top=6.dp),color=Color.White,fontSize=11.sp,fontWeight=FontWeight.Bold);Text(m.description,color=Color.Gray,fontSize=9.sp,maxLines=1)}}}}}
+  if(entries.isNotEmpty()){Column{Text(displayTitle(title),Modifier.padding(start=16.dp,top=15.dp,bottom=9.dp),color=cyan,fontSize=12.sp,fontWeight=FontWeight.Bold);LazyRow(contentPadding=PaddingValues(horizontal=13.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(entries,key={it.id}){m->Column(Modifier.width(150.dp).clickable{onOpen(m)}){AsyncImage(m.image,m.title,Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(12.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop);Text(displayTitle(m.title),Modifier.padding(top=6.dp),color=Color.White,fontSize=11.sp,fontWeight=FontWeight.Bold);Text(m.description,color=Color.Gray,fontSize=9.sp,maxLines=1)}}}}}
  }
  @Composable private fun MediaCard(m:Media,onClick:()->Unit){
   Column(Modifier.width(112.dp).clickable{onClick()}){
@@ -358,7 +358,7 @@ class MainActivity:ComponentActivity(){
     if(m.badge.isNotBlank())Text(m.badge.uppercase(),Modifier.align(Alignment.BottomStart).padding(5.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xDD08111F)).padding(4.dp),color=cyan,fontSize=7.sp,maxLines=1)
    }
    Text(m.title,Modifier.padding(top=6.dp),color=Color.White,fontSize=10.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
-   Text(listOf(m.year,m.category).filter{it.isNotBlank()}.joinToString(" · "),color=Color.Gray,fontSize=8.sp,maxLines=1)
+   Text(listOf(m.year,displayTitle(m.category)).filter{it.isNotBlank()}.joinToString(" · "),color=Color.Gray,fontSize=8.sp,maxLines=1)
   }
  }
  @Composable private fun PlayerOverlay(m:Media,url:String?,cfg:JSONObject?,close:()->Unit){
