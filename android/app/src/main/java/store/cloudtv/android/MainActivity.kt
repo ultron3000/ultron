@@ -605,7 +605,7 @@ class MainActivity:ComponentActivity(){
      override fun onPageFinished(view:WebView?,pageUrl:String?){
       // Queue the payload even if the player script has not finished initializing.
       // The local player consumes this value as soon as CloudPlayer is registered.
-      view?.evaluateJavascript("window.__CLOUD_TV_PENDING_PAYLOAD=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('$encoded'),function(c){return c.charCodeAt(0)})));if(window.CloudPlayer){window.CloudPlayer.open(window.__CLOUD_TV_PENDING_PAYLOAD);window.__CLOUD_TV_PENDING_PAYLOAD=null}",null)
+      view?.evaluateJavascript("(function(){try{var bin=atob('$encoded');var pct='';for(var i=0;i<bin.length;i++){pct+='%'+('0'+bin.charCodeAt(i).toString(16)).slice(-2)}var payload=JSON.parse(decodeURIComponent(pct));window.__CLOUD_TV_PENDING_PAYLOAD=payload;if(window.CloudPlayer&&typeof window.CloudPlayer.open==='function'){window.CloudPlayer.open(payload);window.__CLOUD_TV_PENDING_PAYLOAD=null}else{document.body.innerHTML='<div style=\\\"background:#070a12;color:white;min-height:100vh;display:grid;place-items:center;font:16px sans-serif;padding:24px;text-align:center\\\">Cloud TV player script did not initialise.</div>'}}catch(e){document.body.innerHTML='<div style=\\\"background:#070a12;color:white;min-height:100vh;display:grid;place-items:center;font:16px sans-serif;padding:24px;text-align:center\\\">Player initialisation error: '+String(e)+'</div>';}})()",null)
      }
      override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest?):Boolean{
       val scheme=request?.url?.scheme?.lowercase(Locale.ROOT).orEmpty()
@@ -649,7 +649,7 @@ class MainActivity:ComponentActivity(){
      }
     }
     val playerHtml=ctx.assets.open(assetName).bufferedReader().use{it.readText()}
-    loadDataWithBaseURL("https://cloudtv.store/app-player/","$playerHtml","text/html","UTF-8",null)
+    loadDataWithBaseURL("https://cloudtv.store/movies.html","$playerHtml","text/html","UTF-8",null)
    }
   },onRelease={it.stopLoading();it.loadUrl("about:blank");it.destroy()})
  }
