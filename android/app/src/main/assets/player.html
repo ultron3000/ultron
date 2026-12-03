@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="color-scheme" content="dark">
+<title>Cloud TV Player</title>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.1/dist/hls.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.7.11/shaka-player.compiled.js"></script>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;background:#05080e;color:#fff;font-family:Arial, sans-serif;overflow:hidden}
+#app{height:100dvh;display:flex;flex-direction:column;background:#05080e}
+header{height:54px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;background:#0b1422;border-bottom:1px solid #1b2b40}
+.brand{font-size:11px;font-weight:800;letter-spacing:1.2px;color:#67e8f9}.meta{min-width:0;flex:1}.title{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.desc{font-size:10px;color:#91a4b9;margin-top:3px}
+button{border:1px solid #2a3c53;background:#142238;color:#e8f4ff;border-radius:9px;padding:9px 11px;font-size:12px;font-weight:700;cursor:pointer}
+#stage{position:relative;flex:1;min-height:0;background:#000;display:flex;align-items:center;justify-content:center}
+#stage video,#stage iframe{display:block;width:100%;height:100%;border:0;background:#000;object-fit:contain}
+#status{position:absolute;left:12px;right:12px;bottom:12px;text-align:center;color:#c4d3e2;font-size:11px;text-shadow:0 1px 4px #000;pointer-events:none}
+footer{flex:none;background:#0b1422;border-top:1px solid #1b2b40;padding:9px 10px calc(9px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap}
+footer button{min-width:66px;min-height:38px}
+button.primary{background:#123747;border-color:#1d7182;color:#8df1ff}
+button:disabled{opacity:.35}
+@media(max-width:420px){header{height:49px}.title{font-size:12px}footer{gap:5px;padding-left:5px;padding-right:5px}footer button{flex:1;min-width:0;padding:9px 4px;font-size:10px}}
+</style>
+</head>
+<body>
+<div id="app">
+<header><div class="brand">CLOUD TV</div><div class="meta"><div class="title" id="title">Loading player…</div><div class="desc" id="desc">Secure playback session</div></div><button onclick="closePlayer()" aria-label="Close player">✕</button></header>
+<main id="stage"><video id="video" controls playsinline webkit-playsinline preload="metadata"></video><div id="status"></div></main>
+<footer>
+<button id="prev" onclick="step(-1)">◀ Prev</button>
+<button id="play" class="primary" onclick="togglePlay()">Ⅱ Pause</button>
+<button id="next" onclick="step(1)">Next ▶</button>
+<button onclick="toggleMute()">Mute</button>
+<button onclick="fullscreen()">Full screen</button>
+<button onclick="closePlayer()">Close</button>
+</footer>
+</div>
+<script>
+(function(){
+'use strict';
+const stage=document.getElementById('stage'),video=document.getElementById('video'),status=document.getElementById('status');
+let list=[],index=0,mode='movie',hls=null,shakaPlayer=null,iframe=null;
+const setStatus=s=>status.textContent=s||'';
+function destroy(){
+ if(hls){try{hls.destroy()}catch(e){}hls=null}
+ if(shakaPlayer){try{shakaPlayer.destroy()}catch(e){}shakaPlayer=null}
+ try{video.pause();video.removeAttribute('src');video.load()}catch(e){}
+ if(iframe){iframe.remove();iframe=null}
+ video.style.display='block';
+}
+function mediaObject(item){return item&&item.video!=null?item.video:(item&&item.url!=null?item.url:'')}
+function sourceOf(media){
+ if(typeof media==='string')return media.trim();
+ if(media&&typeof media==='object'){
+  for(const k of ['high','mpd','dash','manifest','url','m3u8','hls','src','file','stream','playback','embed','iframe','link']){
+   const v=media[k];if(typeof v==='string'&&/^https?:\/\//i.test(v.trim()))return v.trim();
+  }
+  for(const v of Object.values(media))if(typeof v==='string'&&/^https?:\/\//i.test(v.trim()))return v.trim();
+ }
+ return '';
+}
+function isHls(u){return /\.m3u8(?:$|\?)/i.test(u)||/\/index-[^/?]+|manifest.*\.m3u8|master.*\.m3u8/i.test(u)}
+function isMpd(u,media){return !!(media&&typeof media==='object'&&media.mpd)||/\.mpd(?:$|\?)/i.test(u)}
+function isDirect(u){return /\.(mp4|m4v|webm|ogv|ts)(?:$|\?)/i.test(u)||isHls(u)||/\.mpd(?:$|\?)/i.test(u)}
+function isEmbed(u){return /mega\.nz|mega\.co\.nz|turboembed\.com|youtube\.com|youtu\.be|youtube-nocookie\.com|\/embed\//i.test(u)||!isDirect(u)}
+function youtubeEmbed(u){
+ try{const x=new URL(u);if(x.hostname.includes('youtu.be'))return 'https://www.youtube.com/embed/'+x.pathname.split('/').filter(Boolean)[0]+'?autoplay=1&playsinline=1';if(x.hostname.includes('youtube.com')&&x.pathname==='/watch')return 'https://www.youtube.com/embed/'+x.searchParams.get('v')+'?autoplay=1&playsinline=1'}catch(e){}
+ return u;
+}
+async function openAt(i){
+ if(!list.length)return;
+ index=Math.max(0,Math.min(i,list.length-1));
+ const item=list[index]||{},media=mediaObject(item),src=sourceOf(media);
+ document.getElementById('title').textContent=item.title||item.name||'Cloud TV';
+ document.getElementById('desc').textContent=mode==='live'?(item.language||item.category||'LIVE CHANNEL'):(item.description||item.year||'MOVIE / SERIES');
+ document.getElementById('prev').disabled=index===0;
+ document.getElementById('next').disabled=index===list.length-1;
+ destroy();setStatus('');
+ if(!src){setStatus('No playable source is available for this item.');return}
+ const lower=src.toLowerCase();
+ if(isEmbed(src)){
+  video.style.display='none';
+  iframe=document.createElement('iframe');iframe.src=youtubeEmbed(src);
+  iframe.allow='autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write';
+  iframe.allowFullscreen=true;iframe.referrerPolicy='no-referrer-when-downgrade';
+  iframe.setAttribute('allowfullscreen','');iframe.title=item.title||'Cloud TV stream';
+  stage.insertBefore(iframe,status);setStatus('');return;
+ }
+ video.style.display='block';
+ if(isMpd(src,media)&&window.shaka){
+  try{
+   shakaPlayer=new shaka.Player(video);
+   shakaPlayer.addEventListener('error',e=>setStatus('DASH playback error. Check stream or DRM key.'));
+   if(media&&typeof media==='object'&&media.key){
+    const parts=String(media.key).split(':');
+    if(parts.length===2)shakaPlayer.configure({drm:{clearKeys:{[parts[0]]:parts[1]}}});
+   }
+   await shakaPlayer.load(media&&media.mpd?media.mpd:src);
+   await video.play().catch(()=>{});return;
+  }catch(e){setStatus('DASH stream could not be loaded in this device.');return}
+ }
+ if(isHls(src)&&window.Hls&&Hls.isSupported()){
+  hls=new Hls({maxBufferLength:20,maxMaxBufferLength:40,liveSyncDurationCount:3,liveMaxLatencyDurationCount:6,enableWorker:true,lowLatencyMode:true,backBufferLength:20});
+  hls.loadSource(src);hls.attachMedia(video);
+  hls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));
+  hls.on(Hls.Events.ERROR,(event,data)=>{if(!data||!data.fatal)return;if(data.type===Hls.ErrorTypes.NETWORK_ERROR)hls.startLoad();else if(data.type===Hls.ErrorTypes.MEDIA_ERROR)hls.recoverMediaError();else setStatus('HLS stream failed to load.')});
+  return;
+ }
+ if(isHls(src)&&video.canPlayType('application/vnd.apple.mpegurl')){video.src=src;video.play().catch(()=>{});return}
+ video.src=src;video.play().catch(()=>setStatus('Press Play to start this video.'));
+}
+function step(delta){if(index+delta>=0&&index+delta<list.length)openAt(index+delta)}
+function togglePlay(){if(iframe){setStatus('Playback controls are provided by the embedded player.');return}if(video.paused)video.play().catch(()=>{});else video.pause()}
+function toggleMute(){if(!iframe)video.muted=!video.muted}
+function fullscreen(){const el=iframe||video;if(el.requestFullscreen)el.requestFullscreen().catch(()=>{});else if(video.webkitEnterFullscreen)video.webkitEnterFullscreen()}
+function closePlayer(){destroy();setStatus('');if(window.CloudTvNative&&window.CloudTvNative.closePlayer)window.CloudTvNative.closePlayer()}
+window.CloudPlayer={open:function(data){mode=data.mode||'movie';list=Array.isArray(data.list)?data.list:(data.item?[data.item]:[]);index=Number(data.index)||0;openAt(index)}};
+window.closePlayer=closePlayer;window.step=step;window.togglePlay=togglePlay;window.toggleMute=toggleMute;window.fullscreen=fullscreen;
+video.addEventListener('play',()=>document.getElementById('play').textContent='Ⅱ Pause');
+video.addEventListener('pause',()=>document.getElementById('play').textContent='▶ Play');
+video.addEventListener('error',()=>{if(video.currentSrc)setStatus('Video source could not be played by this device.')});
+})();
+</script>
+</body></html>
