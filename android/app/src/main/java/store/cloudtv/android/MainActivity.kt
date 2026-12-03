@@ -53,7 +53,15 @@ private val panel=Color(0xFF121B2B)
 private val cyan=Color(0xFF67E8F9)
 private val purple=Color(0xFF9B8AFB)
 private const val FEED="https://raw.githubusercontent.com/ultron3000/ultron/main/cloudtv-app-catalogue.json"
+private const val CHANNELS2="https://raw.githubusercontent.com/ultron3000/ultron/main/channels2.json"
 private const val CACHE="cloudtv-app-catalogue.json"
+
+private fun fetchChannels2():JSONArray {
+ val connection=URL(CHANNELS2+"?refresh="+System.currentTimeMillis()).openConnection() as HttpURLConnection
+ connection.connectTimeout=15000;connection.readTimeout=45000
+ connection.setRequestProperty("Cache-Control","no-cache")
+ return try { JSONArray(connection.inputStream.bufferedReader().use{it.readText()}) } finally { connection.disconnect() }
+}
 private const val CLOUD_TV_LOGO="https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png"
 private const val UPDATE_FEED="https://raw.githubusercontent.com/ultron3000/ultron/main/android-update.json"
 
@@ -67,8 +75,9 @@ class CatalogueRefreshWorker(context:android.content.Context,params:WorkerParame
    connection.setRequestProperty("Cache-Control","no-cache")
    val body=connection.inputStream.bufferedReader().use{it.readText()}
    connection.disconnect()
-   JSONObject(body)
-   File(applicationContext.filesDir,CACHE).writeText(body)
+   val catalogue=JSONObject(body)
+   catalogue.put("channels",fetchChannels2())
+   File(applicationContext.filesDir,CACHE).writeText(catalogue.toString())
    Result.success()
   }catch(e:Exception){Result.retry()}
  }
@@ -139,7 +148,7 @@ class MainActivity:ComponentActivity(){
     connection.setRequestProperty("Cache-Control","no-cache")
     val body=connection.inputStream.bufferedReader().use{it.readText()}
     connection.disconnect()
-    JSONObject(body).also{File(filesDir,CACHE).writeText(body)}
+    JSONObject(body).also{catalogue->catalogue.put("channels",fetchChannels2());File(filesDir,CACHE).writeText(catalogue.toString())}
    }}
    result.onSuccess{j->lastSynced.value=SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault()).format(Date());repoGeneratedAt.value=j.optString("generatedAt");getSharedPreferences("cloudtv_sync",MODE_PRIVATE).edit().putString("last_synced",lastSynced.value).putString("catalogue_generated_at",repoGeneratedAt.value).apply();applyCatalogue(j)}
     .onFailure{e->status.value=if(movies.isEmpty())"Offline — showing saved library" else "Sync failed — showing saved library";loading.value=false}
@@ -546,8 +555,11 @@ class MainActivity:ComponentActivity(){
        settings.domStorageEnabled=true
        settings.databaseEnabled=true
        settings.mediaPlaybackRequiresUserGesture=false
-       settings.javaScriptCanOpenWindowsAutomatically=true
+       settings.javaScriptCanOpenWindowsAutomatically=false
+       settings.setSupportMultipleWindows(false)
        settings.loadsImagesAutomatically=true
+       settings.blockNetworkLoads=false
+       settings.mediaPlaybackRequiresUserGesture=false
        settings.allowContentAccess=true
        settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
        settings.cacheMode=WebSettings.LOAD_DEFAULT
@@ -555,13 +567,30 @@ class MainActivity:ComponentActivity(){
        CookieManager.getInstance().setAcceptCookie(true)
        CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
        webViewClient=object:WebViewClient(){
+        private val blockedAdHosts=setOf("doubleclick.net","googlesyndication.com","googleadservices.com","adservice.google.com","popads.net","popcash.net","propellerads.com","exoclick.com","trafficjunky.net","onclicka.com"," hilltopads.net")
+        private fun isAdUrl(value:String?):Boolean {
+         if(value.isNullOrBlank())return false
+         val host=runCatching{Uri.parse(value).host?.lowercase(Locale.ROOT).orEmpty()}.getOrDefault("")
+         return host.isNotBlank()&&(blockedAdHosts.any{host==it.trim()||host.endsWith("."+it.trim())}||host.startsWith("ad.")||host.startsWith("ads.")||host.startsWith("pop."))
+        }
+        override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest?):Boolean {
+         val target=request?.url?.toString().orEmpty()
+         if(isAdUrl(target))return true
+         val scheme=request?.url?.scheme?.lowercase(Locale.ROOT).orEmpty()
+         return scheme.isNotBlank()&&scheme !in setOf("http","https","about","blob","data","javascript")
+        }
         override fun onPageStarted(view:WebView?,pageUrl:String?,favicon:android.graphics.Bitmap?){webLoading=true;pageError=""}
         override fun onPageFinished(view:WebView?,pageUrl:String?){webLoading=false}
         override fun onReceivedError(view:WebView?,request:WebResourceRequest?,error:WebResourceError?){
          if(request?.isForMainFrame==true){webLoading=false;pageError="The video provider could not load this source. It may be offline or blocking this device."}
         }
+        override fun onRenderProcessGone(view:WebView?,detail:RenderProcessGoneDetail?):Boolean {
+         webLoading=false;pageError="The video provider stopped unexpectedly. Close the player and try again.";return true
+        }
        }
        webChromeClient=object:WebChromeClient(){
+        // Third-party ad popups commonly hijack the first Play tap. Keep provider playback in this WebView.
+        override fun onCreateWindow(view:WebView?,isDialog:Boolean,isUserGesture:Boolean,resultMsg:android.os.Message?):Boolean = false
         override fun onShowCustomView(view:View?,callback:CustomViewCallback?){
          if(view==null)return
          val host=activity?:return
@@ -575,7 +604,10 @@ class MainActivity:ComponentActivity(){
          (host.customPlayerView?.parent as? ViewGroup)?.removeView(host.customPlayerView);host.customPlayerView=null;host.customPlayerCallback?.onCustomViewHidden();host.customPlayerCallback=null;host.window.decorView.systemUiVisibility=host.previousSystemUiVisibility
         }
        }
-       val target=if(isYoutube){
+       val target=if(lower.contains("mega.nz/")&&lower.contains("/file/")){
+        val parsed=Uri.parse(source);val id=parsed.pathSegments.lastOrNull().orEmpty();val key=parsed.fragment.orEmpty()
+        if(id.isNotBlank()&&key.isNotBlank())"https://mega.nz/embed/"+id+"#"+key else source
+       }else if(isYoutube){
         when{
          lower.contains("youtube.com/watch")->{val id=runCatching{Uri.parse(source).getQueryParameter("v")}.getOrNull().orEmpty();if(id.isNotBlank())"https://www.youtube-nocookie.com/embed/"+id+"?autoplay=1&playsinline=1&rel=0" else source}
          lower.contains("youtu.be/")->{val id=Uri.parse(source).lastPathSegment.orEmpty();"https://www.youtube-nocookie.com/embed/"+id+"?autoplay=1&playsinline=1&rel=0"}
