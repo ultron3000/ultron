@@ -286,7 +286,12 @@ class MainActivity:ComponentActivity(){
     val statusIndex=cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
     if(statusIndex>=0&&cursor.getInt(statusIndex)==DownloadManager.STATUS_SUCCESSFUL){
      pendingUpdateUri=manager.getUriForDownloadedFile(updateDownloadId)
-     if(pendingUpdateUri!=null)installPendingUpdate() else appUpdateStatus.value="Downloaded update could not be opened."
+     if(pendingUpdateUri!=null){
+      if(updateRequiresReinstall.value){
+       pendingUpdateUri=null
+       appUpdateStatus.value="Update downloaded to Downloads/CloudTV-update.apk. Uninstall the current Cloud TV app, then open that APK to install this version. Future in-place updates need the stable signing key."
+      }else installPendingUpdate()
+     }else appUpdateStatus.value="Downloaded update could not be opened."
     }else appUpdateStatus.value="App update download failed. Please retry."
    }
   }
