@@ -597,6 +597,7 @@ class MainActivity:ComponentActivity(){
     settings.loadsImagesAutomatically=true
     settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
     settings.cacheMode=WebSettings.LOAD_DEFAULT
+    settings.userAgentString=settings.userAgentString.replace("; wv","").replace("Version/4.0 ","")
     CookieManager.getInstance().setAcceptCookie(true)
     CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
     addJavascriptInterface(object{ @JavascriptInterface fun closePlayer(){runOnUiThread{close()}} },"CloudTvNative")
