@@ -94,6 +94,7 @@ class MainActivity:ComponentActivity(){
   super.onCreate(savedInstanceState)
   window.statusBarColor=android.graphics.Color.rgb(7,11,20)
   window.navigationBarColor=android.graphics.Color.rgb(7,11,20)
+  getSharedPreferences("cloudtv_sync",MODE_PRIVATE).let{prefs->lastSynced.value=prefs.getString("last_synced","Not synced yet")?: "Not synced yet";repoGeneratedAt.value=prefs.getString("catalogue_generated_at","")?: ""}
   scheduleCatalogueRefresh()
   setContent{AppScreen()}
   loadCacheThenRefresh()
@@ -122,7 +123,7 @@ class MainActivity:ComponentActivity(){
     connection.disconnect()
     JSONObject(body).also{File(filesDir,CACHE).writeText(body)}
    }}
-   result.onSuccess{j->lastSynced.value=SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault()).format(Date());repoGeneratedAt.value=j.optString("generatedAt");applyCatalogue(j)}
+   result.onSuccess{j->lastSynced.value=SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault()).format(Date());repoGeneratedAt.value=j.optString("generatedAt");getSharedPreferences("cloudtv_sync",MODE_PRIVATE).edit().putString("last_synced",lastSynced.value).putString("catalogue_generated_at",repoGeneratedAt.value).apply();applyCatalogue(j)}
     .onFailure{e->status.value=if(movies.isEmpty())"Offline — showing saved library" else "Sync failed — showing saved library";loading.value=false}
    syncing.value=false
   }
