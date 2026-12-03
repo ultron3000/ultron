@@ -630,18 +630,22 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
 
       if (isYouTube || isEmbed) {
         let embedUrl = streamUrl;
-        if (isYouTube && /youtube\\.com\\/(?:watch|shorts)/.test(lower)) {
-          const parsed = new URL(streamUrl);
-          const videoId = parsed.searchParams.get("v") || parsed.pathname.split("/").filter(Boolean)[1];
-          if (videoId) embedUrl = "https://www.youtube.com/embed/" + encodeURIComponent(videoId) + "?autoplay=1&playsinline=1&rel=0";
+        if (isYouTube && /youtube\\.com\\/watch/.test(lower)) {
+          const videoId = new URL(streamUrl).searchParams.get("v");
+          if (videoId) embedUrl = "https://www.youtube.com/embed/" + encodeURIComponent(videoId);
         } else if (isYouTube && /youtu\\.be\\//.test(lower)) {
           const videoId = new URL(streamUrl).pathname.split("/").filter(Boolean)[0];
-          if (videoId) embedUrl = "https://www.youtube.com/embed/" + encodeURIComponent(videoId) + "?autoplay=1&playsinline=1&rel=0";
+          if (videoId) embedUrl = "https://www.youtube.com/embed/" + encodeURIComponent(videoId);
         }
-        // Match the proven live-player iframe path: replace the player container
-        // directly instead of inserting an iframe beside a video element.
-        const safeUrl = String(embedUrl).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
-        playerWrapper.innerHTML = '<iframe src="' + safeUrl + '" title="Cloud TV video player" width="100%" height="100%" frameborder="0" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="no-referrer-when-downgrade" style="position:absolute;inset:0;width:100%;height:100%;border:0;background:#000"></iframe><button id="topCloseBtn" onclick="closePlayer()" title="Close Player"><i class="fas fa-times text-lg"></i></button>';
+        // Use the same iframe insertion/removal sequence as the working movies.html modal.
+        const iframe = document.createElement("iframe");
+        iframe.src = embedUrl;
+        iframe.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+        iframe.allowFullscreen = true;
+        iframe.style.cssText = "width:100%;height:100%;border:0;background:#000";
+        playerWrapper.insertBefore(iframe, playerWrapper.firstChild);
+        const existingVideo = document.getElementById("modalVideo");
+        if (existingVideo) existingVideo.remove();
         return;
       }
 
