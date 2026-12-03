@@ -630,7 +630,7 @@ class MainActivity:ComponentActivity(){
       setBackgroundColor(android.graphics.Color.BLACK)
       useController=true
       controllerShowTimeoutMs=5000
-      player=this@NativePlayerSurface.player
+      this.player=player
      }
     },
     update={it.player=player}
