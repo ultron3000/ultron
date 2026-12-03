@@ -547,10 +547,12 @@ class MainActivity:ComponentActivity(){
     settings.domStorageEnabled=true
     settings.mediaPlaybackRequiresUserGesture=false
     settings.javaScriptCanOpenWindowsAutomatically=true
-    settings.setSupportMultipleWindows(false)
+    settings.setSupportMultipleWindows(true)
     settings.loadsImagesAutomatically=true
     settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
     settings.cacheMode=WebSettings.LOAD_DEFAULT
+    // Present as normal Chrome rather than Android's embedded WebView.
+    settings.userAgentString=settings.userAgentString.replace("; wv","").replace("Version/4.0 ","")
     CookieManager.getInstance().setAcceptCookie(true)
     CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
     webViewClient=object:WebViewClient(){
@@ -611,6 +613,27 @@ class MainActivity:ComponentActivity(){
      override fun onRenderProcessGone(view:WebView?,detail:RenderProcessGoneDetail?):Boolean{return true}
     }
     webChromeClient=object:WebChromeClient(){
+     override fun onConsoleMessage(message:ConsoleMessage?):Boolean{
+      android.util.Log.e("CloudTVPlayer","JS ${message?.messageLevel()}: ${message?.message()} @ ${message?.sourceId()}:${message?.lineNumber()}")
+      return true
+     }
+     override fun onCreateWindow(view:WebView?,isDialog:Boolean,isUserGesture:Boolean,resultMsg:android.os.Message?):Boolean{
+      val popup=WebView(ctx)
+      popup.settings.javaScriptEnabled=true
+      popup.settings.domStorageEnabled=true
+      popup.settings.mediaPlaybackRequiresUserGesture=false
+      popup.webViewClient=object:WebViewClient(){
+       override fun shouldOverrideUrlLoading(v:WebView?,request:WebResourceRequest?):Boolean{
+        val target=request?.url?.toString()?:return false
+        view?.loadUrl(target)
+        return true
+       }
+      }
+      val transport=resultMsg?.obj as? WebView.WebViewTransport?:return false
+      transport.webView=popup
+      resultMsg.sendToTarget()
+      return true
+     }
      override fun onShowCustomView(view:View?,callback:CustomViewCallback?){
       if(view==null)return
       if(customPlayerView!=null){callback?.onCustomViewHidden();return}
