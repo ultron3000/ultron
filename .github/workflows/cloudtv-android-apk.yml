@@ -103,13 +103,14 @@ jobs:
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           gh release view cloudtv-android-latest >/dev/null 2>&1 || gh release create cloudtv-android-latest --title "Cloud TV Android Updates" --notes "Official Cloud TV Android app updates."
           gh release upload cloudtv-android-latest "$APK#cloudtv-android-debug.apk" --clobber
-          PREVIOUS_MODE=$(python3 -c "import json; print(json.load(open('android-update.json')).get('installMode','reinstall'))" 2>/dev/null || echo reinstall)
-          if [ "$STABLE_SIGNING" = "true" ] && [ "$PREVIOUS_MODE" = "in_place" ]; then
+          PREVIOUS_STABLE=$(python3 -c "import json; print(str(json.load(open('android-update.json')).get('stableSigning',False)).lower())" 2>/dev/null || echo false)
+          if [ "$STABLE_SIGNING" = "true" ] && [ "$PREVIOUS_STABLE" = "true" ]; then
             INSTALL_MODE=in_place
           else
             INSTALL_MODE=reinstall
           fi
-          printf '{\n  "versionCode": %s,\n  "versionName": "%s",\n  "apkUrl": "https://github.com/ultron3000/ultron/releases/download/cloudtv-android-latest/cloudtv-android-debug.apk",\n  "installMode": "%s",\n  "commit": "%s",\n  "publishedAt": "%s"\n}\n' "$VERSION_CODE" "$VERSION_NAME" "$INSTALL_MODE" "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > android-update.json
+          if [ "$STABLE_SIGNING" = "true" ]; then STABLE_FLAG=true; else STABLE_FLAG=false; fi
+          printf '{\n  "versionCode": %s,\n  "versionName": "%s",\n  "apkUrl": "https://github.com/ultron3000/ultron/releases/download/cloudtv-android-latest/cloudtv-android-debug.apk",\n  "installMode": "%s",\n  "stableSigning": %s,\n  "commit": "%s",\n  "publishedAt": "%s"\n}\n' "$VERSION_CODE" "$VERSION_NAME" "$INSTALL_MODE" "$STABLE_FLAG" "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > android-update.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add android-update.json
