@@ -171,7 +171,7 @@ class MainActivity:ComponentActivity(){
   var tab by remember{mutableStateOf("HOME")}
   var query by remember{mutableStateOf("")}
   var heroIndex by remember{mutableIntStateOf(0)}
-  val heroPool=remember(catalogueRevision.intValue,movies.size,shows.size){(movies.filter{it.image.isNotBlank()}+shows.filter{it.image.isNotBlank()}).shuffled()}
+  val heroPool=remember(catalogueRevision.intValue,movies.size,shows.size){val pool=movies.filter{it.image.isNotBlank()}+shows.filter{it.image.isNotBlank()};pool.filter{it.raw.has("_releaseSignal")}.shuffled()+pool.filter{!it.raw.has("_releaseSignal")}.shuffled()}
   val hero=heroPool.getOrNull(if(heroPool.isEmpty())0 else heroIndex%heroPool.size)
   LaunchedEffect(heroPool.size,tab){
    while(tab=="HOME"&&heroPool.size>1){delay(10000);heroIndex=(heroIndex+1)%heroPool.size}
@@ -230,7 +230,7 @@ class MainActivity:ComponentActivity(){
    Row(Modifier.fillMaxSize().padding(15.dp),verticalAlignment=Alignment.CenterVertically){
     AsyncImage(m.image,m.title,Modifier.width(104.dp).height(154.dp).clip(RoundedCornerShape(12.dp)).border(1.dp,Color.White.copy(.3f),RoundedCornerShape(12.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
     Column(Modifier.weight(1f).padding(start=14.dp)){
-     Text(if(m.type=="series")"SERIES SPOTLIGHT" else "FEATURED MOVIE",color=cyan,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)
+     Text(if(m.raw.has("_releaseSignal"))"NEW RELEASE SIGNAL  ·  "+m.raw.optJSONObject("_releaseSignal")?.optString("brand","") else if(m.type=="series")"SERIES SPOTLIGHT" else "FEATURED MOVIE",color=cyan,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.1.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
      Text(m.title,color=Color.White,fontSize=22.sp,lineHeight=25.sp,fontWeight=FontWeight.Black,maxLines=2,overflow=TextOverflow.Ellipsis)
      Text(listOf(m.year,m.category,m.badge).filter{it.isNotBlank()}.joinToString("  ·  "),color=Color.LightGray,fontSize=9.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(top=5.dp))
      Text(m.description,Modifier.padding(top=6.dp),color=Color.White.copy(.85f),fontSize=10.sp,lineHeight=14.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
