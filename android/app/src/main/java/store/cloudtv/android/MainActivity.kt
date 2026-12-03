@@ -2,7 +2,6 @@ package store.cloudtv.android
 
 import android.os.Bundle
 import android.webkit.*
-import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
@@ -23,113 +22,302 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
-import androidx.media3.common.*
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.PlayerView
+import androidx.work.*
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.*
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.TimeUnit
 
-private val bg=Color(0xFF070B14); private val panel=Color(0xFF121B2B); private val cyan=Color(0xFF67E8F9); private val purple=Color(0xFF9B8AFB)
+private val bg=Color(0xFF070B14)
+private val panel=Color(0xFF121B2B)
+private val cyan=Color(0xFF67E8F9)
+private val purple=Color(0xFF9B8AFB)
 private const val FEED="https://raw.githubusercontent.com/ultron3000/ultron/main/cloudtv-app-catalogue.json"
-data class Media(val id:String,val title:String,val type:String,val image:String,val description:String,val category:String,val badge:String,val year:String,val raw:JSONObject)
+private const val CACHE="cloudtv-app-catalogue.json"
+
+data class Media(val id:String,val title:String,val type:String,val image:String,val description:String,val category:String,val badge:String,val year:String,val trailerId:String,val raw:JSONObject)
+
+class CatalogueRefreshWorker(context:android.content.Context,params:WorkerParameters):CoroutineWorker(context,params){
+ override suspend fun doWork():Result=withContext(Dispatchers.IO){
+  try{
+   val connection=URL(FEED).openConnection() as HttpURLConnection
+   connection.connectTimeout=12000;connection.readTimeout=30000
+   connection.setRequestProperty("Cache-Control","no-cache")
+   val body=connection.inputStream.bufferedReader().use{it.readText()}
+   connection.disconnect()
+   JSONObject(body)
+   File(applicationContext.filesDir,CACHE).writeText(body)
+   Result.success()
+  }catch(e:Exception){Result.retry()}
+ }
+}
+
 class MainActivity:ComponentActivity(){
- private val movies=mutableStateListOf<Media>();private val shows=mutableStateListOf<Media>();private val live=mutableStateListOf<Media>()
- private val loading=mutableStateOf(true);private val status=mutableStateOf("Connecting to Cloud TV library…")
- private val selected=mutableStateOf<Media?>(null);private val episodes=mutableStateListOf<Media>()
- private val playing=mutableStateOf<Media?>(null);private val webUrl=mutableStateOf<String?>(null);private val webConfig=mutableStateOf<JSONObject?>(null)
- private val search=mutableStateOf("");private var catalogue=JSONObject()
- private lateinit var exo:ExoPlayer
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);window.statusBarColor=android.graphics.Color.rgb(7,11,20);window.navigationBarColor=android.graphics.Color.rgb(7,11,20);exo=ExoPlayer.Builder(this).build()
-  setContent{AppScreen()};refresh()
+ private val movies=mutableStateListOf<Media>()
+ private val shows=mutableStateListOf<Media>()
+ private val live=mutableStateListOf<Media>()
+ private val curated=mutableStateListOf<Media>()
+ private val sequels=mutableStateListOf<Media>()
+ private val studioCollections=mutableStateListOf<Pair<String,List<String>>>()
+ private val loading=mutableStateOf(true)
+ private val status=mutableStateOf("Connecting to Cloud TV…")
+ private val selected=mutableStateOf<Media?>(null)
+ private val episodes=mutableStateListOf<Media>()
+ private val playing=mutableStateOf<Media?>(null)
+ private val webUrl=mutableStateOf<String?>(null)
+ private val webConfig=mutableStateOf<JSONObject?>(null)
+ private val trailerPlaying=mutableStateOf<String?>(null)
+ private var catalogue=JSONObject()
+
+ override fun onCreate(savedInstanceState:Bundle?){
+  super.onCreate(savedInstanceState)
+  window.statusBarColor=android.graphics.Color.rgb(7,11,20)
+  window.navigationBarColor=android.graphics.Color.rgb(7,11,20)
+  scheduleCatalogueRefresh()
+  setContent{AppScreen()}
+  loadCacheThenRefresh()
  }
- private fun refresh(){loading.value=true;lifecycleScope.launch{val result=runCatching{withContext(Dispatchers.IO){val c=URL(FEED).openConnection() as HttpURLConnection;c.connectTimeout=12000;c.readTimeout=25000;c.setRequestProperty("Cache-Control","no-cache");val body=c.inputStream.bufferedReader().use{it.readText()};c.disconnect();JSONObject(body)}}
-  result.onSuccess{j->catalogue=j;movies.clear();shows.clear();live.clear();fun add(arr:JSONArray?,dest:MutableList<Media>,type:String){if(arr!=null)for(i in 0 until arr.length())arr.optJSONObject(i)?.let{dest.add(toMedia(it,type,i))}}
-   add(j.optJSONArray("movies"),movies,"movie");add(j.optJSONArray("series"),shows,"series");add(j.optJSONArray("channels"),live,"live")
-   status.value="${movies.size} movies & animation · ${shows.size} series · ${live.size} live channels";loading.value=false
-  }.onFailure{status.value="Offline — ${it.localizedMessage}";loading.value=false}
- }}
- private fun toMedia(o:JSONObject,type:String,i:Int):Media{val title=o.optString("title",o.optString("name","Untitled"));return Media(o.optString("id","$type-$i-${title.hashCode()}"),title,type,o.optString("image",o.optString("img",o.optString("poster",o.optString("logo","")))),o.optString("description",o.optString("overview",o.optString("subtitle",""))),o.optString("category",o.optString("genre",o.optString("language",""))),o.optString("badge",o.optString("network","")),o.optString("year",o.optString("releaseYear","")),o)}
- private fun open(m:Media){selected.value=m;episodes.clear();if(m.type=="series"){val url=m.raw.optString("url",m.raw.optString("href"));val slug=url.substringBefore("?").substringAfterLast("/").substringBeforeLast(".html").substringBeforeLast(".htm");val detail=catalogue.optJSONObject("seriesDetails")?.optJSONObject(slug);val arr=detail?.optJSONArray("items");if(arr!=null)for(i in 0 until arr.length())arr.optJSONObject(i)?.let{episodes.add(toMedia(it,"episode",i))}}}
- private fun play(m:Media){val v=m.raw.opt("video");val cfg=if(v is JSONObject)v else JSONObject();val src=when(v){is String->v;is JSONObject->v.optString("mpd",v.optString("high",v.optString("url",v.optString("m3u8"))));else->m.raw.optString("url",m.raw.optString("link"))}
-  if(src.isBlank()){status.value="No playable source is listed for this title";return}
-  exo.stop();exo.clearMediaItems();webConfig.value=m.raw;playing.value=m
-  val lower=src.lowercase()
-  val direct=lower.contains(".m3u8")||lower.contains(".mpd")||lower.contains(".mp4")||lower.contains(".m4v")||lower.contains(".webm")
-  if(direct&&cfg.optString("key").isBlank()){webUrl.value=src;exo.setMediaItem(MediaItem.fromUri(src));exo.prepare();exo.play()}
-  else webUrl.value=src
+ private fun scheduleCatalogueRefresh(){
+  val request=PeriodicWorkRequestBuilder<CatalogueRefreshWorker>(15,TimeUnit.MINUTES).build()
+  WorkManager.getInstance(this).enqueueUniquePeriodicWork("cloudtv-catalogue-refresh",ExistingPeriodicWorkPolicy.KEEP,request)
  }
- private fun closePlayer(){playing.value=null;webUrl.value=null;webConfig.value=null;exo.pause();exo.clearMediaItems()}
- override fun onDestroy(){exo.release();super.onDestroy()}
+ override fun onResume(){super.onResume();refreshCatalogue(false)}
+ private fun loadCacheThenRefresh(){
+  lifecycleScope.launch{
+   withContext(Dispatchers.IO){runCatching{File(filesDir,CACHE).takeIf{it.exists()}?.readText()?.let{JSONObject(it)}}}.getOrNull()?.let{applyCatalogue(it)}
+   refreshCatalogue(false)
+  }
+ }
+ private fun refreshCatalogue(showLoading:Boolean=true){
+  if(showLoading)loading.value=true
+  lifecycleScope.launch{
+   val result=runCatching{withContext(Dispatchers.IO){
+    val connection=URL(FEED).openConnection() as HttpURLConnection
+    connection.connectTimeout=12000;connection.readTimeout=30000
+    connection.setRequestProperty("Cache-Control","no-cache")
+    val body=connection.inputStream.bufferedReader().use{it.readText()}
+    connection.disconnect()
+    JSONObject(body).also{File(filesDir,CACHE).writeText(body)}
+   }}
+   result.onSuccess{applyCatalogue(it)}
+    .onFailure{if(movies.isEmpty())status.value="Offline — showing saved library";loading.value=false}
+  }
+ }
+ private fun applyCatalogue(j:JSONObject){
+  catalogue=j
+  fun fill(name:String,dest:MutableList<Media>,type:String){
+   dest.clear();val arr=j.optJSONArray(name)?:JSONArray()
+   for(i in 0 until arr.length())arr.optJSONObject(i)?.let{dest.add(toMedia(it,type,i))}
+  }
+  fill("movies",movies,"movie");fill("series",shows,"series");fill("channels",live,"live")
+  curated.clear();val worldArr=j.optJSONArray("curatedWorlds")?:JSONArray()
+  for(i in 0 until worldArr.length())worldArr.optJSONObject(i)?.let{curated.add(toMedia(it,"world",i))}
+  sequels.clear();val sequelArr=j.optJSONArray("sequels")?:JSONArray()
+  for(i in 0 until sequelArr.length())sequelArr.optJSONObject(i)?.let{sequels.add(toMedia(it,"sequel",i))}
+  studioCollections.clear();val collections=j.optJSONArray("collections")?:JSONArray()
+  for(i in 0 until collections.length())collections.optJSONObject(i)?.let{o->
+   val names=o.optJSONArray("items")?:JSONArray()
+   studioCollections.add(o.optString("title") to (0 until names.length()).map{names.optString(it)})
+  }
+  status.value=movies.size.toString()+" movies & animation  ·  "+shows.size+" series  ·  "+live.size+" live channels"
+  loading.value=false
+ }
+ private fun toMedia(o:JSONObject,type:String,i:Int):Media{
+  val title=o.optString("title",o.optString("name","Untitled"))
+  return Media(o.optString("id",type+"-"+i+"-"+title.hashCode()),title,type,
+   o.optString("image",o.optString("img",o.optString("poster",o.optString("logo","")))),
+   o.optString("description",o.optString("overview",o.optString("subtitle",o.optString("desc","")))),
+   o.optString("category",o.optString("genre",o.optString("language",""))),
+   o.optString("badge",o.optString("network","")),
+   o.optString("year",o.optString("releaseYear","")),
+   o.optString("trailerId",""),o)
+ }
+ private fun open(m:Media){
+  selected.value=m;episodes.clear()
+  if(m.type=="series"){
+   val url=m.raw.optString("url",m.raw.optString("href"))
+   val slug=url.substringBefore("?").substringAfterLast("/").substringBeforeLast(".html").substringBeforeLast(".htm")
+   val detail=catalogue.optJSONObject("seriesDetails")?.optJSONObject(slug)
+   val arr=detail?.optJSONArray("items")
+   if(arr!=null)for(i in 0 until arr.length())arr.optJSONObject(i)?.let{episodes.add(toMedia(it,"episode",i))}
+  }
+ }
+ private fun play(m:Media){
+  val raw=m.raw
+  val video=raw.opt("video")
+  val src=when(video){
+   is String->video
+   is JSONObject->video.optString("mpd",video.optString("high",video.optString("url",video.optString("m3u8"))))
+   else->raw.optString("url",raw.optString("link",raw.optString("href")))
+  }
+  if(src.isBlank()){status.value="No playable source is listed for "+m.title;return}
+  webUrl.value=src
+  webConfig.value=raw
+  playing.value=m
+ }
+ private fun closePlayer(){playing.value=null;webUrl.value=null;webConfig.value=null}
+ override fun onDestroy(){super.onDestroy()}
+
  @Composable private fun AppScreen(){
-  var tab by remember{mutableStateOf("HOME")};var sort by remember{mutableStateOf("Recommended")};var category by remember{mutableStateOf("All")};var sortOpen by remember{mutableStateOf(false)}
-  val all=when(tab){"MOVIES"->movies;"SERIES"->shows;"ANIMATION"->movies.filter{it.category.contains("animation",true)||it.raw.optString("_source").contains("animation",true)};"LIVE TV"->live;else->movies+shows}
-  val categories=remember(tab,all){listOf("All")+all.map{it.category}.filter{it.isNotBlank()}.distinct().sorted()}
-  val visible=remember(tab,search.value,sort,category,movies.size,shows.size,live.size){all.filter{(category=="All"||it.category.equals(category,true))&&(search.value.isBlank()||it.title.contains(search.value,true)||it.category.contains(search.value,true)||it.badge.contains(search.value,true))}.let{list->when(sort){"A–Z"->list.sortedBy{it.title.lowercase()};"Newest"->list.sortedByDescending{it.year.toIntOrNull()?:0};"Z–A"->list.sortedByDescending{it.title.lowercase()};else->list}}}
+  var tab by remember{mutableStateOf("HOME")}
+  var query by remember{mutableStateOf("")}
+  var heroIndex by remember{mutableIntStateOf(0)}
+  val heroPool=remember(movies.size,shows.size){(movies.filter{it.image.isNotBlank()}+shows.filter{it.image.isNotBlank()}).shuffled()}
+  val hero=heroPool.getOrNull(if(heroPool.isEmpty())0 else heroIndex%heroPool.size)
+  LaunchedEffect(heroPool.size,tab){
+   while(tab=="HOME"&&heroPool.size>1){delay(10000);heroIndex=(heroIndex+1)%heroPool.size}
+  }
   MaterialTheme(colorScheme=darkColorScheme(primary=cyan,background=bg,surface=panel)){
-   Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF182743),bg,Color(0xFF080D17))))){
+   Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF172943),bg,Color(0xFF080D17))))){
     Column(Modifier.fillMaxSize().statusBarsPadding()){
-     Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("CLOUD TV",fontSize=23.sp,fontWeight=FontWeight.Black,color=Color.White,letterSpacing=2.5.sp);Text("NEXUS  /  STREAMING MULTIVERSE",fontSize=8.sp,color=cyan,letterSpacing=1.4.sp)};IconButton(onClick={refresh()}){Icon(Icons.Default.Refresh,null,tint=cyan)}}
-     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)){listOf("HOME","MOVIES","SERIES","ANIMATION","LIVE TV").forEach{t->FilterChip(selected=tab==t,onClick={tab=t;category="All"},label={Text(t,fontSize=10.sp)},colors=FilterChipDefaults.filterChipColors(selectedContainerColor=cyan.copy(.2f),selectedLabelColor=cyan))}}
-     Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp).clip(RoundedCornerShape(14.dp)).background(panel).padding(horizontal=12.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.Search,null,tint=cyan);Spacer(Modifier.width(8.dp));BasicTextField(search.value,{search.value=it},Modifier.weight(1f),singleLine=true,textStyle=androidx.compose.ui.text.TextStyle(color=Color.White,fontSize=13.sp),decorationBox={inner->if(search.value.isEmpty())Text("Search titles, studios, genres…",color=Color.Gray,fontSize=12.sp);inner()});if(search.value.isNotEmpty())IconButton(onClick={search.value=""},modifier=Modifier.size(25.dp)){Icon(Icons.Default.Close,null,tint=Color.Gray)}}
-     if(selected.value!=null) DetailView(selected.value!!,episodes,{selected.value=null},{play(it)})
-     else if(tab=="HOME"&&search.value.isBlank()) HomeView(movies,shows,live,status.value,{open(it)},{play(it)})
-     else {
-      Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically){Text("${visible.size} TITLES",Modifier.weight(1f),color=cyan,fontSize=10.sp,fontWeight=FontWeight.Bold)
-       Box{Text("SORT  ·  $sort  ▾",Modifier.clickable{sortOpen=true}.clip(RoundedCornerShape(9.dp)).background(panel).padding(9.dp),color=Color.White,fontSize=10.sp);DropdownMenu(expanded=sortOpen,onDismissRequest={sortOpen=false}){listOf("Recommended","A–Z","Z–A","Newest").forEach{DropdownMenuItem(text={Text(it)},onClick={sort=it;sortOpen=false})}}}
-      }
-      Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=5.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){categories.forEach{c->FilterChip(selected=category==c,onClick={category=c},label={Text(c,fontSize=9.sp)},colors=FilterChipDefaults.filterChipColors(selectedContainerColor=purple.copy(.22f),selectedLabelColor=Color.White))}}
-      LazyVerticalGrid(columns=GridCells.Adaptive(108.dp),modifier=Modifier.weight(1f),contentPadding=PaddingValues(10.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){items(visible,key={it.id}){MediaCard(it){open(it)}}}
+     Row(Modifier.fillMaxWidth().padding(horizontal=17.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically){
+      Column(Modifier.weight(1f).clickable{tab="HOME"}){Text("CLOUD TV",fontSize=23.sp,fontWeight=FontWeight.Black,color=Color.White,letterSpacing=2.4.sp);Text("NEXUS  /  STREAMING MULTIVERSE",fontSize=8.sp,color=cyan,letterSpacing=1.3.sp)}
+      IconButton(onClick={refreshCatalogue()}){Icon(Icons.Default.Refresh,null,tint=cyan)}
      }
+     Row(Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=5.dp).clip(RoundedCornerShape(13.dp)).background(panel).padding(horizontal=11.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
+      Icon(Icons.Default.Search,null,tint=cyan)
+      Spacer(Modifier.width(8.dp))
+      BasicTextField(query,{query=it; if(it.isNotBlank())tab="SEARCH"},Modifier.weight(1f),singleLine=true,textStyle=androidx.compose.ui.text.TextStyle(color=Color.White,fontSize=13.sp),decorationBox={inner->if(query.isEmpty())Text("Search movies, series, studios…",color=Color.Gray,fontSize=12.sp);inner()})
+      if(query.isNotEmpty())IconButton(onClick={query="";tab="HOME"},modifier=Modifier.size(25.dp)){Icon(Icons.Default.Close,null,tint=Color.Gray)}
+     }
+     when{
+      selected.value!=null->DetailView(selected.value!!,episodes,{selected.value=null},{play(it)},{trailerPlaying.value=it})
+      tab=="HOME"->HomeView(hero,heroIndex,::shuffleHero,{open(it)},{play(it)},{trailerPlaying.value=it},query)
+      tab=="MOVIES"->CatalogueView("MOVIES",movies,query,{open(it)},{play(it)})
+      tab=="SERIES"->CatalogueView("SERIES",shows,query,{open(it)},{play(it)})
+      tab=="STUDIOS"->StudioView({open(it)},{play(it)})
+      tab=="LIVE"->CatalogueView("LIVE TV",live,query,{open(it)},{play(it)})
+      else->CatalogueView("SEARCH",movies+shows+live,query,{open(it)},{play(it)})
+     }
+     Spacer(Modifier.height(2.dp))
+     BottomNavigation(tab,{tab=it;selected.value=null;if(it!="SEARCH")query=""})
     }
-    if(playing.value!=null) PlayerOverlay(playing.value!!,webUrl.value,webConfig.value,{closePlayer()})
+    if(playing.value!=null)PlayerOverlay(playing.value!!,webUrl.value,webConfig.value,{closePlayer()})
+    if(trailerPlaying.value!=null)TrailerOverlay(trailerPlaying.value!!,{trailerPlaying.value=null})
    }
   }
  }
- @Composable private fun HomeView(m:List<Media>,s:List<Media>,c:List<Media>,status:String,onOpen:(Media)->Unit,onPlay:(Media)->Unit){
-  LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=28.dp)){
-   item{Box(Modifier.fillMaxWidth().padding(13.dp).height(235.dp).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF214C76),Color(0xFF4A286B),Color(0xFF0B1424))))){Column(Modifier.align(Alignment.BottomStart).padding(20.dp)){Text("YOUR ENTERTAINMENT UNIVERSE",color=cyan,fontSize=9.sp,letterSpacing=2.sp);Text("Stories without\nboundaries.",color=Color.White,fontSize=32.sp,lineHeight=35.sp,fontWeight=FontWeight.Black);Text(status,color=Color.LightGray,fontSize=9.sp)}}}
-   item{Shelf("TRENDING MOVIES",m.take(30),onOpen)}
-   item{Shelf("SERIES TO DISCOVER",s.take(30),onOpen)}
-   item{Shelf("ANIMATION WORLDS",m.filter{it.category.contains("animation",true)||it.raw.optString("_source").contains("animation",true)}.take(30),onOpen)}
-   item{Shelf("LIVE TV",c.take(30),onOpen)}
-   item{Shelf("LATEST ARRIVALS",m.sortedByDescending{it.year.toIntOrNull()?:0}.take(30),onOpen)}
+ private fun shuffleHero(poolSize:Int,current:Int):Int{if(poolSize<2)return current;var n=current;while(n==current)n=(0 until poolSize).random();return n}
+ @Composable private fun HomeView(hero:Media?,heroIndex:Int,onShuffle:()->Unit,onOpen:(Media)->Unit,onPlay:(Media)->Unit,onTrailer:(String)->Unit,query:String){
+  LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=18.dp)){
+   if(hero!=null)item(key="hero"){HeroBanner(hero,onShuffle,onOpen,onPlay,onTrailer,heroIndex, (movies.size+shows.size))}
+   item(key="status"){Text(if(loading.value)"Syncing library…" else status.value,Modifier.padding(start=17.dp,top=7.dp),color=Color.Gray,fontSize=9.sp)}
+   item(key="new-movies"){Shelf("NEW & TRENDING MOVIES",movies.sortedByDescending{it.year.toIntOrNull()?:0}.take(35),onOpen)}
+   item(key="series"){Shelf("SERIES TO DISCOVER",shows.take(35),onOpen)}
+   item(key="animation-studios"){WorldShelf("ANIMATION STUDIOS",curated.filter{it.category=="animation-studios"},onOpen)}
+   item(key="curated-worlds"){WorldShelf("CURATED WORLDS",curated.filter{it.category!="animation-studios"},onOpen)}
+   item(key="sequels"){Shelf("SEQUEL UNIVERSE",sequels,onOpen)}
+   item(key="live-tv"){Shelf("LIVE TV  ·  CHANNELS",live.take(45),onOpen)}
+   item(key="studios"){studioCollections.forEach{(name,names)->val entries=names.mapNotNull{title->shows.firstOrNull{it.title.equals(title,true)}};if(entries.isNotEmpty())Shelf(name,entries,onOpen)}}
   }
  }
- @Composable private fun DetailView(m:Media,eps:List<Media>,back:()->Unit,onPlay:(Media)->Unit){
-  LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=25.dp)){
-   item{Text("‹  BACK TO DISCOVERY",Modifier.clickable{back()}.padding(16.dp),color=cyan,fontSize=11.sp,fontWeight=FontWeight.Bold)}
-   item{AsyncImage(m.image,m.title,Modifier.fillMaxWidth().height(270.dp).padding(horizontal=14.dp).clip(RoundedCornerShape(20.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop)}
-   item{Text(m.title,Modifier.padding(start=18.dp,top=14.dp),color=Color.White,fontSize=26.sp,fontWeight=FontWeight.Black)}
-   item{Text(listOf(m.year,m.category,m.badge).filter{it.isNotBlank()}.joinToString("  ·  "),Modifier.padding(horizontal=18.dp,vertical=6.dp),color=cyan,fontSize=10.sp)}
-   item{Text(m.description,Modifier.padding(horizontal=18.dp,vertical=8.dp),color=Color.LightGray,fontSize=13.sp,lineHeight=19.sp)}
-   item{Button(onClick={onPlay(m)},Modifier.padding(horizontal=18.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){Icon(Icons.Default.PlayArrow,null);Text(" PLAY NOW")}}
-   if(eps.isNotEmpty()){item{Text("SEASONS & EPISODES",Modifier.padding(18.dp),color=cyan,fontWeight=FontWeight.Bold)};items(eps){e->Row(Modifier.fillMaxWidth().clickable{onPlay(e)}.padding(horizontal=16.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically){AsyncImage(e.image,e.title,Modifier.size(112.dp,68.dp).clip(RoundedCornerShape(9.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop);Column(Modifier.weight(1f).padding(start=10.dp)){Text(e.title,color=Color.White,fontSize=12.sp,fontWeight=FontWeight.Bold);Text(e.description,color=Color.Gray,fontSize=10.sp,maxLines=2,overflow=TextOverflow.Ellipsis)};Icon(Icons.Default.PlayCircle,null,tint=cyan)}}}
+ @Composable private fun HeroBanner(m:Media,onShuffle:()->Unit,onOpen:(Media)->Unit,onPlay:(Media)->Unit,onTrailer:(String)->Unit,index:Int,total:Int){
+  Box(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=7.dp).heightIn(min=250.dp,max=350.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF15243A))){
+   if(m.type=="series"&&m.trailerId.isNotBlank()){
+    AndroidView(factory={ctx->WebView(ctx).apply{setBackgroundColor(android.graphics.Color.BLACK);settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.mediaPlaybackRequiresUserGesture=false;isFocusable=false;isClickable=false;webChromeClient=WebChromeClient();loadUrl("https://www.youtube-nocookie.com/embed/"+m.trailerId+"?autoplay=1&mute=1&controls=0&loop=1&playlist="+m.trailerId+"&playsinline=1&rel=0")}},modifier=Modifier.fillMaxSize().alpha(.72f))
+   }else AsyncImage(m.image,m.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+   Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xFF050914),Color(0xAA050914),Color(0x33050914)))).background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xCC050914)))))
+   Row(Modifier.fillMaxSize().padding(15.dp),verticalAlignment=Alignment.CenterVertically){
+    AsyncImage(m.image,m.title,Modifier.width(104.dp).height(154.dp).clip(RoundedCornerShape(12.dp)).border(1.dp,Color.White.copy(.3f),RoundedCornerShape(12.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+    Column(Modifier.weight(1f).padding(start=14.dp)){
+     Text(if(m.type=="series")"SERIES SPOTLIGHT" else "FEATURED MOVIE",color=cyan,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)
+     Text(m.title,color=Color.White,fontSize=22.sp,lineHeight=25.sp,fontWeight=FontWeight.Black,maxLines=2,overflow=TextOverflow.Ellipsis)
+     Text(listOf(m.year,m.category,m.badge).filter{it.isNotBlank()}.joinToString("  ·  "),color=Color.LightGray,fontSize=9.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(top=5.dp))
+     Text(m.description,Modifier.padding(top=6.dp),color=Color.White.copy(.85f),fontSize=10.sp,lineHeight=14.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
+     Row(Modifier.padding(top=10.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+      Button(onClick={if(m.type=="movie")onPlay(m)else onOpen(m)},contentPadding=PaddingValues(horizontal=12.dp,vertical=4.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){Icon(Icons.Default.PlayArrow,null,Modifier.size(15.dp));Text(if(m.type=="movie")"WATCH NOW" else "EXPLORE",fontSize=9.sp)}
+      if(m.type=="series"&&m.trailerId.isNotBlank())OutlinedButton(onClick={onTrailer(m.trailerId)},contentPadding=PaddingValues(horizontal=10.dp,vertical=4.dp)){Text("WATCH TRAILER",fontSize=9.sp,color=Color.White)}
+      TextButton(onClick=onShuffle,contentPadding=PaddingValues(horizontal=6.dp,vertical=4.dp)){Icon(Icons.Default.Shuffle,null,tint=cyan,modifier=Modifier.size(17.dp))}
+     }
+    }
+   }
+   Text((index+1).toString().padStart(2,'0')+" / "+total,Modifier.align(Alignment.BottomEnd).padding(12.dp),color=Color.White.copy(.7f),fontSize=9.sp)
   }
  }
- @Composable private fun Shelf(title:String,entries:List<Media>,onOpen:(Media)->Unit){if(entries.isNotEmpty()){itemHeader(title);LazyRow(contentPadding=PaddingValues(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(11.dp)){items(entries,key={it.id}){MediaCard(it){onOpen(it)}}}}}
- @Composable private fun itemHeader(title:String){Text(title,Modifier.padding(start=17.dp,top=17.dp,bottom=9.dp),color=cyan,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.2.sp)}
- @Composable private fun MediaCard(m:Media,onClick:()->Unit){Column(Modifier.width(116.dp).clickable{onClick()}){Box(Modifier.fillMaxWidth().height(164.dp).clip(RoundedCornerShape(12.dp)).background(panel).border(1.dp,Color.White.copy(.08f),RoundedCornerShape(12.dp))){if(m.image.isNotBlank())AsyncImage(m.image,m.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)else Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text(m.title.take(2),color=cyan,fontSize=24.sp)};if(m.badge.isNotBlank())Text(m.badge.uppercase(),Modifier.align(Alignment.BottomStart).padding(5.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xDD08111F)).padding(4.dp),color=cyan,fontSize=7.sp)};Text(m.title,Modifier.padding(top=6.dp),color=Color.White,fontSize=11.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis);Text(listOf(m.year,m.category).filter{it.isNotBlank()}.joinToString(" · "),color=Color.Gray,fontSize=8.sp,maxLines=1)}}
+ @Composable private fun BottomNavigation(tab:String,onSelect:(String)->Unit){
+  Row(Modifier.fillMaxWidth().background(Color(0xF20B1220)).navigationBarsPadding().border(BorderStroke(.5.dp,Color.White.copy(.08f))).padding(horizontal=3.dp,vertical=5.dp),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
+   val entries=listOf(Triple("MOVIES",Icons.Default.Movie,"Movies"),Triple("SERIES",Icons.Default.LiveTv,"Series"),Triple("STUDIOS",Icons.Default.AutoAwesomeMosaic,"Studios · Sequels"),Triple("LIVE",Icons.Default.Tv,"Live TV"))
+   entries.forEach{(key,icon,label)->val active=tab==key;Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable{onSelect(key)}.padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally){Icon(icon,null,tint=if(active)cyan else Color.Gray,modifier=Modifier.size(19.dp));Text(label,color=if(active)cyan else Color.Gray,fontSize=9.sp,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal,maxLines=1)}}
+  }
+ }
+ @Composable private fun CatalogueView(title:String,entries:List<Media>,query:String,onOpen:(Media)->Unit,onPlay:(Media)->Unit){
+  var sort by remember(title){mutableStateOf("Recommended")}
+  var category by remember(title){mutableStateOf("All")}
+  var sortOpen by remember{mutableStateOf(false)}
+  val filtered=remember(entries.size,query,sort,category){val list=entries.filter{(category=="All"||it.category.equals(category,true))&&(query.isBlank()||it.title.contains(query,true)||it.category.contains(query,true)||it.badge.contains(query,true))};when(sort){"A–Z"->list.sortedBy{it.title.lowercase()};"Newest"->list.sortedByDescending{it.year.toIntOrNull()?:0};"Z–A"->list.sortedByDescending{it.title.lowercase()};else->list}}
+  Column(Modifier.fillMaxSize()){
+   Row(Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){Text(title+"  ·  "+filtered.size,Modifier.weight(1f),color=cyan,fontWeight=FontWeight.Bold,fontSize=11.sp);Box{Text("SORT  ▾  "+sort,Modifier.clip(RoundedCornerShape(8.dp)).background(panel).clickable{sortOpen=true}.padding(9.dp),color=Color.White,fontSize=10.sp);DropdownMenu(sortOpen,{sortOpen=false}){listOf("Recommended","A–Z","Z–A","Newest").forEach{DropdownMenuItem(text={Text(it)},onClick={sort=it;sortOpen=false})}}}}
+   val categories=listOf("All")+entries.map{it.category}.filter{it.isNotBlank()}.distinct().sorted()
+   Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=10.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){categories.forEach{c->FilterChip(selected=category==c,onClick={category=c},label={Text(c,fontSize=9.sp)})}}
+   LazyVerticalGrid(columns=GridCells.Adaptive(104.dp),modifier=Modifier.weight(1f),contentPadding=PaddingValues(10.dp),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){items(filtered,key={it.id}){MediaCard(it){if(it.type=="live")onPlay(it)else onOpen(it)}}}
+  }
+ }
+ @Composable private fun StudioView(onOpen:(Media)->Unit,onPlay:(Media)->Unit){
+  LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=18.dp)){
+   item{Text("STUDIOS & SEQUELS",Modifier.padding(16.dp),color=cyan,fontSize=17.sp,fontWeight=FontWeight.Black)}
+   studioCollections.forEach{(name,names)->val entries=names.mapNotNull{title->shows.firstOrNull{it.title.equals(title,true)}};if(entries.isNotEmpty())item{Shelf(name,entries,onOpen)}}
+   item{Shelf("SEQUEL UNIVERSE",sequels,onOpen)}
+   item{WorldShelf("ANIMATION STUDIOS",curated.filter{it.category=="animation-studios"},onOpen)}
+   item{WorldShelf("CURATED WORLDS",curated.filter{it.category!="animation-studios"},onOpen)}
+  }
+ }
+ @Composable private fun DetailView(m:Media,eps:List<Media>,back:()->Unit,onPlay:(Media)->Unit,onTrailer:(String)->Unit){
+  LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=18.dp)){
+   item{Text("‹  BACK TO DISCOVERY",Modifier.clickable{back()}.padding(15.dp),color=cyan,fontSize=11.sp,fontWeight=FontWeight.Bold)}
+   item{AsyncImage(m.image,m.title,Modifier.fillMaxWidth().height(235.dp).padding(horizontal=13.dp).clip(RoundedCornerShape(18.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop)}
+   item{Text(m.title,Modifier.padding(start=17.dp,top=12.dp),color=Color.White,fontSize=25.sp,fontWeight=FontWeight.Black)}
+   item{Text(listOf(m.year,m.category,m.badge).filter{it.isNotBlank()}.joinToString("  ·  "),Modifier.padding(horizontal=17.dp,vertical=5.dp),color=cyan,fontSize=10.sp)}
+   item{Text(m.description,Modifier.padding(horizontal=17.dp,vertical=7.dp),color=Color.LightGray,fontSize=12.sp,lineHeight=18.sp)}
+   item{Row(Modifier.padding(horizontal=13.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={onPlay(m)},colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){Icon(Icons.Default.PlayArrow,null);Text(if(m.type=="live")"WATCH LIVE" else "PLAY NOW")};if(m.trailerId.isNotBlank())OutlinedButton(onClick={onTrailer(m.trailerId)}){Text("WATCH TRAILER",color=Color.White)}}}
+   if(eps.isNotEmpty()){
+    item{Text("SEASONS & EPISODES",Modifier.padding(17.dp),color=cyan,fontWeight=FontWeight.Bold)}
+    items(eps,key={it.id}){e->Row(Modifier.fillMaxWidth().clickable{onPlay(e)}.padding(horizontal=15.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){AsyncImage(e.image,e.title,Modifier.size(112.dp,67.dp).clip(RoundedCornerShape(9.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop);Column(Modifier.weight(1f).padding(start=10.dp)){Text(e.title,color=Color.White,fontSize=12.sp,fontWeight=FontWeight.Bold);Text(e.description,color=Color.Gray,fontSize=10.sp,maxLines=2,overflow=TextOverflow.Ellipsis)};Icon(Icons.Default.PlayCircle,null,tint=cyan)}}
+   }
+  }
+ }
+ @Composable private fun Shelf(title:String,entries:List<Media>,onOpen:(Media)->Unit){
+  if(entries.isNotEmpty()){
+   Column{Text(title,Modifier.padding(start=16.dp,top=15.dp,bottom=9.dp),color=cyan,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.1.sp);LazyRow(contentPadding=PaddingValues(horizontal=13.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(entries,key={it.id}){m->MediaCard(m){onOpen(m)}}}}
+  }
+ }
+ @Composable private fun WorldShelf(title:String,entries:List<Media>,onOpen:(Media)->Unit){
+  if(entries.isNotEmpty()){Column{Text(title,Modifier.padding(start=16.dp,top=15.dp,bottom=9.dp),color=cyan,fontSize=10.sp,fontWeight=FontWeight.Bold);LazyRow(contentPadding=PaddingValues(horizontal=13.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(entries,key={it.id}){m->Column(Modifier.width(150.dp).clickable{onOpen(m)}){AsyncImage(m.image,m.title,Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(12.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop);Text(m.title,Modifier.padding(top=6.dp),color=Color.White,fontSize=11.sp,fontWeight=FontWeight.Bold);Text(m.description,color=Color.Gray,fontSize=9.sp,maxLines=1)}}}}}
+ }
+ @Composable private fun MediaCard(m:Media,onClick:()->Unit){
+  Column(Modifier.width(112.dp).clickable{onClick()}){
+   Box(Modifier.fillMaxWidth().height(158.dp).clip(RoundedCornerShape(12.dp)).background(panel).border(1.dp,Color.White.copy(.08f),RoundedCornerShape(12.dp))){
+    if(m.image.isNotBlank())AsyncImage(m.image,m.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+    else Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text(m.title.take(2),color=cyan,fontSize=23.sp)}
+    if(m.badge.isNotBlank())Text(m.badge.uppercase(),Modifier.align(Alignment.BottomStart).padding(5.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xDD08111F)).padding(4.dp),color=cyan,fontSize=7.sp,maxLines=1)
+   }
+   Text(m.title,Modifier.padding(top=6.dp),color=Color.White,fontSize=10.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+   Text(listOf(m.year,m.category).filter{it.isNotBlank()}.joinToString(" · "),color=Color.Gray,fontSize=8.sp,maxLines=1)
+  }
+ }
  @Composable private fun PlayerOverlay(m:Media,url:String?,cfg:JSONObject?,close:()->Unit){
   Column(Modifier.fillMaxSize().background(Color.Black).padding(top=24.dp)){
    Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){Text(m.title,Modifier.weight(1f),color=Color.White,fontWeight=FontWeight.Bold);IconButton(onClick=close){Icon(Icons.Default.Close,null,tint=Color.White)}}
    if(url!=null&&cfg!=null){
     val encoded=android.util.Base64.encodeToString(cfg.toString().toByteArray(Charsets.UTF_8),android.util.Base64.NO_WRAP)
     AndroidView(factory={ctx->WebView(ctx).apply{
-      setBackgroundColor(android.graphics.Color.BLACK)
-      settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.mediaPlaybackRequiresUserGesture=false
-      settings.allowContentAccess=true;settings.javaScriptCanOpenWindowsAutomatically=true;settings.loadsImagesAutomatically=true
-      settings.mixedContentMode=android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-      webChromeClient=WebChromeClient()
-      webViewClient=object:WebViewClient(){override fun onReceivedError(view:WebView,request:WebResourceRequest,error:WebResourceError){if(request.isForMainFrame)android.util.Log.e("CloudTVPlayer","Load failed: ${error.description}")}}
-      val html=ctx.assets.open("cloudtv-player.html").bufferedReader().use{it.readText()}.replace("%%CONFIG%%",encoded)
-      loadDataWithBaseURL("https://cloudtv.store/",html,"text/html","UTF-8",null)
+     setBackgroundColor(android.graphics.Color.BLACK);settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.mediaPlaybackRequiresUserGesture=false;settings.allowContentAccess=true;settings.javaScriptCanOpenWindowsAutomatically=true;settings.loadsImagesAutomatically=true;settings.mixedContentMode=WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+     webChromeClient=WebChromeClient();webViewClient=WebViewClient()
+     val html=ctx.assets.open("cloudtv-player.html").bufferedReader().use{it.readText()}.replace("%%CONFIG%%",encoded)
+     loadDataWithBaseURL("https://cloudtv.store/",html,"text/html","UTF-8",null)
     }},modifier=Modifier.fillMaxWidth().weight(1f),onRelease={it.stopLoading();it.loadUrl("about:blank");it.destroy()})
-   }else Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center){Text("No stream URL is available",color=Color.White)}
+   }else Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center){Text("No stream URL",color=Color.White)}
+  }
+ }
+ @Composable private fun TrailerOverlay(id:String,close:()->Unit){
+  Column(Modifier.fillMaxSize().background(Color.Black).padding(top=24.dp)){
+   Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){Text("OFFICIAL TRAILER",Modifier.weight(1f),color=cyan,fontWeight=FontWeight.Bold);IconButton(onClick=close){Icon(Icons.Default.Close,null,tint=Color.White)}}
+   AndroidView(factory={ctx->WebView(ctx).apply{setBackgroundColor(android.graphics.Color.BLACK);settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.mediaPlaybackRequiresUserGesture=false;webChromeClient=WebChromeClient();webViewClient=WebViewClient();loadUrl("https://www.youtube-nocookie.com/embed/"+id+"?autoplay=1&controls=1&playsinline=1&rel=0")}},modifier=Modifier.fillMaxWidth().weight(1f),onRelease={it.stopLoading();it.destroy()})
   }
  }
 }
