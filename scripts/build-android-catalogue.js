@@ -48,7 +48,7 @@ for(const row of [...movieRows,...animationRows]){
   const k=title.toLowerCase(); if(seen.has(k))continue;seen.add(k);
   movies.push({...row,title,_source:row._source||"movies.html"});
 }
-const channels=JSON.parse(read("channels3.json")||"[]");
+const channels=JSON.parse(read("channels2.json")||"[]");
 const seriesTrailerBlock=(seriesPage.match(/const\s+SERIES_HERO_TRAILERS\s*=\s*\{([\s\S]*?)\};/)||[])[1]||"";
 const trailerMap={};
 for(const m of seriesTrailerBlock.matchAll(/["']([^"']+)["']\s*:\s*["']([^"']+)["']/g)) trailerMap[m[1]]=m[2];
