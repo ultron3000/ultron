@@ -501,7 +501,8 @@ class MainActivity:ComponentActivity(){
   val isYoutube=lower.contains("youtube.com")||lower.contains("youtu.be")||lower.contains("youtube-nocookie.com")
   val embedHosts=listOf("turboembed.com","mega.nz","lizer123.site","waptv.wapka.xyz","tv4wab.pages.dev","tv4wav1.pages.dev","trend8.st","trend48.st","24spn-webhost8.blogspot.com","livesportz.cfd","tvwap.pages.dev","sonucdn-v3.pages.dev","live4wab.pages.dev","joplay.lrl45.workers.dev","jiogo.pages.dev","tvgotk.wapka.site","dood","vidcdn","ok.ru","livecricketsl.cc.nf")
   val isDash=mpd!=null||lower.contains(".mpd")
-  val isEmbed=isYoutube||embedHosts.any{lower.contains(it)}||lower.contains("/embed/")||isDash
+  val directMedia=Regex("\\.(m3u8?|mpd|mp4|m4v|webm|mov|txt)(?:$|[?#])",RegexOption.IGNORE_CASE).containsMatchIn(source)||listOf("index_","index-","chunklist","manifest","/master/").any{lower.contains(it)}
+  val isEmbed=isYoutube||embedHosts.any{lower.contains(it)}||lower.contains("/embed/")||isDash||!directMedia
   val context=androidx.compose.ui.platform.LocalContext.current
   val activity=context as? MainActivity
   var playerError by remember(m.id,source){mutableStateOf("")}
