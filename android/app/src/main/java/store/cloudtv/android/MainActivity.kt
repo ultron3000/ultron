@@ -364,9 +364,7 @@ class MainActivity:ComponentActivity(){
  }
  @Composable private fun HeroBanner(m:Media,onShuffle:()->Unit,onOpen:(Media)->Unit,onPlay:(Media)->Unit,onTrailer:(String)->Unit,index:Int,total:Int){
   Box(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=7.dp).heightIn(min=250.dp,max=350.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF15243A))){
-   if(m.type=="series"&&m.trailerId.isNotBlank()){
-    key(m.id){AndroidView(factory={ctx->WebView(ctx).apply{setBackgroundColor(android.graphics.Color.BLACK);settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.mediaPlaybackRequiresUserGesture=false;isFocusable=false;isClickable=false;settings.loadsImagesAutomatically=true;settings.mixedContentMode=WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE;CookieManager.getInstance().setAcceptThirdPartyCookies(this,true);setLayerType(View.LAYER_TYPE_HARDWARE,null);webChromeClient=WebChromeClient();webViewClient=WebViewClient();loadUrl("https://www.youtube-nocookie.com/embed/"+m.trailerId+"?autoplay=1&mute=1&controls=0&loop=1&playlist="+m.trailerId+"&playsinline=1&rel=0&enablejsapi=1")}},modifier=Modifier.fillMaxSize(),onRelease={it.stopLoading();it.loadUrl("about:blank");it.destroy()})}
-   }else AsyncImage(m.image,m.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+   AsyncImage(m.image,m.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xCC050914),Color(0x55050914),Color(0x11050914)))))
    Row(Modifier.fillMaxSize().padding(15.dp),verticalAlignment=Alignment.CenterVertically){
     AsyncImage(m.image,m.title,Modifier.width(104.dp).height(154.dp).clip(RoundedCornerShape(12.dp)).border(1.dp,Color.White.copy(.3f),RoundedCornerShape(12.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
@@ -490,13 +488,21 @@ class MainActivity:ComponentActivity(){
   val lower=source.lowercase(Locale.ROOT)
   val isYoutube=lower.contains("youtube.com")||lower.contains("youtu.be")||lower.contains("youtube-nocookie.com")
   val embedHosts=listOf("turboembed.com","mega.nz","lizer123.site","waptv.wapka.xyz","tv4wab.pages.dev","tv4wav1.pages.dev","trend8.st","trend48.st","24spn-webhost8.blogspot.com","livesportz.cfd","tvwap.pages.dev","sonucdn-v3.pages.dev","live4wab.pages.dev","joplay.lrl45.workers.dev","jiogo.pages.dev","tvgotk.wapka.site","dood","vidcdn","ok.ru","livecricketsl.cc.nf")
-  val isEmbed=isYoutube||embedHosts.any{lower.contains(it)}||lower.contains("/embed/")||mpd!=null
+  val isDash=mpd!=null||lower.contains(".mpd")
+  val isEmbed=isYoutube||embedHosts.any{lower.contains(it)}||lower.contains("/embed/")||isDash
   val context=androidx.compose.ui.platform.LocalContext.current
   val activity=context as? MainActivity
   var playerError by remember(m.id,source){mutableStateOf("")}
   var pageError by remember(m.id,source){mutableStateOf("")}
   var webLoading by remember(m.id,source){mutableStateOf(true)}
-  androidx.activity.compose.BackHandler(enabled=true,onBack=close)
+  androidx.activity.compose.BackHandler(enabled=true){
+   if(activity?.customPlayerView!=null){
+    val host=activity
+    (host.customPlayerView?.parent as? ViewGroup)?.removeView(host.customPlayerView)
+    host.customPlayerView=null;host.customPlayerCallback?.onCustomViewHidden();host.customPlayerCallback=null
+    host.window.decorView.systemUiVisibility=host.previousSystemUiVisibility
+   }else close()
+  }
   Column(Modifier.fillMaxSize().background(Color.Black).navigationBarsPadding()){
    Row(Modifier.fillMaxWidth().background(Color(0xFF0B1220)).padding(start=12.dp,end=6.dp,top=8.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
     Column(Modifier.weight(1f)){
@@ -552,7 +558,13 @@ class MainActivity:ComponentActivity(){
          else->source
         }
        }else source
-       loadUrl(target)
+       if(isDash){
+        val playerConfig=JSONObject(raw.toString())
+        if(videoObject==null)playerConfig.put("video",JSONObject().put("mpd",source))
+        val encoded=android.util.Base64.encodeToString(playerConfig.toString().toByteArray(Charsets.UTF_8),android.util.Base64.NO_WRAP)
+        val html=ctx.assets.open("cloudtv-player.html").bufferedReader().use{it.readText()}.replace("%%CONFIG%%",encoded)
+        loadDataWithBaseURL("https://cloudtv.store/",html,"text/html","UTF-8",null)
+       }else loadUrl(target)
       }
      },modifier=Modifier.fillMaxSize(),update={it.keepScreenOn=true},onRelease={it.keepScreenOn=false;it.stopLoading();it.loadUrl("about:blank");it.destroy()})
      if(webLoading)CircularProgressIndicator(Modifier.align(Alignment.Center),color=cyan)
@@ -571,7 +583,7 @@ class MainActivity:ComponentActivity(){
      androidx.media3.exoplayer.ExoPlayer.Builder(context).setMediaSourceFactory(mediaSource).setLoadControl(loadControl).build().apply{
       val item=androidx.media3.common.MediaItem.Builder().setUri(source).apply{
        when{
-        source.contains(".m3u8",true)||source.contains("index_",true)||source.contains("manifest",true)||source.contains("master",true)->setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+        source.contains(".m3u8",true)||source.contains("index_",true)||source.contains("index-",true)||source.endsWith(".txt",true)||source.contains("manifest",true)||source.contains("master",true)->setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
         source.contains(".mpd",true)->setMimeType(androidx.media3.common.MimeTypes.APPLICATION_MPD)
        }
       }.build()
