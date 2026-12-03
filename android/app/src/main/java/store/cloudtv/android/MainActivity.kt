@@ -201,13 +201,13 @@ class MainActivity:ComponentActivity(){
   fun from(value:Any?):String=when(value){
    is String->value.trim()
    is JSONObject->{
-    val keys=listOf("mpd","dash","manifest","high","url","m3u8","hls","src","file","stream","playback")
-    keys.firstNotNullOfOrNull{k->value.optString(k,"").trim().takeIf{it.isNotBlank()}}
+    val keys=listOf("mpd","dash","manifest","high","url","m3u8","hls","src","file","stream","playback","embed","iframe","link","streamUrl","playbackUrl")
+    keys.firstNotNullOfOrNull{k->value.optString(k,"").trim().takeIf{it.startsWith("http://",true)||it.startsWith("https://",true)}}
      ?:value.keys().asSequence().mapNotNull{k->value.optString(k,"").trim().takeIf{it.startsWith("http://",true)||it.startsWith("https://",true)}}.firstOrNull().orEmpty()
    }
    else->""
   }
-  for(key in listOf("video","stream","playback","source","streamUrl","playbackUrl","src","url","href","link")){
+  for(key in listOf("video","stream","playback","source","streamUrl","playbackUrl","stream_url","playback_url","src","url","href","link","embed","iframe","file","fileUrl")){
    val value=from(raw.opt(key))
    if(value.isNotBlank())return value
   }
