@@ -1,0 +1,39 @@
+name: Cloud TV Entertainment Release Watch
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */6 * * *"
+  push:
+    branches: [main]
+    paths:
+      - "scripts/check-entertainment-releases.js"
+      - ".github/workflows/entertainment-release-watch.yml"
+permissions:
+  contents: write
+concurrency:
+  group: cloudtv-release-watch
+  cancel-in-progress: false
+jobs:
+  check-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check public entertainment news feeds
+        run: node scripts/check-entertainment-releases.js
+      - name: Rebuild app catalogue with matched signals
+        run: node scripts/build-android-catalogue.js
+      - name: Publish changed app data
+        run: |
+          if git diff --quiet -- cloudtv-app-catalogue.json release-signals.json; then
+            echo "No release signals or catalogue changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add cloudtv-app-catalogue.json release-signals.json
+          git commit -m "chore: refresh Cloud TV release signals"
+          git pull --rebase origin main
+          git push
