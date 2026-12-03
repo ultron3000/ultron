@@ -555,7 +555,7 @@ class MainActivity:ComponentActivity(){
      addJavascriptInterface(object{ @JavascriptInterface fun closePlayer(){ runOnUiThread{close()} } },"CloudTvNative")
      webViewClient=object:WebViewClient(){
       override fun onPageFinished(view:WebView?,pageUrl:String?){
-       if(pageUrl?.startsWith("file:///android_asset/player.html")==true){
+       if(pageUrl?.startsWith("https://cloudtv.store/app-player/")==true){
         view?.evaluateJavascript("window.CloudPlayer&&window.CloudPlayer.open(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('$encoded'),function(c){return c.charCodeAt(0)}))))",null)
        }
       }
@@ -579,7 +579,8 @@ class MainActivity:ComponentActivity(){
        window.decorView.systemUiVisibility=previousSystemUiVisibility
       }
      }
-     loadUrl("file:///android_asset/player.html")
+     val playerHtml=ctx.assets.open("player.html").bufferedReader().use{it.readText()}
+     loadDataWithBaseURL("https://cloudtv.store/app-player/","$playerHtml","text/html","UTF-8",null)
     }
    },
    onRelease={it.stopLoading();it.loadUrl("about:blank");it.destroy()}
