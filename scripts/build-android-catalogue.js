@@ -74,6 +74,10 @@ const sequelRows=extractArray(read("sequels.html"),"sequelData")||[];
 const sequels=sequelRows.filter(x=>x&&typeof x==="object"&&x.title).map(x=>({...x,title:String(x.title),image:x.img||x.image||"",url:x.href||x.url||"",description:x.desc||"",category:x.category||"sequel"}));
 const studioNames=["NETFLIX","PARAMOUNT","APPLE","DISNEY","PIXAR","DREAMWORKS","BBC","HBO","MAX","MARVEL","DC","SONY","ILLUMINATION","UNIVERSAL","WARNER","PEACOCK","PRIME","MGM","AMC","HULU","STARZ"];
 const collections=studioNames.map(name=>({id:slug(name),title:name==="BBC"?"BBC":name+" UNIVERSE",kind:"studio",items:seriesRows.filter(x=>String(x.badge||"").toUpperCase().includes(name)).map(x=>String(x.title||""))})).filter(x=>x.items.length);
-const payload={schemaVersion:2,generatedAt:new Date().toISOString(),counts:{movies:movies.length,series:seriesRows.length,seriesDetailPages:Object.keys(details).length,channels:channels.length,animations:animationRows.length,curatedWorlds:curatedWorlds.length,sequels:sequels.length},movies,series:seriesRows,seriesDetails:details,channels,collections,curatedWorlds,sequels};
+let releaseWatch={checkedAt:"",source:"",matches:[]};
+try{releaseWatch=JSON.parse(read("release-signals.json")||"{}");}catch{}
+const releaseMap=new Map((releaseWatch.matches||[]).map(x=>[String(x.title||"").toLowerCase(),x]));
+for(const row of [...movies,...seriesRows]){const signal=releaseMap.get(String(row.title||"").toLowerCase());if(signal)row._releaseSignal=signal;}
+const payload={schemaVersion:3,generatedAt:new Date().toISOString(),releaseWatch:{checkedAt:releaseWatch.checkedAt||"",source:releaseWatch.source||"",matchedTitles:(releaseWatch.matches||[]).length},counts:{movies:movies.length,series:seriesRows.length,seriesDetailPages:Object.keys(details).length,channels:channels.length,animations:animationRows.length,curatedWorlds:curatedWorlds.length,sequels:sequels.length},movies,series:seriesRows,seriesDetails:details,channels,collections,curatedWorlds,sequels};
 const out=path.join(root,"cloudtv-app-catalogue.json");fs.writeFileSync(out,JSON.stringify(payload));
 console.log(JSON.stringify(payload.counts));
