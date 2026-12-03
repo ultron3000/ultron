@@ -5,8 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="color-scheme" content="dark">
 <title>Cloud TV Player</title>
-<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.1/dist/hls.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.7.11/shaka-player.compiled.js"></script>
+
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;background:#05080e;color:#fff;font-family:Arial, sans-serif;overflow:hidden}
 #app{height:100dvh;display:flex;flex-direction:column;background:#05080e}
@@ -68,15 +67,16 @@ function mediaObject(item){return item&&item.video!=null?item.video:(item&&item.
 function sourceOf(media){
  if(typeof media==='string')return media.trim();
  if(media&&typeof media==='object'){
-  for(const k of ['high','mpd','dash','manifest','url','m3u8','hls','src','file','stream','playback','embed','iframe','link']){
+  for(const k of ['mpd','high','dash','manifest','url','m3u8','hls','src','file','stream','playback','embed','iframe','link']){
    const v=media[k];if(typeof v==='string'&&/^https?:\/\//i.test(v.trim()))return v.trim();
   }
   for(const v of Object.values(media))if(typeof v==='string'&&/^https?:\/\//i.test(v.trim()))return v.trim();
  }
  return '';
 }
-function isHls(u){return /\.m3u8(?:$|\?)/i.test(u)||/\/index-[^/?]+|manifest.*\.m3u8|master.*\.m3u8/i.test(u)}
+function isHls(u){return /\.m3u8|index-|manifest|master|index.*\.txt/i.test(u)}
 function isMpd(u,media){return !!(media&&typeof media==='object'&&media.mpd)||/\.mpd(?:$|\?)/i.test(u)}
+function loadLibrary(kind){return new Promise((resolve,reject)=>{const url=kind==='hls'?'https://cdn.jsdelivr.net/npm/hls.js@1.5.1/dist/hls.min.js':'https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.7.11/shaka-player.compiled.js';const ready=kind==='hls'?()=>!!window.Hls:()=>!!window.shaka;if(ready())return resolve();let script=document.querySelector('script[data-cloudtv-lib="'+kind+'"]');if(!script){script=document.createElement('script');script.src=url;script.async=true;script.dataset.cloudtvLib=kind;document.head.appendChild(script)}script.addEventListener('load',()=>ready()?resolve():reject(new Error(kind+' unavailable')),{once:true});script.addEventListener('error',reject,{once:true})})}
 function isDirect(u){return /\.(mp4|m4v|webm|ogv|ts)(?:$|\?)/i.test(u)||isHls(u)||/\.mpd(?:$|\?)/i.test(u)}
 function isEmbed(u){return /mega\.nz|mega\.co\.nz|turboembed\.com|youtube\.com|youtu\.be|youtube-nocookie\.com|\/embed\//i.test(u)||!isDirect(u)}
 function youtubeEmbed(u){
@@ -103,8 +103,9 @@ async function openAt(i){
   stage.insertBefore(iframe,status);setStatus('');return;
  }
  video.style.display='block';
- if(isMpd(src,media)&&window.shaka){
+ if(isMpd(src,media)){
   try{
+   await loadLibrary('shaka');
    shakaPlayer=new shaka.Player(video);
    shakaPlayer.addEventListener('error',e=>setStatus('DASH playback error. Check stream or DRM key.'));
    if(media&&typeof media==='object'&&media.key){
@@ -113,16 +114,20 @@ async function openAt(i){
    }
    await shakaPlayer.load(media&&media.mpd?media.mpd:src);
    await video.play().catch(()=>{});return;
-  }catch(e){setStatus('DASH stream could not be loaded in this device.');return}
+  }catch(e){setStatus('DASH stream or ClearKey could not be loaded on this device.');return}
  }
- if(isHls(src)&&window.Hls&&Hls.isSupported()){
-  hls=new Hls({maxBufferLength:20,maxMaxBufferLength:40,liveSyncDurationCount:3,liveMaxLatencyDurationCount:6,enableWorker:true,lowLatencyMode:true,backBufferLength:20});
+ if(isHls(src)){
+  try{await loadLibrary('hls')}catch(e){setStatus('HLS playback engine could not load.');return}
+  if(window.Hls&&Hls.isSupported()){
+  hls=new Hls({maxBufferLength:30,maxMaxBufferLength:60,liveSyncDurationCount:3,liveMaxLatencyDurationCount:6,enableWorker:true,lowLatencyMode:true,abrEwmaDefaultEstimate:5000000,backBufferLength:30});
   hls.loadSource(src);hls.attachMedia(video);
   hls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));
   hls.on(Hls.Events.ERROR,(event,data)=>{if(!data||!data.fatal)return;if(data.type===Hls.ErrorTypes.NETWORK_ERROR)hls.startLoad();else if(data.type===Hls.ErrorTypes.MEDIA_ERROR)hls.recoverMediaError();else setStatus('HLS stream failed to load.')});
   return;
+  }
+  if(video.canPlayType('application/vnd.apple.mpegurl')){video.src=src;video.play().catch(()=>{});return}
+  setStatus('This device cannot play this HLS stream.');return;
  }
- if(isHls(src)&&video.canPlayType('application/vnd.apple.mpegurl')){video.src=src;video.play().catch(()=>{});return}
  video.src=src;video.play().catch(()=>setStatus('Press Play to start this video.'));
 }
 function step(delta){if(index+delta>=0&&index+delta<list.length)openAt(index+delta)}
