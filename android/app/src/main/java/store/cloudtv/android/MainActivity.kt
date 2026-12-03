@@ -593,7 +593,7 @@ class MainActivity:ComponentActivity(){
     settings.domStorageEnabled=true
     settings.mediaPlaybackRequiresUserGesture=false
     settings.javaScriptCanOpenWindowsAutomatically=true
-    settings.setSupportMultipleWindows(false)
+    settings.setSupportMultipleWindows(true)
     settings.loadsImagesAutomatically=true
     settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
     settings.cacheMode=WebSettings.LOAD_DEFAULT
