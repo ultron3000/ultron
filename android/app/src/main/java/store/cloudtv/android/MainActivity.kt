@@ -2,6 +2,7 @@ package store.cloudtv.android
 
 import android.os.Bundle
 import android.webkit.*
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
@@ -128,6 +129,7 @@ class MainActivity:ComponentActivity(){
    val names=o.optJSONArray("items")?:JSONArray()
    studioCollections.add(o.optString("title") to (0 until names.length()).map{names.optString(it)})
   }
+  catalogueRevision.intValue++
   status.value=movies.size.toString()+" movies & animation  ·  "+shows.size+" series  ·  "+live.size+" live channels"
   loading.value=false
  }
@@ -156,8 +158,8 @@ class MainActivity:ComponentActivity(){
   val video=raw.opt("video")
   val src=when(video){
    is String->video
-   is JSONObject->video.optString("mpd",video.optString("high",video.optString("url",video.optString("m3u8"))))
-   else->raw.optString("url",raw.optString("link",raw.optString("href")))
+   is JSONObject->video.optString("mpd",video.optString("high",video.optString("url",video.optString("m3u8",video.optString("src")))))
+   else->raw.optString("streamUrl",raw.optString("playbackUrl",raw.optString("source",raw.optString("src"))))
   }
   if(src.isBlank()){status.value="No playable source is listed for "+m.title;return}
   webUrl.value=src
@@ -171,7 +173,13 @@ class MainActivity:ComponentActivity(){
   var tab by remember{mutableStateOf("HOME")}
   var query by remember{mutableStateOf("")}
   var heroIndex by remember{mutableIntStateOf(0)}
-  val heroPool=remember(catalogueRevision.intValue,movies.size,shows.size){val pool=movies.filter{it.image.isNotBlank()}+shows.filter{it.image.isNotBlank()};pool.filter{it.raw.has("_releaseSignal")}.shuffled()+pool.filter{!it.raw.has("_releaseSignal")}.shuffled()}
+  val heroPool=remember(catalogueRevision.intValue,movies.size,shows.size){
+   val trending=(movies+shows).filter{it.image.isNotBlank()&&it.raw.has("_releaseSignal")}.shuffled()
+   val series=shows.filter{it.image.isNotBlank()&&it.trailerId.isNotBlank()}.shuffled()
+   val films=movies.filter{it.image.isNotBlank()&&!it.raw.has("_releaseSignal")}.shuffled().take(100)
+   val seriesFallback=shows.filter{it.image.isNotBlank()&&it.trailerId.isBlank()}.shuffled()
+   buildList { addAll(trending); for(i in 0 until maxOf(series.size,films.size,seriesFallback.size)){if(i<series.size)add(series[i]);if(i<films.size)add(films[i]);if(i<seriesFallback.size)add(seriesFallback[i])} }.distinctBy{it.id}
+  }
   val hero=heroPool.getOrNull(if(heroPool.isEmpty())0 else heroIndex%heroPool.size)
   LaunchedEffect(heroPool.size,tab){
    while(tab=="HOME"&&heroPool.size>1){delay(10000);heroIndex=(heroIndex+1)%heroPool.size}
@@ -207,6 +215,7 @@ class MainActivity:ComponentActivity(){
    }
   }
  }
+ private fun displayTitle(value:String):String=value.trim().split(Regex("\\s+")).joinToString(" "){word->word.replaceFirstChar{if(it.isLowerCase())it.titlecase() else it.toString()}}
  private fun shuffleHero(poolSize:Int,current:Int):Int{if(poolSize<2)return current;var n=current;while(n==current)n=(0 until poolSize).random();return n}
  @Composable private fun HomeView(hero:Media?,heroIndex:Int,onShuffle:()->Unit,onOpen:(Media)->Unit,onPlay:(Media)->Unit,onTrailer:(String)->Unit,query:String){
   LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=18.dp)){
@@ -224,14 +233,14 @@ class MainActivity:ComponentActivity(){
  @Composable private fun HeroBanner(m:Media,onShuffle:()->Unit,onOpen:(Media)->Unit,onPlay:(Media)->Unit,onTrailer:(String)->Unit,index:Int,total:Int){
   Box(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=7.dp).heightIn(min=250.dp,max=350.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF15243A))){
    if(m.type=="series"&&m.trailerId.isNotBlank()){
-    key(m.id){AndroidView(factory={ctx->WebView(ctx).apply{setBackgroundColor(android.graphics.Color.BLACK);settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.mediaPlaybackRequiresUserGesture=false;isFocusable=false;isClickable=false;webChromeClient=WebChromeClient();loadUrl("https://www.youtube-nocookie.com/embed/"+m.trailerId+"?autoplay=1&mute=1&controls=0&loop=1&playlist="+m.trailerId+"&playsinline=1&rel=0")}},modifier=Modifier.fillMaxSize().alpha(.72f))}
+    key(m.id){AndroidView(factory={ctx->WebView(ctx).apply{setBackgroundColor(android.graphics.Color.BLACK);settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.mediaPlaybackRequiresUserGesture=false;isFocusable=false;isClickable=false;settings.mediaPlaybackRequiresUserGesture=false;settings.loadsImagesAutomatically=true;settings.mixedContentMode=WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE;CookieManager.getInstance().setAcceptThirdPartyCookies(this,true);setLayerType(View.LAYER_TYPE_HARDWARE,null);webChromeClient=WebChromeClient();webViewClient=WebViewClient();loadUrl("https://www.youtube-nocookie.com/embed/"+m.trailerId+"?autoplay=1&mute=1&controls=0&loop=1&playlist="+m.trailerId+"&playsinline=1&rel=0&enablejsapi=1")}},modifier=Modifier.fillMaxSize())}
    }else AsyncImage(m.image,m.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xFF050914),Color(0xAA050914),Color(0x33050914)))).background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xCC050914)))))
    Row(Modifier.fillMaxSize().padding(15.dp),verticalAlignment=Alignment.CenterVertically){
     AsyncImage(m.image,m.title,Modifier.width(104.dp).height(154.dp).clip(RoundedCornerShape(12.dp)).border(1.dp,Color.White.copy(.3f),RoundedCornerShape(12.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
     Column(Modifier.weight(1f).padding(start=14.dp)){
      Text(if(m.raw.has("_releaseSignal"))"NEW RELEASE SIGNAL  ·  "+m.raw.optJSONObject("_releaseSignal")?.optString("brand","") else if(m.type=="series")"SERIES SPOTLIGHT" else "FEATURED MOVIE",color=cyan,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.1.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-     Text(m.title,color=Color.White,fontSize=22.sp,lineHeight=25.sp,fontWeight=FontWeight.Black,maxLines=2,overflow=TextOverflow.Ellipsis)
+     Text(displayTitle(m.title),color=Color.White,fontSize=22.sp,lineHeight=25.sp,fontWeight=FontWeight.Black,maxLines=2,overflow=TextOverflow.Ellipsis)
      Text(listOf(m.year,m.category,m.badge).filter{it.isNotBlank()}.joinToString("  ·  "),color=Color.LightGray,fontSize=9.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(top=5.dp))
      Text(m.description,Modifier.padding(top=6.dp),color=Color.White.copy(.85f),fontSize=10.sp,lineHeight=14.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
      Row(Modifier.padding(top=10.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -246,7 +255,7 @@ class MainActivity:ComponentActivity(){
  }
  @Composable private fun BottomNavigation(tab:String,onSelect:(String)->Unit){
   Row(Modifier.fillMaxWidth().background(Color(0xF20B1220)).navigationBarsPadding().border(BorderStroke(.5.dp,Color.White.copy(.08f))).padding(horizontal=3.dp,vertical=5.dp),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
-   val entries=listOf(Triple("MOVIES",Icons.Default.Movie,"Movies"),Triple("SERIES",Icons.Default.LiveTv,"Series"),Triple("STUDIOS",Icons.Default.AutoAwesomeMosaic,"Studios · Sequels"),Triple("LIVE",Icons.Default.Tv,"Live TV"))
+   val entries=listOf(Triple("HOME",Icons.Default.Home,"Home"),Triple("MOVIES",Icons.Default.Movie,"Movies"),Triple("SERIES",Icons.Default.LiveTv,"Series"),Triple("STUDIOS",Icons.Default.AutoAwesomeMosaic,"Studios"),Triple("LIVE",Icons.Default.Tv,"Live TV"))
    entries.forEach{(key,icon,label)->val active=tab==key;Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable{onSelect(key)}.padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally){Icon(icon,null,tint=if(active)cyan else Color.Gray,modifier=Modifier.size(19.dp));Text(label,color=if(active)cyan else Color.Gray,fontSize=9.sp,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal,maxLines=1)}}
   }
  }
@@ -275,13 +284,44 @@ class MainActivity:ComponentActivity(){
   LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=18.dp)){
    item{Text("‹  BACK TO DISCOVERY",Modifier.clickable{back()}.padding(15.dp),color=cyan,fontSize=11.sp,fontWeight=FontWeight.Bold)}
    item{AsyncImage(m.image,m.title,Modifier.fillMaxWidth().height(235.dp).padding(horizontal=13.dp).clip(RoundedCornerShape(18.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop)}
-   item{Text(m.title,Modifier.padding(start=17.dp,top=12.dp),color=Color.White,fontSize=25.sp,fontWeight=FontWeight.Black)}
+   item{Text(displayTitle(m.title),Modifier.padding(start=17.dp,top=12.dp),color=Color.White,fontSize=25.sp,fontWeight=FontWeight.Black)}
    item{Text(listOf(m.year,m.category,m.badge).filter{it.isNotBlank()}.joinToString("  ·  "),Modifier.padding(horizontal=17.dp,vertical=5.dp),color=cyan,fontSize=10.sp)}
    item{Text(m.description,Modifier.padding(horizontal=17.dp,vertical=7.dp),color=Color.LightGray,fontSize=12.sp,lineHeight=18.sp)}
    item{Row(Modifier.padding(horizontal=13.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={onPlay(m)},colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){Icon(Icons.Default.PlayArrow,null);Text(if(m.type=="live")"WATCH LIVE" else "PLAY NOW")};if(m.trailerId.isNotBlank())OutlinedButton(onClick={onTrailer(m.trailerId)}){Text("WATCH TRAILER",color=Color.White)}}}
    if(eps.isNotEmpty()){
-    item{Text("SEASONS & EPISODES",Modifier.padding(17.dp),color=cyan,fontWeight=FontWeight.Bold)}
-    items(eps,key={it.id}){e->Row(Modifier.fillMaxWidth().clickable{onPlay(e)}.padding(horizontal=15.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){AsyncImage(e.image,e.title,Modifier.size(112.dp,67.dp).clip(RoundedCornerShape(9.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop);Column(Modifier.weight(1f).padding(start=10.dp)){Text(e.title,color=Color.White,fontSize=12.sp,fontWeight=FontWeight.Bold);Text(e.description,color=Color.Gray,fontSize=10.sp,maxLines=2,overflow=TextOverflow.Ellipsis)};Icon(Icons.Default.PlayCircle,null,tint=cyan)}}
+    val seasons=eps.map{it.raw.optInt("season",1)}.distinct().sorted()
+    var selectedSeason by remember(m.id){mutableIntStateOf(seasons.firstOrNull()?:1)}
+    var seasonMenu by remember(m.id){mutableStateOf(false)}
+    val seasonEpisodes=eps.filter{it.raw.optInt("season",1)==selectedSeason}.sortedBy{it.raw.optInt("episode",0)}
+    item{
+     Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=12.dp)){
+      Text("Seasons & Episodes",color=Color.White,fontSize=17.sp,fontWeight=FontWeight.Bold)
+      Spacer(Modifier.height(8.dp))
+      Box{
+       Row(Modifier.clip(RoundedCornerShape(10.dp)).background(panel).clickable{seasonMenu=true}.padding(horizontal=13.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically){
+        Text("Season $selectedSeason",color=cyan,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+        Spacer(Modifier.width(12.dp));Icon(Icons.Default.ExpandMore,null,tint=cyan)
+       }
+       DropdownMenu(expanded=seasonMenu,onDismissRequest={seasonMenu=false}){
+        seasons.forEach{season->DropdownMenuItem(text={Text("Season $season")},onClick={selectedSeason=season;seasonMenu=false})}
+       }
+      }
+      Text("${seasonEpisodes.size} Episodes",Modifier.padding(top=7.dp),color=Color.Gray,fontSize=11.sp)
+     }
+    }
+    items(seasonEpisodes,key={it.id}){e->
+     Row(Modifier.fillMaxWidth().clickable{onPlay(e)}.padding(horizontal=15.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
+      Box(Modifier.size(112.dp,67.dp).clip(RoundedCornerShape(9.dp)).background(panel)){
+       AsyncImage(e.image,e.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+       Icon(Icons.Default.PlayCircle,null,Modifier.align(Alignment.Center),tint=Color.White)
+      }
+      Column(Modifier.weight(1f).padding(start=10.dp)){
+       Text(if(e.raw.optInt("episode",0)>0)"Episode ${e.raw.optInt("episode")} · ${displayTitle(e.title)}" else displayTitle(e.title),color=Color.White,fontSize=12.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+       Text(e.description,color=Color.Gray,fontSize=10.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
+      }
+      Icon(Icons.Default.PlayCircle,null,tint=cyan)
+     }
+    }
    }
   }
  }
@@ -291,7 +331,7 @@ class MainActivity:ComponentActivity(){
   }
  }
  @Composable private fun WorldShelf(title:String,entries:List<Media>,onOpen:(Media)->Unit){
-  if(entries.isNotEmpty()){Column{Text(title,Modifier.padding(start=16.dp,top=15.dp,bottom=9.dp),color=cyan,fontSize=10.sp,fontWeight=FontWeight.Bold);LazyRow(contentPadding=PaddingValues(horizontal=13.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(entries,key={it.id}){m->Column(Modifier.width(150.dp).clickable{onOpen(m)}){AsyncImage(m.image,m.title,Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(12.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop);Text(m.title,Modifier.padding(top=6.dp),color=Color.White,fontSize=11.sp,fontWeight=FontWeight.Bold);Text(m.description,color=Color.Gray,fontSize=9.sp,maxLines=1)}}}}}
+  if(entries.isNotEmpty()){Column{Text(title,Modifier.padding(start=16.dp,top=15.dp,bottom=9.dp),color=cyan,fontSize=10.sp,fontWeight=FontWeight.Bold);LazyRow(contentPadding=PaddingValues(horizontal=13.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(entries,key={it.id}){m->Column(Modifier.width(150.dp).clickable{onOpen(m)}){AsyncImage(m.image,m.title,Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(12.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop);Text(displayTitle(m.title),Modifier.padding(top=6.dp),color=Color.White,fontSize=11.sp,fontWeight=FontWeight.Bold);Text(m.description,color=Color.Gray,fontSize=9.sp,maxLines=1)}}}}}
  }
  @Composable private fun MediaCard(m:Media,onClick:()->Unit){
   Column(Modifier.width(112.dp).clickable{onClick()}){
@@ -306,12 +346,17 @@ class MainActivity:ComponentActivity(){
  }
  @Composable private fun PlayerOverlay(m:Media,url:String?,cfg:JSONObject?,close:()->Unit){
   Column(Modifier.fillMaxSize().background(Color.Black).padding(top=24.dp)){
-   Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){Text(m.title,Modifier.weight(1f),color=Color.White,fontWeight=FontWeight.Bold);IconButton(onClick=close){Icon(Icons.Default.Close,null,tint=Color.White)}}
+   Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){Text(displayTitle(m.title),Modifier.weight(1f),color=Color.White,fontWeight=FontWeight.Bold);IconButton(onClick=close){Icon(Icons.Default.Close,null,tint=Color.White)}}
    if(url!=null&&cfg!=null){
     val encoded=android.util.Base64.encodeToString(cfg.toString().toByteArray(Charsets.UTF_8),android.util.Base64.NO_WRAP)
     AndroidView(factory={ctx->WebView(ctx).apply{
-     setBackgroundColor(android.graphics.Color.BLACK);settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.mediaPlaybackRequiresUserGesture=false;settings.allowContentAccess=true;settings.javaScriptCanOpenWindowsAutomatically=true;settings.loadsImagesAutomatically=true;settings.mixedContentMode=WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-     webChromeClient=WebChromeClient();webViewClient=WebViewClient()
+     setBackgroundColor(android.graphics.Color.BLACK);setLayerType(View.LAYER_TYPE_HARDWARE,null)
+     settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.databaseEnabled=true;settings.mediaPlaybackRequiresUserGesture=false
+     settings.allowContentAccess=true;settings.javaScriptCanOpenWindowsAutomatically=true;settings.loadsImagesAutomatically=true
+     settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW;settings.cacheMode=WebSettings.LOAD_DEFAULT
+     CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
+     webChromeClient=object:WebChromeClient(){override fun onPermissionRequest(request:PermissionRequest){request.grant(request.resources)}}
+     webViewClient=WebViewClient()
      val html=ctx.assets.open("cloudtv-player.html").bufferedReader().use{it.readText()}.replace("%%CONFIG%%",encoded)
      loadDataWithBaseURL("https://cloudtv.store/",html,"text/html","UTF-8",null)
     }},modifier=Modifier.fillMaxWidth().weight(1f),onRelease={it.stopLoading();it.loadUrl("about:blank");it.destroy()})
