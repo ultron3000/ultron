@@ -526,7 +526,10 @@ class MainActivity:ComponentActivity(){
      .toString()
    }else{
     val raw=JSONObject((cfg?:m.raw).toString())
-    if(!raw.has("video")||raw.opt("video")==JSONObject.NULL)raw.put("video",url?:resolveSource(raw))
+    // Carry the exact source resolved by the native catalogue parser into the modal.
+    // Some entries store the playable URL beside a non-empty video object; the web player
+    // would otherwise select that object and resolve to a blank stream.
+    raw.put("_appResolvedUrl",url?:resolveSource(raw))
     raw.put("title",m.title)
     JSONObject().put("mode","movie").put("item",raw).put("index",0).put("list",JSONArray().put(raw)).toString()
    }
