@@ -3,6 +3,7 @@ package store.cloudtv.android
 import android.os.Bundle
 import android.webkit.*
 import android.view.View
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
@@ -77,6 +78,9 @@ class MainActivity:ComponentActivity(){
  private val trailerPlaying=mutableStateOf<String?>(null)
  private var catalogue=JSONObject()
  private var lastRefreshElapsed=0L
+ private var customPlayerView:View?=null
+ private var customPlayerCallback:WebChromeClient.CustomViewCallback?=null
+ private var previousSystemUiVisibility=0
 
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState)
@@ -172,6 +176,10 @@ class MainActivity:ComponentActivity(){
   playing.value=m
  }
  private fun closePlayer(){playing.value=null;webUrl.value=null;webConfig.value=null}
+ override fun onBackPressed(){
+  if(customPlayerView!=null){(customPlayerView?.parent as? ViewGroup)?.removeView(customPlayerView);customPlayerView=null;customPlayerCallback?.onCustomViewHidden();customPlayerCallback=null;window.decorView.systemUiVisibility=previousSystemUiVisibility;return}
+  super.onBackPressed()
+ }
  override fun onDestroy(){super.onDestroy()}
 
  @Composable private fun AppScreen(){
@@ -247,7 +255,7 @@ class MainActivity:ComponentActivity(){
     Column(Modifier.weight(1f).padding(start=14.dp)){
      Text(if(m.raw.has("_releaseSignal"))"NEW RELEASE SIGNAL  ·  "+m.raw.optJSONObject("_releaseSignal")?.optString("brand","") else if(m.type=="series")"SERIES SPOTLIGHT" else "FEATURED MOVIE",color=cyan,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.1.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
      Text(displayTitle(m.title),color=Color.White,fontSize=22.sp,lineHeight=25.sp,fontWeight=FontWeight.Black,maxLines=2,overflow=TextOverflow.Ellipsis)
-     Text(listOf(m.year,m.category,m.badge).filter{it.isNotBlank()}.joinToString("  ·  "),color=Color.LightGray,fontSize=9.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(top=5.dp))
+     Text(listOf(m.year,displayTitle(m.category),displayTitle(m.badge)).filter{it.isNotBlank()}.joinToString("  ·  "),color=Color.LightGray,fontSize=9.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(top=5.dp))
      Text(m.description,Modifier.padding(top=6.dp),color=Color.White.copy(.85f),fontSize=10.sp,lineHeight=14.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
      Row(Modifier.padding(top=10.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
       Button(onClick={if(m.type=="movie")onPlay(m)else onOpen(m)},contentPadding=PaddingValues(horizontal=12.dp,vertical=4.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){Icon(Icons.Default.PlayArrow,null,Modifier.size(15.dp));Text(if(m.type=="movie")"WATCH NOW" else "EXPLORE",fontSize=9.sp)}
@@ -361,7 +369,18 @@ class MainActivity:ComponentActivity(){
      settings.allowContentAccess=true;settings.javaScriptCanOpenWindowsAutomatically=true;settings.loadsImagesAutomatically=true
      settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW;settings.cacheMode=WebSettings.LOAD_DEFAULT
      CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
-     webChromeClient=object:WebChromeClient(){override fun onPermissionRequest(request:PermissionRequest){request.grant(request.resources)}}
+     webChromeClient=object:WebChromeClient(){
+      override fun onShowCustomView(view:View?,callback:CustomViewCallback?){
+       if(view==null)return
+       if(customPlayerView!=null){callback?.onCustomViewHidden();return}
+       customPlayerView=view;customPlayerCallback=callback;previousSystemUiVisibility=window.decorView.systemUiVisibility
+       (window.decorView as? ViewGroup)?.addView(view,ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
+       window.decorView.systemUiVisibility=(View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
+      }
+      override fun onHideCustomView(){
+       (customPlayerView?.parent as? ViewGroup)?.removeView(customPlayerView);customPlayerView=null;customPlayerCallback?.onCustomViewHidden();customPlayerCallback=null;window.decorView.systemUiVisibility=previousSystemUiVisibility
+      }
+     }
      webViewClient=WebViewClient()
      val html=ctx.assets.open("cloudtv-player.html").bufferedReader().use{it.readText()}.replace("%%CONFIG%%",encoded)
      loadDataWithBaseURL("https://cloudtv.store/",html,"text/html","UTF-8",null)
