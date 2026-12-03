@@ -36,6 +36,9 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val bg=Color(0xFF070B14)
 private val panel=Color(0xFF121B2B)
@@ -43,13 +46,14 @@ private val cyan=Color(0xFF67E8F9)
 private val purple=Color(0xFF9B8AFB)
 private const val FEED="https://raw.githubusercontent.com/ultron3000/ultron/main/cloudtv-app-catalogue.json"
 private const val CACHE="cloudtv-app-catalogue.json"
+private const val CLOUD_TV_LOGO="https://static.readdy.ai/image/0ece273271c4ee2094ead0eb9c84c9b.png"
 
 data class Media(val id:String,val title:String,val type:String,val image:String,val description:String,val category:String,val badge:String,val year:String,val trailerId:String,val raw:JSONObject)
 
 class CatalogueRefreshWorker(context:android.content.Context,params:WorkerParameters):CoroutineWorker(context,params){
  override suspend fun doWork():Result=withContext(Dispatchers.IO){
   try{
-   val connection=URL(FEED).openConnection() as HttpURLConnection
+   val connection=URL(FEED+"?refresh="+System.currentTimeMillis()).openConnection() as HttpURLConnection
    connection.connectTimeout=12000;connection.readTimeout=30000
    connection.setRequestProperty("Cache-Control","no-cache")
    val body=connection.inputStream.bufferedReader().use{it.readText()}
@@ -71,6 +75,9 @@ class MainActivity:ComponentActivity(){
  private val catalogueRevision=mutableIntStateOf(0)
  private val loading=mutableStateOf(true)
  private val status=mutableStateOf("Connecting to Cloud TV…")
+ private val lastSynced=mutableStateOf("Not synced yet")
+ private val repoGeneratedAt=mutableStateOf("")
+ private val syncing=mutableStateOf(false)
  private val selected=mutableStateOf<Media?>(null)
  private val episodes=mutableStateListOf<Media>()
  private val playing=mutableStateOf<Media?>(null)
@@ -104,18 +111,20 @@ class MainActivity:ComponentActivity(){
  }
  private fun refreshCatalogue(showLoading:Boolean=true){
   lastRefreshElapsed=android.os.SystemClock.elapsedRealtime()
-  if(showLoading)loading.value=true
+  if(showLoading){loading.value=true;status.value="Syncing the latest Cloud TV repository data…"}
+  syncing.value=true
   lifecycleScope.launch{
    val result=runCatching{withContext(Dispatchers.IO){
-    val connection=URL(FEED).openConnection() as HttpURLConnection
+    val connection=URL(FEED+"?refresh="+System.currentTimeMillis()).openConnection() as HttpURLConnection
     connection.connectTimeout=12000;connection.readTimeout=30000
     connection.setRequestProperty("Cache-Control","no-cache")
     val body=connection.inputStream.bufferedReader().use{it.readText()}
     connection.disconnect()
     JSONObject(body).also{File(filesDir,CACHE).writeText(body)}
    }}
-   result.onSuccess{applyCatalogue(it)}
-    .onFailure{if(movies.isEmpty())status.value="Offline — showing saved library";loading.value=false}
+   result.onSuccess{j->lastSynced.value=SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault()).format(Date());repoGeneratedAt.value=j.optString("generatedAt");applyCatalogue(j)}
+    .onFailure{e->status.value=if(movies.isEmpty())"Offline — showing saved library" else "Sync failed — showing saved library";loading.value=false}
+   syncing.value=false
   }
  }
  private fun applyCatalogue(j:JSONObject){
@@ -189,6 +198,8 @@ class MainActivity:ComponentActivity(){
   var tab by remember{mutableStateOf("HOME")}
   var query by remember{mutableStateOf("")}
   var heroIndex by remember{mutableIntStateOf(0)}
+  val drawerState= rememberDrawerState(DrawerValue.Closed)
+  val drawerScope= rememberCoroutineScope()
   val heroPool=remember(catalogueRevision.intValue,movies.size,shows.size){
    val trending=(movies+shows).filter{it.image.isNotBlank()&&it.raw.has("_releaseSignal")}.shuffled()
    val series=shows.filter{it.image.isNotBlank()&&it.trailerId.isNotBlank()}.shuffled()
@@ -201,11 +212,33 @@ class MainActivity:ComponentActivity(){
    while(tab=="HOME"&&heroPool.size>1){delay(20000);heroIndex=(heroIndex+1)%heroPool.size}
   }
   MaterialTheme(colorScheme=darkColorScheme(primary=cyan,background=bg,surface=panel)){
+   ModalNavigationDrawer(drawerState=drawerState,drawerContent={
+    ModalDrawerSheet(drawerContainerColor=Color(0xFF0D1727),drawerContentColor=Color.White){
+     Column(Modifier.fillMaxWidth().padding(18.dp)){
+      Row(verticalAlignment=Alignment.CenterVertically){AsyncImage(CLOUD_TV_LOGO,"Cloud TV logo",Modifier.size(54.dp));Spacer(Modifier.width(12.dp));Column{Text("CLOUD TV",fontSize=20.sp,fontWeight=FontWeight.Black,color=Color.White,letterSpacing=1.5.sp);Text("NEXUS / STREAMING MULTIVERSE",fontSize=8.sp,color=cyan)}}
+      Spacer(Modifier.height(18.dp));HorizontalDivider(color=Color.White.copy(.1f))
+      Text("REPOSITORY SYNC",Modifier.padding(top=18.dp),color=cyan,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.2.sp)
+      Text(if(syncing.value)"Checking GitHub for the newest catalogue…" else status.value,Modifier.padding(top=7.dp),color=Color.White,fontSize=12.sp)
+      Text("Last successful sync: "+lastSynced.value,Modifier.padding(top=5.dp),color=Color.LightGray,fontSize=10.sp)
+      if(repoGeneratedAt.value.isNotBlank())Text("Repository catalogue: "+repoGeneratedAt.value,Modifier.padding(top=4.dp),color=Color.Gray,fontSize=9.sp)
+      Button(onClick={refreshCatalogue(true)},enabled=!syncing.value,modifier=Modifier.fillMaxWidth().padding(top=14.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){
+       if(syncing.value)CircularProgressIndicator(Modifier.size(16.dp),strokeWidth=2.dp,color=bg) else Icon(Icons.Default.Sync,null)
+       Spacer(Modifier.width(8.dp));Text(if(syncing.value)"SYNCING…" else "SYNC LATEST REPOSITORY")
+      }
+      Text("Content updates are fetched directly from the Cloud TV repository. App-code updates require an Android-approved APK update.",Modifier.padding(top=10.dp),color=Color.Gray,fontSize=10.sp,lineHeight=14.sp)
+      Spacer(Modifier.height(20.dp));HorizontalDivider(color=Color.White.copy(.1f))
+      Text("EXPLORE",Modifier.padding(top=16.dp,bottom=8.dp),color=cyan,fontSize=10.sp,fontWeight=FontWeight.Bold)
+      listOf("HOME","MOVIES","SERIES","STUDIOS","LIVE").forEach{dest->NavigationDrawerItem(label={Text(dest.replaceFirstChar{it.titlecase()})},selected=tab==dest,onClick={tab=dest;selected.value=null;query="";drawerScope.launch{drawerState.close()}},icon={Icon(when(dest){"HOME"->Icons.Default.Home;"MOVIES"->Icons.Default.Movie;"SERIES"->Icons.Default.LiveTv;"STUDIOS"->Icons.Default.AutoAwesomeMosaic;else->Icons.Default.Tv},null,tint=cyan)},colors=NavigationDrawerItemDefaults.colors(unselectedContainerColor=Color.Transparent,selectedContainerColor=cyan.copy(.14f),selectedTextColor=cyan,unselectedTextColor=Color.White))}
+     }
+    }
+   }){
    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF172943),bg,Color(0xFF080D17))))){
     Column(Modifier.fillMaxSize().statusBarsPadding()){
-     Row(Modifier.fillMaxWidth().padding(horizontal=17.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically){
-      Column(Modifier.weight(1f).clickable{tab="HOME"}){Text("CLOUD TV",fontSize=23.sp,fontWeight=FontWeight.Black,color=Color.White,letterSpacing=2.4.sp);Text("NEXUS  /  STREAMING MULTIVERSE",fontSize=8.sp,color=cyan,letterSpacing=1.3.sp)}
-      IconButton(onClick={refreshCatalogue()}){Icon(Icons.Default.Refresh,null,tint=cyan)}
+     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
+      IconButton(onClick={drawerScope.launch{drawerState.open()}}){Icon(Icons.Default.Menu,"Open menu",tint=cyan)}
+      AsyncImage(CLOUD_TV_LOGO,"Cloud TV logo",Modifier.size(width=43.dp,height=39.dp))
+      Column(Modifier.weight(1f).padding(start=8.dp).clickable{tab="HOME"}){Text("CLOUD TV",fontSize=19.sp,fontWeight=FontWeight.Black,color=Color.White,letterSpacing=1.5.sp);Text("NEXUS  /  STREAMING MULTIVERSE",fontSize=7.sp,color=cyan,letterSpacing=1.sp)}
+      IconButton(onClick={refreshCatalogue(true)},enabled=!syncing.value){if(syncing.value)CircularProgressIndicator(Modifier.size(19.dp),strokeWidth=2.dp,color=cyan) else Icon(Icons.Default.Sync,"Sync repository",tint=cyan)}
      }
      Row(Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=5.dp).clip(RoundedCornerShape(13.dp)).background(panel).padding(horizontal=11.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
       Icon(Icons.Default.Search,null,tint=cyan)
@@ -228,6 +261,7 @@ class MainActivity:ComponentActivity(){
     }
     if(playing.value!=null)PlayerOverlay(playing.value!!,webUrl.value,webConfig.value,{closePlayer()})
     if(trailerPlaying.value!=null)TrailerOverlay(trailerPlaying.value!!,{trailerPlaying.value=null})
+   }
    }
   }
  }
