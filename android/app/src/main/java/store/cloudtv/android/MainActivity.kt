@@ -202,7 +202,7 @@ class MainActivity:ComponentActivity(){
   fun from(value:Any?):String=when(value){
    is String->value.trim()
    is JSONObject->{
-    val keys=listOf("mpd","dash","manifest","high","url","m3u8","hls","src","file","stream","playback","embed","iframe","link","streamUrl","playbackUrl")
+    val keys=listOf("high","mpd","dash","manifest","url","m3u8","hls","src","file","stream","playback","embed","iframe","link","streamUrl","playbackUrl")
     keys.firstNotNullOfOrNull{k->value.optString(k,"").trim().takeIf{it.startsWith("http://",true)||it.startsWith("https://",true)}}
      ?:value.keys().asSequence().mapNotNull{k->value.optString(k,"").trim().takeIf{it.startsWith("http://",true)||it.startsWith("https://",true)}}.firstOrNull().orEmpty()
    }
@@ -593,7 +593,7 @@ class MainActivity:ComponentActivity(){
     settings.domStorageEnabled=true
     settings.mediaPlaybackRequiresUserGesture=false
     settings.javaScriptCanOpenWindowsAutomatically=true
-    settings.setSupportMultipleWindows(true)
+    settings.setSupportMultipleWindows(false)
     settings.loadsImagesAutomatically=true
     settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
     settings.cacheMode=WebSettings.LOAD_DEFAULT
@@ -616,23 +616,6 @@ class MainActivity:ComponentActivity(){
     webChromeClient=object:WebChromeClient(){
      override fun onConsoleMessage(message:ConsoleMessage?):Boolean{
       android.util.Log.e("CloudTVPlayer","JS ${message?.messageLevel()}: ${message?.message()} @ ${message?.sourceId()}:${message?.lineNumber()}")
-      return true
-     }
-     override fun onCreateWindow(view:WebView?,isDialog:Boolean,isUserGesture:Boolean,resultMsg:android.os.Message?):Boolean{
-      val popup=WebView(ctx)
-      popup.settings.javaScriptEnabled=true
-      popup.settings.domStorageEnabled=true
-      popup.settings.mediaPlaybackRequiresUserGesture=false
-      popup.webViewClient=object:WebViewClient(){
-       override fun shouldOverrideUrlLoading(v:WebView?,request:WebResourceRequest?):Boolean{
-        val target=request?.url?.toString()?:return false
-        view?.loadUrl(target)
-        return true
-       }
-      }
-      val transport=resultMsg?.obj as? WebView.WebViewTransport?:return false
-      transport.webView=popup
-      resultMsg.sendToTarget()
       return true
      }
      override fun onShowCustomView(view:View?,callback:CustomViewCallback?){
