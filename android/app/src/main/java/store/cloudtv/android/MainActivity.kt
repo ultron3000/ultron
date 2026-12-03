@@ -220,12 +220,12 @@ class MainActivity:ComponentActivity(){
  }
  private fun play(m:Media){
   if(m.type=="series"){
-   val first=episodes.sortedWith(compareBy<Media>{it.raw.optInt("season",1)}.thenBy{it.raw.optInt("episode",0)}).firstOrNull()
+   val first=episodes.sortedWith(compareBy<Media>{it.raw.optInt("season",1)}.thenBy{it.raw.optInt("episode",0)}).firstOrNull{val candidate=resolveSource(it.raw);candidate.isNotBlank()&&candidate!="00"}
    if(first!=null){play(first);return}
    status.value="No episodes are listed for "+displayTitle(m.title);return
   }
   val src=resolveSource(m.raw)
-  if(src.isBlank()){status.value="No playable source is listed for "+m.title;return}
+  if(src.isBlank()||src=="00"){status.value="No released playable source is listed for "+m.title;return}
   webUrl.value=src
   webConfig.value=m.raw
   playing.value=m
