@@ -553,9 +553,9 @@ class MainActivity:ComponentActivity(){
     addJavascriptInterface(object{ @JavascriptInterface fun closePlayer(){runOnUiThread{close()}} },"CloudTvNative")
     webViewClient=object:WebViewClient(){
      override fun onPageFinished(view:WebView?,pageUrl:String?){
-      if(pageUrl?.startsWith("https://cloudtv.store/app-player/")==true){
-       view?.evaluateJavascript("window.CloudPlayer&&window.CloudPlayer.open(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('$encoded'),function(c){return c.charCodeAt(0)}))))",null)
-      }
+      // Queue the payload even if the player script has not finished initializing.
+      // The local player consumes this value as soon as CloudPlayer is registered.
+      view?.evaluateJavascript("window.__CLOUD_TV_PENDING_PAYLOAD=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('$encoded'),function(c){return c.charCodeAt(0)})));if(window.CloudPlayer){window.CloudPlayer.open(window.__CLOUD_TV_PENDING_PAYLOAD);window.__CLOUD_TV_PENDING_PAYLOAD=null}",null)
      }
      override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest?):Boolean{
       val scheme=request?.url?.scheme?.lowercase(Locale.ROOT).orEmpty()
