@@ -531,8 +531,7 @@ class MainActivity:ComponentActivity(){
     JSONObject().put("mode","movie").put("item",raw).put("index",0).put("list",JSONArray().put(raw)).toString()
    }
   }
-  if(liveMode) AppTvSurface(m.title,Modifier.fillMaxSize(),close)
-  else AppPlayerSurface(payload,Modifier.fillMaxSize(),close)
+  AppPlayerSurface(payload,Modifier.fillMaxSize(),close,if(liveMode) "live-player.html" else "player.html")
  }
 
  @Composable private fun AppTvSurface(channelTitle:String,modifier:Modifier,close:()->Unit){
@@ -579,7 +578,7 @@ class MainActivity:ComponentActivity(){
   },onRelease={it.stopLoading();it.loadUrl("about:blank");it.destroy()})
  }
 
- @Composable private fun AppPlayerSurface(payload:String,modifier:Modifier,close:()->Unit){
+ @Composable private fun AppPlayerSurface(payload:String,modifier:Modifier,close:()->Unit,assetName:String="player.html"){
   val encoded=remember(payload){android.util.Base64.encodeToString(payload.toByteArray(Charsets.UTF_8),android.util.Base64.NO_WRAP)}
   AndroidView(modifier=modifier,factory={ctx->
    WebView(ctx).apply{
@@ -622,7 +621,7 @@ class MainActivity:ComponentActivity(){
       window.decorView.systemUiVisibility=previousSystemUiVisibility
      }
     }
-    val playerHtml=ctx.assets.open("player.html").bufferedReader().use{it.readText()}
+    val playerHtml=ctx.assets.open(assetName).bufferedReader().use{it.readText()}
     loadDataWithBaseURL("https://cloudtv.store/app-player/","$playerHtml","text/html","UTF-8",null)
    }
   },onRelease={it.stopLoading();it.loadUrl("about:blank");it.destroy()})
