@@ -33,11 +33,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MimeTypes
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.PlayerView
-import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.work.*
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
@@ -505,161 +500,140 @@ class MainActivity:ComponentActivity(){
    Text(listOf(m.year,displayTitle(m.category)).filter{it.isNotBlank()}.joinToString(" · "),color=Color.Gray,fontSize=8.sp,maxLines=1)
   }
  }
- @OptIn(androidx.media3.common.util.UnstableApi::class)
+
  @Composable private fun PlayerOverlay(m:Media,url:String?,cfg:JSONObject?,close:()->Unit){
   val raw=cfg?:m.raw
-  val source=resolveSource(raw).ifBlank{url.orEmpty()}
-  val lower=source.lowercase(Locale.ROOT)
-  val videoObject=raw.optJSONObject("video") ?: raw.optJSONObject("stream") ?: raw.optJSONObject("playback")
-  val dashUrl=videoObject?.optString("mpd")?.takeIf{it.isNotBlank()}
-   ?:videoObject?.optString("dash")?.takeIf{it.isNotBlank()}
-   ?:source.takeIf{it.matches(Regex("(?i).*\\.mpd([?#].*)?$"))}.orEmpty()
-  val isYoutube=lower.contains("youtube.com")||lower.contains("youtu.be")||lower.contains("youtube-nocookie.com")
-  val isProvider= listOf("turboembed","mega.nz","lizer123.site","waptv.wapka.xyz","tv4wab.pages.dev","tv4wav1.pages.dev","trend8.st","trend48.st","24spn-webhost8.blogspot.com","livesportz.cfd","tvwap.pages.dev","sonucdn-v3.pages.dev","live4wab.pages.dev","joplay.lrl45.workers.dev","jiogo.pages.dev","tvgotk.wapka.site","dood","vidcdn","ok.ru","livecricketsl.cc.nf","/embed/").any{lower.contains(it)}
-  val isHls=lower.contains(".m3u8")||lower.contains("index-")||lower.contains("index_")||lower.contains("playlist")||lower.contains("manifest")||lower.contains("master")
-  val isFile=lower.matches(Regex("(?i).*\\.(mp4|m4v|webm)([?#].*)?$"))
-  val hasClearKey=videoObject?.optString("key").orEmpty().contains(":")
-  val nativePlayback=source.isNotBlank()&&!isYoutube&&!isProvider&&(isHls||isFile||dashUrl.isNotBlank())&&!hasClearKey
-  val context=androidx.compose.ui.platform.LocalContext.current
-  val activity=context as? MainActivity
-  var fullScreen by remember(m.id){mutableStateOf(false)}
-  val exoPlayer= remember(m.id,source,nativePlayback) {
-   if(!nativePlayback)null else ExoPlayer.Builder(context).build().apply {
-    val item=when {
-     dashUrl.isNotBlank()->MediaItem.Builder().setUri(dashUrl).setMimeType(MimeTypes.APPLICATION_MPD).build()
-     isHls->MediaItem.Builder().setUri(source).setMimeType(MimeTypes.APPLICATION_M3U8).build()
-     else->MediaItem.fromUri(source)
-    }
-    setMediaItem(item)
-    playWhenReady=true
-    prepare()
-   }
+  val liveMode=m.type=="live"
+  val liveIndex=live.indexOfFirst{it.id==m.id}.coerceAtLeast(0)
+  val payload=remember(m.id,catalogueRevision.intValue,liveMode){
+   if(liveMode)JSONArray().apply{live.forEach{put(JSONObject(it.raw.toString()))}}.toString()
+   else JSONObject(raw.toString()).apply{put("title",m.title)}.toString()
   }
-  DisposableEffect(exoPlayer) { onDispose { exoPlayer?.release() } }
+  val encoded=remember(payload){android.util.Base64.encodeToString(payload.toByteArray(Charsets.UTF_8),android.util.Base64.NO_WRAP)}
+  val page=if(liveMode)"tv.html" else "movies.html"
+  val script=remember(encoded,page,liveIndex,liveMode){
+   val decoded="JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('$encoded'),function(c){return c.charCodeAt(0)})))"
+   val open=if(liveMode){
+    "window.__ultronAdblockVerified=true;window.__ultronDetectAdBlocker=function(){return false};var channels=$decoded;window.openPlayer(channels,$liveIndex);"
+   }else{
+    "var item=$decoded;movies.push(item);window.openPlayer(movies.length-1);"
+   }
+   """
+   (function bootCloudTvModal(){
+    try{
+     if(!document.head||typeof window.openPlayer!=="function"${if(liveMode)"" else "||typeof movies==='undefined'"}){setTimeout(bootCloudTvModal,200);return}
+     if(window.__cloudTvNativePlayerStarted)return;
+     window.__cloudTvNativePlayerStarted=true;
+     var css=document.createElement('style');
+     css.textContent='html,body{margin:0!important;width:100%!important;height:100%!important;background:#000!important;overflow:hidden!important}body>*:not(#playbackModal){display:none!important}#playbackModal{display:flex!important;position:fixed!important;inset:0!important;z-index:2147483647!important;padding:0!important;background:#000!important}#playbackModal .modal-card{width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;border:0!important;border-radius:0!important}#playbackModal .player-wrapper{flex:1 1 auto!important;width:100%!important;height:auto!important;min-height:0!important}#playbackModal video,#playbackModal iframe{width:100%!important;height:100%!important}#closeBtn,#topCloseBtn{display:none!important}';
+     document.head.appendChild(css);
+     $open
+    }catch(e){console.error('Cloud TV native modal bridge',e);setTimeout(bootCloudTvModal,500)}
+   })();
+   """.trimIndent()
+  }
+  val activity=this
+  var fullScreen by remember(m.id){mutableStateOf(false)}
   androidx.activity.compose.BackHandler(enabled=true){
-   if(activity?.customPlayerView!=null){
-    val host=activity
-    (host.customPlayerView?.parent as? ViewGroup)?.removeView(host.customPlayerView)
-    host.customPlayerView=null;host.customPlayerCallback?.onCustomViewHidden();host.customPlayerCallback=null
-    host.window.decorView.systemUiVisibility=host.previousSystemUiVisibility
+   if(activity.customPlayerView!=null){
+    (activity.customPlayerView?.parent as? ViewGroup)?.removeView(activity.customPlayerView)
+    activity.customPlayerView=null;activity.customPlayerCallback?.onCustomViewHidden();activity.customPlayerCallback=null
+    activity.window.decorView.systemUiVisibility=activity.previousSystemUiVisibility
    }else if(fullScreen){
     fullScreen=false
-    activity?.window?.decorView?.systemUiVisibility=View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+    activity.window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
    }else close()
   }
   Column(Modifier.fillMaxSize().background(Color.Black)){
-   if(!fullScreen)Row(Modifier.fillMaxWidth().background(Color(0xFF0B1220)).padding(start=12.dp,end=6.dp,top=8.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
+   if(!fullScreen)Row(Modifier.fillMaxWidth().background(Color(0xFF0B1220)).padding(start=12.dp,end=6.dp,top=7.dp,bottom=7.dp),verticalAlignment=Alignment.CenterVertically){
     Column(Modifier.weight(1f)){
-     Text(displayTitle(m.title),color=Color.White,fontSize=15.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
-     Text(if(m.type=="live")"LIVE TV  ·  "+m.category.uppercase() else "CLOUD TV PLAYER",color=cyan,fontSize=9.sp,letterSpacing=1.sp)
+     Text(displayTitle(m.title),color=Color.White,fontSize=14.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+     Text(if(liveMode)"LIVE TV · ORIGINAL tv.html PLAYER" else "ORIGINAL movies.html PLAYER",color=cyan,fontSize=8.sp,letterSpacing=1.sp)
     }
     IconButton(onClick={
      fullScreen=!fullScreen
-     activity?.window?.decorView?.systemUiVisibility=if(fullScreen)
+     activity.window.decorView.systemUiVisibility=if(fullScreen)
       (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
      else (View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
     }){Icon(if(fullScreen)Icons.Default.FullscreenExit else Icons.Default.Fullscreen,null,tint=Color.White)}
     IconButton(onClick=close){Icon(Icons.Default.Close,null,tint=Color.White)}
    }
-   if(source.isBlank()){
-    Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center){Text("No playable video source is listed for this title.",color=Color.White)}
-   }else if(nativePlayback&&exoPlayer!=null){
-    AndroidView(factory={ctx->PlayerView(ctx).apply{
-     player=exoPlayer
-     useController=true
-     resizeMode=AspectRatioFrameLayout.RESIZE_MODE_FIT
-     setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
-     keepScreenOn=true
-    }},update={it.player=exoPlayer;it.keepScreenOn=true},modifier=Modifier.fillMaxWidth().weight(1f))
-   }else{
-    Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black)){
-     key(m.id,source){AndroidView(factory={ctx:Context->
-      WebView(ctx).apply{
-       setBackgroundColor(android.graphics.Color.BLACK)
-       setLayerType(View.LAYER_TYPE_HARDWARE,null)
-       settings.javaScriptEnabled=true
-       settings.domStorageEnabled=true
-       settings.databaseEnabled=true
-       settings.mediaPlaybackRequiresUserGesture=false
-       settings.javaScriptCanOpenWindowsAutomatically=true
-       settings.setSupportMultipleWindows(false)
-       settings.loadsImagesAutomatically=true
-       settings.blockNetworkLoads=false
-       settings.allowContentAccess=true
-       settings.allowFileAccess=true
-       settings.mixedContentMode=WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-       settings.cacheMode=WebSettings.LOAD_DEFAULT
-       settings.userAgentString=WebSettings.getDefaultUserAgent(ctx)
-       CookieManager.getInstance().setAcceptCookie(true)
-       CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
-       webViewClient=object:WebViewClient(){
-        override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest?):Boolean {
-         val scheme=request?.url?.scheme?.lowercase(Locale.ROOT).orEmpty()
-         return scheme.isNotBlank()&&scheme !in setOf("http","https","about","blob","data","javascript")
-        }
-        override fun onRenderProcessGone(view:WebView?,detail:RenderProcessGoneDetail?):Boolean { return true }
-       }
-       webChromeClient=object:WebChromeClient(){
-        override fun onShowCustomView(view:View?,callback:CustomViewCallback?){
-         if(view==null)return
-         val host=activity?:return
-         if(host.customPlayerView!=null){callback?.onCustomViewHidden();return}
-         host.customPlayerView=view;host.customPlayerCallback=callback;host.previousSystemUiVisibility=host.window.decorView.systemUiVisibility
-         (host.window.decorView as? ViewGroup)?.addView(view,ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
-         host.window.decorView.systemUiVisibility=(View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
-        }
-        override fun onHideCustomView(){
-         val host=activity?:return
-         (host.customPlayerView?.parent as? ViewGroup)?.removeView(host.customPlayerView);host.customPlayerView=null;host.customPlayerCallback?.onCustomViewHidden();host.customPlayerCallback=null;host.window.decorView.systemUiVisibility=host.previousSystemUiVisibility
-        }
-       }
-       val playerConfig=JSONObject(raw.toString())
-       playerConfig.put("title",m.title)
-       playerConfig.put("sourceUrl",source)
-       if(!playerConfig.has("video"))playerConfig.put("video",source)
-       val encoded=android.util.Base64.encodeToString(playerConfig.toString().toByteArray(Charsets.UTF_8),android.util.Base64.NO_WRAP)
-       if(isProvider&&!isYoutube){
-        // Provider pages are opened as the top-level WebView document. Nesting
-        // them inside another iframe causes X-Frame-Options/CSP frame blocks.
-        loadUrl(source)
-       }else{
-        val html=ctx.assets.open("cloudtv-player.html").bufferedReader().use{it.readText()}.replace("%%CONFIG%%",encoded)
-        loadDataWithBaseURL("https://cloudtv.store/",html,"text/html","UTF-8",null)
-       }
-      }
-     },modifier=Modifier.fillMaxSize(),update={it.keepScreenOn=true},onRelease={it.keepScreenOn=false;it.stopLoading();it.loadUrl("about:blank");it.destroy()})}
-    }
-   }
-   if(!fullScreen)Row(Modifier.fillMaxWidth().background(Color(0xFF0B1220)).padding(horizontal=12.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically){
-    Text(when{dashUrl.isNotBlank()->"DASH / MPD";isHls->"HLS STREAM";isYoutube->"YOUTUBE";isProvider->"EMBED PROVIDER";isFile->"VIDEO FILE";else->"CLOUD TV PLAYER"},Modifier.weight(1f),color=Color.Gray,fontSize=9.sp,letterSpacing=1.sp)
-    if(m.type=="live"){
-     TextButton(onClick={activity?.switchLive(-1)}){Icon(Icons.Default.SkipPrevious,null,tint=cyan);Text("PREV",color=Color.White,fontSize=9.sp)}
-     TextButton(onClick={activity?.switchLive(1)}){Text("NEXT",color=Color.White,fontSize=9.sp);Icon(Icons.Default.SkipNext,null,tint=cyan)}
-    }
-   }
+   WebsiteModalWebView(page,script,Modifier.fillMaxWidth().weight(1f))
   }
  }
- @Composable private fun TrailerOverlay(id:String,close:()->Unit){
-  Column(Modifier.fillMaxSize().background(Color.Black).padding(top=24.dp)){
-   Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){Text("OFFICIAL TRAILER",Modifier.weight(1f),color=cyan,fontWeight=FontWeight.Bold);IconButton(onClick=close){Icon(Icons.Default.Close,null,tint=Color.White)}}
-   AndroidView(factory={ctx->WebView(ctx).apply{
+
+ @Composable private fun WebsiteModalWebView(page:String,initScript:String,modifier:Modifier){
+  AndroidView(factory={ctx->
+   WebView(ctx).apply{
     setBackgroundColor(android.graphics.Color.BLACK)
     setLayerType(View.LAYER_TYPE_HARDWARE,null)
     settings.javaScriptEnabled=true
     settings.domStorageEnabled=true
+    settings.databaseEnabled=true
     settings.mediaPlaybackRequiresUserGesture=false
+    settings.javaScriptCanOpenWindowsAutomatically=true
+    settings.setSupportMultipleWindows(false)
     settings.loadsImagesAutomatically=true
-    settings.userAgentString=WebSettings.getDefaultUserAgent(ctx)
+    settings.blockNetworkLoads=false
+    settings.allowContentAccess=true
+    settings.allowFileAccess=true
+    settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+    settings.cacheMode=WebSettings.LOAD_DEFAULT
+    settings.userAgentString=WebSettings.getDefaultUserAgent(ctx).replace("; wv) ", ") ").replace(" Version/4.0","")
     CookieManager.getInstance().setAcceptCookie(true)
     CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
-    webChromeClient=WebChromeClient()
-    webViewClient=WebViewClient()
-    val videoId=if(id.contains("youtube.com")||id.contains("youtu.be")) {
-     try { val uri=Uri.parse(id);uri.getQueryParameter("v")?:uri.lastPathSegment?:id } catch(e:Exception){id}
-    } else id
-    val html="""<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="origin"><style>html,body{margin:0;width:100%;height:100%;background:#000}iframe{width:100%;height:100%;border:0}</style></head><body><iframe src="https://www.youtube.com/embed/$videoId?autoplay=1&controls=1&playsinline=1&rel=0&origin=https%3A%2F%2Fcloudtv.store" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="origin"></iframe></body></html>"""
-    loadDataWithBaseURL("https://cloudtv.store/",html,"text/html","UTF-8",null)
-   }},modifier=Modifier.fillMaxWidth().weight(1f),onRelease={it.stopLoading();it.destroy()})
+    webViewClient=object:WebViewClient(){
+     override fun onPageFinished(view:WebView?,pageUrl:String?){
+      if(view!=null&&pageUrl?.contains("/$page")==true)view.evaluateJavascript(initScript,null)
+     }
+     override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest?):Boolean{
+      val scheme=request?.url?.scheme?.lowercase(Locale.ROOT).orEmpty()
+      return scheme.isNotBlank()&&scheme !in setOf("http","https","about","blob","data","javascript")
+     }
+     override fun onRenderProcessGone(view:WebView?,detail:RenderProcessGoneDetail?):Boolean{return true}
+    }
+    webChromeClient=object:WebChromeClient(){
+     override fun onShowCustomView(view:View?,callback:CustomViewCallback?){
+      if(view==null)return
+      if(customPlayerView!=null){callback?.onCustomViewHidden();return}
+      customPlayerView=view;customPlayerCallback=callback;previousSystemUiVisibility=window.decorView.systemUiVisibility
+      (window.decorView as? ViewGroup)?.addView(view,ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
+      window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+     }
+     override fun onHideCustomView(){
+      (customPlayerView?.parent as? ViewGroup)?.removeView(customPlayerView)
+      customPlayerView=null;customPlayerCallback?.onCustomViewHidden();customPlayerCallback=null
+      window.decorView.systemUiVisibility=previousSystemUiVisibility
+     }
+    }
+    loadUrl("https://cloudtv.store/$page?appPlayer=1")
+   }
+  },modifier=modifier,onRelease={it.stopLoading();it.loadUrl("about:blank");it.destroy()})
+ }
+
+ @Composable private fun TrailerOverlay(id:String,close:()->Unit){
+  val videoUrl=if(id.startsWith("http",true))id else "https://www.youtube.com/watch?v=$id"
+  val payload=remember(videoUrl){JSONObject().put("title","Official Trailer").put("video",videoUrl).toString()}
+  val encoded=remember(payload){android.util.Base64.encodeToString(payload.toByteArray(Charsets.UTF_8),android.util.Base64.NO_WRAP)}
+  val script=remember(encoded){
+   """
+   (function bootTrailerModal(){
+    try{
+     if(!document.head||typeof window.openPlayer!=="function"||typeof movies==='undefined'){setTimeout(bootTrailerModal,200);return}
+     if(window.__cloudTvNativePlayerStarted)return;window.__cloudTvNativePlayerStarted=true;
+     var css=document.createElement('style');css.textContent='html,body{margin:0!important;width:100%!important;height:100%!important;background:#000!important;overflow:hidden!important}body>*:not(#playbackModal){display:none!important}#playbackModal{display:flex!important;position:fixed!important;inset:0!important;z-index:2147483647!important;padding:0!important;background:#000!important}#playbackModal .modal-card{width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;border:0!important;border-radius:0!important}#playbackModal .player-wrapper{flex:1 1 auto!important;width:100%!important;height:auto!important;min-height:0!important}#playbackModal video,#playbackModal iframe{width:100%!important;height:100%!important}#closeBtn,#topCloseBtn{display:none!important}';document.head.appendChild(css);
+     var item=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('$encoded'),function(c){return c.charCodeAt(0)})));movies.push(item);window.openPlayer(movies.length-1);
+    }catch(e){console.error('Cloud TV trailer modal',e);setTimeout(bootTrailerModal,500)}
+   })();
+   """.trimIndent()
+  }
+  Column(Modifier.fillMaxSize().background(Color.Black)){
+   Row(Modifier.fillMaxWidth().background(Color(0xFF0B1220)).padding(8.dp),verticalAlignment=Alignment.CenterVertically){
+    Text("OFFICIAL TRAILER · ORIGINAL movies.html PLAYER",Modifier.weight(1f),color=cyan,fontWeight=FontWeight.Bold,fontSize=10.sp)
+    IconButton(onClick=close){Icon(Icons.Default.Close,null,tint=Color.White)}
+   }
+   WebsiteModalWebView("movies.html",script,Modifier.fillMaxWidth().weight(1f))
   }
  }
+
 }
