@@ -201,7 +201,7 @@ class MainActivity:ComponentActivity(){
   fun from(value:Any?):String=when(value){
    is String->value.trim()
    is JSONObject->{
-    val keys=listOf("mpd","dash","high","url","m3u8","hls","src","file","manifest","stream","playback")
+    val keys=listOf("mpd","dash","manifest","high","url","m3u8","hls","src","file","stream","playback")
     keys.firstNotNullOfOrNull{k->value.optString(k,"").trim().takeIf{it.isNotBlank()}}
      ?:value.keys().asSequence().mapNotNull{k->value.optString(k,"").trim().takeIf{it.startsWith("http://",true)||it.startsWith("https://",true)}}.firstOrNull().orEmpty()
    }
