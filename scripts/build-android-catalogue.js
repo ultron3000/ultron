@@ -49,8 +49,26 @@ for(const row of [...movieRows,...animationRows]){
   movies.push({...row,title,_source:row._source||"movies.html"});
 }
 const channels=JSON.parse(read("channels3.json")||"[]");
+const seriesTrailerBlock=(seriesPage.match(/const\\s+SERIES_HERO_TRAILERS\\s*=\\s*\\{([\\s\\S]*?)\\};/)||[])[1]||"";
+const trailerMap={};
+for(const m of seriesTrailerBlock.matchAll(/["']([^"']+)["']\\s*:\\s*["']([^"']+)["']/g)) trailerMap[m[1]]=m[2];
+for(const row of seriesRows) if(trailerMap[row.title]) row.trailerId=trailerMap[row.title];
+const decodeHtml=s=>String(s||"").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">");
+const curatedHtml=read("curated-worlds.html");
+const curatedWorlds=[];
+for(const section of curatedHtml.matchAll(/<section class="world-section"[^>]*id="([^"]+)"[^>]*>([\\s\\S]*?)<\\/section>/gi)){
+  const sectionId=section[1], body=section[2];
+  for(const card of body.matchAll(/<a class="world-card"[^>]*href="([^"]+)"[^>]*>([\\s\\S]*?)<\\/a>/gi)){
+    const inner=card[2], title=decodeHtml((inner.match(/<h3[^>]*>([\\s\\S]*?)<\\/h3>/i)||[])[1]||"").replace(/<[^>]+>/g,"").trim();
+    const image=decodeHtml((inner.match(/<img[^>]+src="([^"]+)"/i)||[])[1]||"");
+    const desc=decodeHtml((inner.match(/<p[^>]*>([\\s\\S]*?)<\\/p>/i)||[])[1]||"").replace(/<[^>]+>/g,"").trim();
+    if(title)curatedWorlds.push({id:slug(title),title,url:decodeHtml(card[1]),image,description:desc,category:sectionId});
+  }
+}
+const sequelRows=extractArray(read("sequels.html"),"sequelData")||[];
+const sequels=sequelRows.filter(x=>x&&typeof x==="object"&&x.title).map(x=>({...x,title:String(x.title),image:x.img||x.image||"",url:x.href||x.url||"",description:x.desc||"",category:x.category||"sequel"}));
 const studioNames=["NETFLIX","PARAMOUNT","APPLE","DISNEY","PIXAR","DREAMWORKS","BBC","HBO","MAX","MARVEL","DC","SONY","ILLUMINATION","UNIVERSAL","WARNER","PEACOCK","PRIME","MGM","AMC","HULU","STARZ"];
 const collections=studioNames.map(name=>({id:slug(name),title:name==="BBC"?"BBC":name+" UNIVERSE",kind:"studio",items:seriesRows.filter(x=>String(x.badge||"").toUpperCase().includes(name)).map(x=>String(x.title||""))})).filter(x=>x.items.length);
-const payload={schemaVersion:1,generatedAt:new Date().toISOString(),counts:{movies:movies.length,series:seriesRows.length,seriesDetailPages:Object.keys(details).length,channels:channels.length,animations:animationRows.length},movies,series:seriesRows,seriesDetails:details,channels,collections};
+const payload={schemaVersion:2,generatedAt:new Date().toISOString(),counts:{movies:movies.length,series:seriesRows.length,seriesDetailPages:Object.keys(details).length,channels:channels.length,animations:animationRows.length,curatedWorlds:curatedWorlds.length,sequels:sequels.length},movies,series:seriesRows,seriesDetails:details,channels,collections,curatedWorlds,sequels};
 const out=path.join(root,"cloudtv-app-catalogue.json");fs.writeFileSync(out,JSON.stringify(payload));
 console.log(JSON.stringify(payload.counts));
