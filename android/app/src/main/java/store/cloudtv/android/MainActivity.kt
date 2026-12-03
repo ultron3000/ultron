@@ -537,7 +537,7 @@ class MainActivity:ComponentActivity(){
     Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center){Text("No playable video source is listed for this title.",color=Color.White)}
    }else if(isEmbed){
     Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black)){
-     AndroidView(factory={ctx->
+     key(m.id,source){AndroidView(factory={ctx->
       WebView(ctx).apply{
        setBackgroundColor(android.graphics.Color.BLACK)
        setLayerType(View.LAYER_TYPE_HARDWARE,null)
@@ -592,7 +592,7 @@ class MainActivity:ComponentActivity(){
        // causes multiple hosts to reject playback through frame-ancestors policies.
        loadUrl(target)
       }
-     },modifier=Modifier.fillMaxSize(),update={it.keepScreenOn=true},onRelease={it.keepScreenOn=false;it.stopLoading();it.loadUrl("about:blank");it.destroy()})
+     },modifier=Modifier.fillMaxSize(),update={it.keepScreenOn=true},onRelease={it.keepScreenOn=false;it.stopLoading();it.loadUrl("about:blank");it.destroy()})}
      if(webLoading)CircularProgressIndicator(Modifier.align(Alignment.Center),color=cyan)
      if(pageError.isNotBlank())Text(pageError,Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xDD111827)).padding(12.dp),color=Color.White,fontSize=12.sp)
     }
