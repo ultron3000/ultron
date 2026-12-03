@@ -52,6 +52,11 @@ const channels=JSON.parse(read("channels3.json")||"[]");
 const seriesTrailerBlock=(seriesPage.match(/const\s+SERIES_HERO_TRAILERS\s*=\s*\{([\s\S]*?)\};/)||[])[1]||"";
 const trailerMap={};
 for(const m of seriesTrailerBlock.matchAll(/["']([^"']+)["']\s*:\s*["']([^"']+)["']/g)) trailerMap[m[1]]=m[2];
+for(const [seriesSlug,detail] of Object.entries(details)){
+  const detailHtml=read(detail.page||"");
+  const match=detailHtml.match(/<iframe[^>]*id=["'][^"']*Trailer[^"']*["'][^>]*src=["'][^"']*youtube(?:-nocookie)?\\.com\\/embed\\/([A-Za-z0-9_-]{11})/i);
+  if(match){const row=seriesRows.find(x=>slug(String(x.url||"").split("?")[0].split("/").pop())===seriesSlug);if(row&&!row.trailerId)row.trailerId=match[1];}
+}
 for(const row of seriesRows) if(trailerMap[row.title]) row.trailerId=trailerMap[row.title];
 const decodeHtml=s=>String(s||"").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">");
 const curatedHtml=read("curated-worlds.html");
