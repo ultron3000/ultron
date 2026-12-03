@@ -535,11 +535,11 @@ class MainActivity:ComponentActivity(){
     try{
      if(!document.head||typeof window.openPlayer!=="function"${if(liveMode)"" else "||typeof movies==='undefined'"}){setTimeout(bootCloudTvModal,200);return}
      if(window.__cloudTvNativePlayerStarted)return;
-     window.__cloudTvNativePlayerStarted=true;
      var css=document.createElement('style');
      css.textContent='html,body{margin:0!important;width:100%!important;height:100%!important;background:#000!important;overflow:hidden!important}body>*:not(#playbackModal){display:none!important}#playbackModal{display:flex!important;position:fixed!important;inset:0!important;z-index:2147483647!important;padding:0!important;background:#000!important}#playbackModal .modal-card{width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;border:0!important;border-radius:0!important}#playbackModal .player-wrapper{flex:1 1 auto!important;width:100%!important;height:auto!important;min-height:0!important}#playbackModal video,#playbackModal iframe{width:100%!important;height:100%!important}#closeBtn,#topCloseBtn{display:none!important}';
      document.head.appendChild(css);
      $open
+     window.__cloudTvNativePlayerStarted=true;
     }catch(e){console.error('Cloud TV native modal bridge',e);setTimeout(bootCloudTvModal,500)}
    })();
    """.trimIndent()
@@ -632,9 +632,9 @@ class MainActivity:ComponentActivity(){
    (function bootTrailerModal(){
     try{
      if(!document.head||typeof window.openPlayer!=="function"||typeof movies==='undefined'){setTimeout(bootTrailerModal,200);return}
-     if(window.__cloudTvNativePlayerStarted)return;window.__cloudTvNativePlayerStarted=true;
+     if(window.__cloudTvNativePlayerStarted)return;
      var css=document.createElement('style');css.textContent='html,body{margin:0!important;width:100%!important;height:100%!important;background:#000!important;overflow:hidden!important}body>*:not(#playbackModal){display:none!important}#playbackModal{display:flex!important;position:fixed!important;inset:0!important;z-index:2147483647!important;padding:0!important;background:#000!important}#playbackModal .modal-card{width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;border:0!important;border-radius:0!important}#playbackModal .player-wrapper{flex:1 1 auto!important;width:100%!important;height:auto!important;min-height:0!important}#playbackModal video,#playbackModal iframe{width:100%!important;height:100%!important}#closeBtn,#topCloseBtn{display:none!important}';document.head.appendChild(css);
-     var item=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('$encoded'),function(c){return c.charCodeAt(0)})));movies.push(item);window.openPlayer(movies.length-1);
+     var item=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('$encoded'),function(c){return c.charCodeAt(0)})));movies.push(item);window.openPlayer(movies.length-1);window.__cloudTvNativePlayerStarted=true;
     }catch(e){console.error('Cloud TV trailer modal',e);setTimeout(bootTrailerModal,500)}
    })();
    """.trimIndent()
