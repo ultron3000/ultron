@@ -214,7 +214,7 @@ class MainActivity:ComponentActivity(){
  @Suppress("DEPRECATION")
  private fun registerUpdateReceiver(){
   val filter=IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
-  if(Build.VERSION.SDK_INT>=33)registerReceiver(updateReceiver,filter,Context.RECEIVER_NOT_EXPORTED) else registerReceiver(updateReceiver,filter)
+  if(Build.VERSION.SDK_INT>=33)registerReceiver(updateReceiver,filter,Context.RECEIVER_EXPORTED) else registerReceiver(updateReceiver,filter)
  }
  override fun onDestroy(){runCatching{unregisterReceiver(updateReceiver)};super.onDestroy()}
  @Suppress("DEPRECATION")
@@ -230,8 +230,8 @@ class MainActivity:ComponentActivity(){
     val latest=j.optLong("versionCode",0L)
     val current=if(Build.VERSION.SDK_INT>=28)packageManager.getPackageInfo(packageName,0).longVersionCode else packageManager.getPackageInfo(packageName,0).versionCode.toLong()
     val url=j.optString("apkUrl","")
-    if(latest>current&&url.startsWith("https://")){appUpdateAvailable.value=true;appUpdateVersion.value=j.optString("versionName","New version");appUpdateUrl.value=url;appUpdateStatus.value="Cloud TV "+appUpdateVersion.value+" is ready to install."}
-    else if(latest>current){appUpdateAvailable.value=false;appUpdateStatus.value="A newer build is being prepared. Stable signing is not configured yet."}
+    if(latest<=0L||url.isBlank()){appUpdateAvailable.value=false;appUpdateStatus.value="The in-app update channel is waiting for the one-time stable signing setup."}
+    else if(latest>current&&url.startsWith("https://")){appUpdateAvailable.value=true;appUpdateVersion.value=j.optString("versionName","New version");appUpdateUrl.value=url;appUpdateStatus.value="Cloud TV "+appUpdateVersion.value+" is ready to install."}
     else{appUpdateAvailable.value=false;appUpdateStatus.value="You’re using the latest installed app ("+packageManager.getPackageInfo(packageName,0).versionName+")."}
    }.onFailure{appUpdateStatus.value="Could not check app updates. Try again when online."}
   }
