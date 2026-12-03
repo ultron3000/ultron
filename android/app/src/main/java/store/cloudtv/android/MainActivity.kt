@@ -514,6 +514,9 @@ class MainActivity:ComponentActivity(){
  }
 
  @Composable private fun PlayerOverlay(m:Media,url:String?,cfg:JSONObject?,close:()->Unit){
+  androidx.activity.compose.BackHandler(enabled=true){
+   if(customPlayerView!=null){(customPlayerView?.parent as? ViewGroup)?.removeView(customPlayerView);customPlayerView=null;customPlayerCallback?.onCustomViewHidden();customPlayerCallback=null;window.decorView.systemUiVisibility=previousSystemUiVisibility}else close()
+  }
   val liveMode=m.type=="live"
   val liveIndex=live.indexOfFirst{it.id==m.id}.coerceAtLeast(0)
   val payload=remember(m.id,catalogueRevision.intValue,liveMode,url){
@@ -549,6 +552,7 @@ class MainActivity:ComponentActivity(){
      settings.cacheMode=WebSettings.LOAD_DEFAULT
      CookieManager.getInstance().setAcceptCookie(true)
      CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
+     addJavascriptInterface(object{ @JavascriptInterface fun closePlayer(){ runOnUiThread{close()} } },"CloudTvNative")
      webViewClient=object:WebViewClient(){
       override fun onPageFinished(view:WebView?,pageUrl:String?){
        if(pageUrl?.startsWith("file:///android_asset/player.html")==true){
