@@ -168,7 +168,7 @@ class MainActivity:ComponentActivity(){
   var tab by remember{mutableStateOf("HOME")}
   var query by remember{mutableStateOf("")}
   var heroIndex by remember{mutableIntStateOf(0)}
-  val heroPool=remember(movies.size,shows.size){(movies.filter{it.image.isNotBlank()}+shows.filter{it.image.isNotBlank()}).shuffled()}
+  val heroPool=remember(catalogue.optString("generatedAt"),movies.size,shows.size){(movies.filter{it.image.isNotBlank()}+shows.filter{it.image.isNotBlank()}).shuffled()}
   val hero=heroPool.getOrNull(if(heroPool.isEmpty())0 else heroIndex%heroPool.size)
   LaunchedEffect(heroPool.size,tab){
    while(tab=="HOME"&&heroPool.size>1){delay(10000);heroIndex=(heroIndex+1)%heroPool.size}
@@ -186,16 +186,17 @@ class MainActivity:ComponentActivity(){
       BasicTextField(query,{query=it; if(it.isNotBlank())tab="SEARCH"},Modifier.weight(1f),singleLine=true,textStyle=androidx.compose.ui.text.TextStyle(color=Color.White,fontSize=13.sp),decorationBox={inner->if(query.isEmpty())Text("Search movies, series, studios…",color=Color.Gray,fontSize=12.sp);inner()})
       if(query.isNotEmpty())IconButton(onClick={query="";tab="HOME"},modifier=Modifier.size(25.dp)){Icon(Icons.Default.Close,null,tint=Color.Gray)}
      }
-     when{
-      selected.value!=null->DetailView(selected.value!!,episodes,{selected.value=null},{play(it)},{trailerPlaying.value=it})
-      tab=="HOME"->HomeView(hero,heroIndex,::shuffleHero,{open(it)},{play(it)},{trailerPlaying.value=it},query)
-      tab=="MOVIES"->CatalogueView("MOVIES",movies,query,{open(it)},{play(it)})
-      tab=="SERIES"->CatalogueView("SERIES",shows,query,{open(it)},{play(it)})
-      tab=="STUDIOS"->StudioView({open(it)},{play(it)})
-      tab=="LIVE"->CatalogueView("LIVE TV",live,query,{open(it)},{play(it)})
-      else->CatalogueView("SEARCH",movies+shows+live,query,{open(it)},{play(it)})
+     Box(Modifier.weight(1f).fillMaxWidth()){
+      when{
+       selected.value!=null->DetailView(selected.value!!,episodes,{selected.value=null},{play(it)},{trailerPlaying.value=it})
+       tab=="HOME"->HomeView(hero,heroIndex,{heroIndex=shuffleHero(heroPool.size,heroIndex)},{open(it)},{play(it)},{trailerPlaying.value=it},query)
+       tab=="MOVIES"->CatalogueView("MOVIES",movies,query,{open(it)},{play(it)})
+       tab=="SERIES"->CatalogueView("SERIES",shows,query,{open(it)},{play(it)})
+       tab=="STUDIOS"->StudioView({open(it)},{play(it)})
+       tab=="LIVE"->CatalogueView("LIVE TV",live,query,{open(it)},{play(it)})
+       else->CatalogueView("SEARCH",movies+shows+live,query,{open(it)},{play(it)})
+      }
      }
-     Spacer(Modifier.height(2.dp))
      BottomNavigation(tab,{tab=it;selected.value=null;if(it!="SEARCH")query=""})
     }
     if(playing.value!=null)PlayerOverlay(playing.value!!,webUrl.value,webConfig.value,{closePlayer()})
@@ -213,7 +214,7 @@ class MainActivity:ComponentActivity(){
    item(key="animation-studios"){WorldShelf("ANIMATION STUDIOS",curated.filter{it.category=="animation-studios"},onOpen)}
    item(key="curated-worlds"){WorldShelf("CURATED WORLDS",curated.filter{it.category!="animation-studios"},onOpen)}
    item(key="sequels"){Shelf("SEQUEL UNIVERSE",sequels,onOpen)}
-   item(key="live-tv"){Shelf("LIVE TV  ·  CHANNELS",live.take(45),onOpen)}
+   item(key="live-tv"){Shelf("LIVE TV  ·  CHANNELS",live.take(45),onPlay)}
    item(key="studios"){studioCollections.forEach{(name,names)->val entries=names.mapNotNull{title->shows.firstOrNull{it.title.equals(title,true)}};if(entries.isNotEmpty())Shelf(name,entries,onOpen)}}
   }
  }
