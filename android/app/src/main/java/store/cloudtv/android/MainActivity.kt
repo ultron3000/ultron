@@ -74,6 +74,7 @@ class MainActivity:ComponentActivity(){
  private val webConfig=mutableStateOf<JSONObject?>(null)
  private val trailerPlaying=mutableStateOf<String?>(null)
  private var catalogue=JSONObject()
+ private var lastRefreshElapsed=0L
 
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState)
@@ -87,7 +88,7 @@ class MainActivity:ComponentActivity(){
   val request=PeriodicWorkRequestBuilder<CatalogueRefreshWorker>(15,TimeUnit.MINUTES).build()
   WorkManager.getInstance(this).enqueueUniquePeriodicWork("cloudtv-catalogue-refresh",ExistingPeriodicWorkPolicy.KEEP,request)
  }
- override fun onResume(){super.onResume();refreshCatalogue(false)}
+ override fun onResume(){super.onResume();val now=android.os.SystemClock.elapsedRealtime();if(now-lastRefreshElapsed>300000L)refreshCatalogue(false)}
  private fun loadCacheThenRefresh(){
   lifecycleScope.launch{
    withContext(Dispatchers.IO){runCatching{File(filesDir,CACHE).takeIf{it.exists()}?.readText()?.let{JSONObject(it)}}}.getOrNull()?.let{applyCatalogue(it)}
@@ -95,6 +96,7 @@ class MainActivity:ComponentActivity(){
   }
  }
  private fun refreshCatalogue(showLoading:Boolean=true){
+  lastRefreshElapsed=android.os.SystemClock.elapsedRealtime()
   if(showLoading)loading.value=true
   lifecycleScope.launch{
    val result=runCatching{withContext(Dispatchers.IO){
@@ -221,7 +223,7 @@ class MainActivity:ComponentActivity(){
  @Composable private fun HeroBanner(m:Media,onShuffle:()->Unit,onOpen:(Media)->Unit,onPlay:(Media)->Unit,onTrailer:(String)->Unit,index:Int,total:Int){
   Box(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=7.dp).heightIn(min=250.dp,max=350.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF15243A))){
    if(m.type=="series"&&m.trailerId.isNotBlank()){
-    AndroidView(factory={ctx->WebView(ctx).apply{setBackgroundColor(android.graphics.Color.BLACK);settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.mediaPlaybackRequiresUserGesture=false;isFocusable=false;isClickable=false;webChromeClient=WebChromeClient();loadUrl("https://www.youtube-nocookie.com/embed/"+m.trailerId+"?autoplay=1&mute=1&controls=0&loop=1&playlist="+m.trailerId+"&playsinline=1&rel=0")}},modifier=Modifier.fillMaxSize().alpha(.72f))
+    key(m.id){AndroidView(factory={ctx->WebView(ctx).apply{setBackgroundColor(android.graphics.Color.BLACK);settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.mediaPlaybackRequiresUserGesture=false;isFocusable=false;isClickable=false;webChromeClient=WebChromeClient();loadUrl("https://www.youtube-nocookie.com/embed/"+m.trailerId+"?autoplay=1&mute=1&controls=0&loop=1&playlist="+m.trailerId+"&playsinline=1&rel=0")}},modifier=Modifier.fillMaxSize().alpha(.72f))}
    }else AsyncImage(m.image,m.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xFF050914),Color(0xAA050914),Color(0x33050914)))).background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xCC050914)))))
    Row(Modifier.fillMaxSize().padding(15.dp),verticalAlignment=Alignment.CenterVertically){
