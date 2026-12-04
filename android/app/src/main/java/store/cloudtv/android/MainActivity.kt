@@ -653,7 +653,6 @@ class MainActivity:ComponentActivity(){
      // surface instead of silently discarding it or creating an unattached popup.
       if(moviePlayerSurface && !isUserGesture){
        android.util.Log.w("CloudTVPlayer","Blocked non-user-initiated provider popup")
-       android.util.Log.w("CloudTVPlayer","Blocked provider popup (likely ad) so it cannot cover the active movie/episode player")
        return false
       }
       val host=mainPlayerWebView.parent as? ViewGroup ?: return false
