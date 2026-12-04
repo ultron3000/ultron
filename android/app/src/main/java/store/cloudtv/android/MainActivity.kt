@@ -610,7 +610,7 @@ class MainActivity:ComponentActivity(){
     // that callback rejects non-user-initiated popups on the movie surface.
     val moviePlayerSurface=assetName=="player.html"
     settings.javaScriptCanOpenWindowsAutomatically=true
-    settings.setSupportMultipleWindows=true
+    settings.setSupportMultipleWindows(true)
     settings.loadsImagesAutomatically=true
     settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
     settings.cacheMode=WebSettings.LOAD_DEFAULT
