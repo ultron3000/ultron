@@ -590,12 +590,10 @@ iframe{position:absolute;top:0;left:0;width:100%;height:100%;min-height:100%;bor
     return "https://mega.nz/embed/"+Uri.encode(id)+(if(key!=null)"#"+key else "")
    }
    // Legacy MEGA share links: /#!FILE_ID!KEY -> /embed/FILE_ID#KEY
-   if(uri.encodedFragment.isNullOrBlank()&&uri.path.isNullOrBlank()){
-    val legacy=uri.encodedQuery.orEmpty().removePrefix("!")
-    val parts=legacy.split("!")
-    if(parts.size>=2&&parts[0].isNotBlank()&&parts[1].isNotBlank())
-     return "https://mega.nz/embed/"+Uri.encode(parts[0])+"#"+parts[1]
-   }
+   val legacy=uri.encodedFragment.orEmpty().removePrefix("!")
+   val parts=legacy.split("!")
+   if(segments.isEmpty()&&parts.size>=2&&parts[0].isNotBlank()&&parts[1].isNotBlank())
+    return "https://mega.nz/embed/"+Uri.encode(parts[0])+"#"+parts[1]
    return value
   }
   val youtube=host=="youtube.com"||host.endsWith(".youtube.com")||host=="youtu.be"||
