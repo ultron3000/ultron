@@ -553,7 +553,7 @@ class MainActivity:ComponentActivity(){
   }
  }
  private fun providerEmbedHtml(value:String):String{
-  val safe=value.replace("&","&amp;").replace("\\\"","&quot;").replace("<","&lt;").replace(">","&gt;")
+  val safe=value.replace("&","&amp;").replace("\"","&quot;").replace("<","&lt;").replace(">","&gt;")
   return """<!doctype html>
 <html><head>
 <meta charset="utf-8">
