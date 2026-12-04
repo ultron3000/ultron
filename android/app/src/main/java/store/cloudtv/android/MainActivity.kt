@@ -526,7 +526,7 @@ class MainActivity:ComponentActivity(){
   val payload=remember(m.id,catalogueRevision.intValue,liveMode,url){
    if(liveMode){
     JSONObject().put("mode","live").put("index",liveIndex)
-     .put("list",JSONArray().apply{live.forEach{val channel=JSONObject(it.raw.toString()).put("title",it.title).put("_appPlaybackMode","live");if(!channel.has("video")||channel.opt("video")==JSONObject.NULL)channel.put("video",resolveSource(channel));put(channel)}})
+     .put("list",JSONArray().apply{live.forEach{val channel=JSONObject(it.raw.toString()).put("title",it.title);if(!channel.has("video")||channel.opt("video")==JSONObject.NULL)channel.put("video",resolveSource(channel));put(channel)}})
      .toString()
    }else{
     val raw=JSONObject((cfg?:m.raw).toString())
@@ -534,8 +534,7 @@ class MainActivity:ComponentActivity(){
     // Some entries store the playable URL beside a non-empty video object; the web player
     // would otherwise select that object and resolve to a blank stream.
     raw.put("_appResolvedUrl",url?:resolveSource(raw))
-    raw.put("_appPlaybackMode","movie")
-    raw.put("title",m.title)
+    raw    raw.put("title",m.title)
     JSONObject().put("mode","movie").put("item",raw).put("index",0).put("list",JSONArray().put(raw)).toString()
    }
   }
@@ -550,7 +549,7 @@ class MainActivity:ComponentActivity(){
   }else{
    // All direct HLS, DASH, MP4 and future media formats use the same
    // playback engine already used by the live-TV player.
-   AppPlayerSurface(payload,Modifier.fillMaxSize(),close,"live-player.html")
+   AppPlayerSurface(payload,Modifier.fillMaxSize(),close,"player.html")
   }
  }
  private fun isExternalPlayerSource(value:String):Boolean{
