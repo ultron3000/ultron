@@ -29,4 +29,99 @@
   tag.src = "https://www.googletagmanager.com/gtag/js?id=" +
     encodeURIComponent(measurementId);
   document.head.appendChild(tag);
+
+  // Privacy-safe engagement diagnostics. Never send entered text, titles,
+  // email addresses, query values, or other user-provided content to GA4.
+  function sendEvent(name, params) {
+    if (typeof window.gtag !== "function") return;
+    params = params || {};
+    params.page_path = window.location.pathname;
+    window.gtag("event", name, params);
+  }
+
+  function closest(el, selector) {
+    return el && el.closest ? el.closest(selector) : null;
+  }
+
+  // Search usage: record that a search was submitted, not the search phrase.
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Enter") return;
+    var field = event.target;
+    if (!field || !field.matches) return;
+    if (field.matches('input[type="search"], input[ type="text" ][placeholder*="search" i], input[placeholder*="search" i], #global-search, #searchInput, #search-input')) {
+      sendEvent("site_search", { search_method: "enter" });
+    }
+  }, true);
+
+  // Player launch intent. This is intentionally not reported as successful playback.
+  document.addEventListener("click", function (event) {
+    var target = event.target;
+    var playControl = closest(target, [
+      "[data-action*='play' i]", "[id*='play' i]", "[class*='play' i]",
+      "button[aria-label*='play' i]", "a[aria-label*='play' i]"
+    ].join(","));
+    if (playControl) {
+      sendEvent("player_open", {
+        control_id: (playControl.id || "").slice(0, 80),
+        control_type: playControl.tagName.toLowerCase()
+      });
+      return;
+    }
+
+    var link = closest(target, "a[href]");
+    if (link && link.href) {
+      try {
+        var destination = new URL(link.href, window.location.href);
+        if (destination.hostname && destination.hostname !== window.location.hostname) {
+          sendEvent("outbound_click", { link_domain: destination.hostname });
+        }
+      } catch (ignore) {}
+    }
+  }, true);
+
+  // Native media events provide evidence of actual playback; iframe/embed
+  // players remain unverified unless their provider exposes an API.
+  var mediaProgress = new WeakSet();
+  document.addEventListener("play", function (event) {
+    var media = event.target;
+    if (!media || !/^(VIDEO|AUDIO)$/.test(media.tagName)) return;
+    sendEvent("media_start", { media_type: media.tagName.toLowerCase() });
+  }, true);
+
+  document.addEventListener("timeupdate", function (event) {
+    var media = event.target;
+    if (!media || !/^(VIDEO|AUDIO)$/.test(media.tagName) || mediaProgress.has(media)) return;
+    if (media.currentTime >= 10) {
+      mediaProgress.add(media);
+      sendEvent("media_progress", { media_type: media.tagName.toLowerCase(), progress_seconds: 10 });
+    }
+  }, true);
+
+  document.addEventListener("error", function (event) {
+    var media = event.target;
+    if (!media || !/^(VIDEO|AUDIO)$/.test(media.tagName)) return;
+    sendEvent("media_error", { media_type: media.tagName.toLowerCase() });
+  }, true);
+
+  // Scroll milestones help distinguish page visits from meaningful browsing.
+  var milestones = [25, 50, 75, 90];
+  var reached = Object.create(null);
+  var scrollQueued = false;
+  function checkScrollDepth() {
+    scrollQueued = false;
+    var doc = document.documentElement;
+    var maxScroll = Math.max(1, doc.scrollHeight - window.innerHeight);
+    var depth = Math.round((window.scrollY / maxScroll) * 100);
+    milestones.forEach(function (point) {
+      if (depth >= point && !reached[point]) {
+        reached[point] = true;
+        sendEvent("scroll_depth", { percent_scrolled: point });
+      }
+    });
+  }
+  window.addEventListener("scroll", function () {
+    if (scrollQueued) return;
+    scrollQueued = true;
+    window.requestAnimationFrame(checkScrollDepth);
+  }, { passive: true });
 })();
