@@ -552,11 +552,8 @@ class MainActivity:ComponentActivity(){
     settings.javaScriptEnabled=true
     settings.domStorageEnabled=true
     settings.mediaPlaybackRequiresUserGesture=false
-    // Movie providers open ad popups while the actual video remains in the iframe.
-    // Keep popup windows from covering the movie surface; preserve live-TV behavior.
-    val moviePlayerSurface=assetName=="player.html"
-    settings.javaScriptCanOpenWindowsAutomatically=!moviePlayerSurface
-    settings.setSupportMultipleWindows(!moviePlayerSurface)
+    settings.javaScriptCanOpenWindowsAutomatically=true
+    settings.setSupportMultipleWindows(true)
     settings.loadsImagesAutomatically=true
     settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
     settings.cacheMode=WebSettings.LOAD_DEFAULT
@@ -608,8 +605,10 @@ class MainActivity:ComponentActivity(){
     settings.javaScriptEnabled=true
     settings.domStorageEnabled=true
     settings.mediaPlaybackRequiresUserGesture=false
-    settings.javaScriptCanOpenWindowsAutomatically=true
-    settings.setSupportMultipleWindows(true)
+    // Block provider ad popups only on the movie/episode surface.
+    val moviePlayerSurface=assetName=="player.html"
+    settings.javaScriptCanOpenWindowsAutomatically=!moviePlayerSurface
+    settings.setSupportMultipleWindows(!moviePlayerSurface)
     settings.loadsImagesAutomatically=true
     settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
     settings.cacheMode=WebSettings.LOAD_DEFAULT
