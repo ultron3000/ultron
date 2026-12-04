@@ -199,19 +199,23 @@ class MainActivity:ComponentActivity(){
   }
  }
  private fun resolveSource(raw:JSONObject):String{
-  fun from(value:Any?):String=when(value){
-   is String->value.trim()
-   is JSONObject->{
-    val keys=listOf("high","mpd","dash","manifest","url","m3u8","hls","src","file","stream","playback","embed","iframe","link","streamUrl","playbackUrl")
-    keys.firstNotNullOfOrNull{k->value.optString(k,"").trim().takeIf{it.startsWith("http://",true)||it.startsWith("https://",true)}}
-     ?:value.keys().asSequence().mapNotNull{k->value.optString(k,"").trim().takeIf{it.startsWith("http://",true)||it.startsWith("https://",true)}}.firstOrNull().orEmpty()
+  val preferredKeys=listOf("mpd","dash","manifest","high","medium","low","m3u8","hls","url","src","file","stream","playback","embed","iframe","link","streamUrl","playbackUrl")
+  val containerKeys=listOf("video","stream","playback","source","streamUrl","playbackUrl","stream_url","playback_url","src","url","href","link","embed","iframe","file","fileUrl")
+  fun valid(value:String):String=value.trim().takeIf{it.startsWith("http://",true)||it.startsWith("https://",true)}.orEmpty()
+  fun find(value:Any?,depth:Int=0):String{
+   if(depth>6)return ""
+   return when(value){
+    is String->valid(value)
+    is JSONObject->{
+     for(key in preferredKeys){val found=find(value.opt(key),depth+1);if(found.isNotBlank())return found}
+     for(key in value.keys().asSequence().toList()){val found=find(value.opt(key),depth+1);if(found.isNotBlank())return found}
+     ""
+    }
+    is JSONArray->{for(i in 0 until value.length()){val found=find(value.opt(i),depth+1);if(found.isNotBlank())return found};""}
+    else->""
    }
-   else->""
   }
-  for(key in listOf("video","stream","playback","source","streamUrl","playbackUrl","stream_url","playback_url","src","url","href","link","embed","iframe","file","fileUrl")){
-   val value=from(raw.opt(key))
-   if(value.isNotBlank())return value
-  }
+  for(key in containerKeys){val found=find(raw.opt(key));if(found.isNotBlank()&&found!="00")return found}
   return ""
  }
  private fun play(m:Media){
@@ -559,8 +563,26 @@ class MainActivity:ComponentActivity(){
     CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
     webViewClient=object:WebViewClient(){
      override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest?):Boolean{
-      val scheme=request?.url?.scheme?.lowercase(Locale.ROOT).orEmpty()
-      return scheme.isNotBlank()&&scheme !in setOf("http","https","about","blob","data","javascript")
+      val target=request?.url
+      val scheme=target?.scheme?.lowercase(Locale.ROOT).orEmpty()
+      val blocked=scheme.isNotBlank()&&scheme !in setOf("http","https","about","blob","data","javascript")
+      if(blocked)android.util.Log.w("CloudTVPlayer","Blocked unsupported navigation: "+target)
+      return blocked
+     }
+     override fun onReceivedError(view:WebView?,request:WebResourceRequest?,error:WebResourceError?){
+      if(request?.isForMainFrame==true)android.util.Log.e("CloudTVPlayer","Main-frame load failed: "+request.url+" code="+error?.errorCode+" description="+error?.description)
+     }
+     override fun onReceivedHttpError(view:WebView?,request:WebResourceRequest?,response:WebResourceResponse?){
+      if(request?.isForMainFrame==true||(response?.statusCode ?: 0) in 400..599)android.util.Log.e("CloudTVPlayer","HTTP "+response?.statusCode+" "+request?.url)
+     }
+     override fun onReceivedSslError(view:WebView?,handler:android.webkit.SslErrorHandler?,error:android.net.http.SslError?){
+      android.util.Log.e("CloudTVPlayer","SSL error: "+error)
+      handler?.cancel()
+     }
+     override fun onRenderProcessGone(view:WebView?,detail:RenderProcessGoneDetail?):Boolean{
+      android.util.Log.e("CloudTVPlayer","WebView renderer terminated; didCrash="+detail?.didCrash())
+      return true
+     }
      }
      override fun onRenderProcessGone(view:WebView?,detail:RenderProcessGoneDetail?):Boolean{return true}
     }
