@@ -552,8 +552,11 @@ class MainActivity:ComponentActivity(){
     settings.javaScriptEnabled=true
     settings.domStorageEnabled=true
     settings.mediaPlaybackRequiresUserGesture=false
-    settings.javaScriptCanOpenWindowsAutomatically=true
-    settings.setSupportMultipleWindows(true)
+    // Movie providers open ad popups while the actual video remains in the iframe.
+    // Do not let those popups replace the visible player surface. Keep live-TV unchanged.
+    val moviePlayerSurface=assetName=="player.html"
+    settings.javaScriptCanOpenWindowsAutomatically=!moviePlayerSurface
+    settings.setSupportMultipleWindows(!moviePlayerSurface)
     settings.loadsImagesAutomatically=true
     settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
     settings.cacheMode=WebSettings.LOAD_DEFAULT
@@ -650,6 +653,10 @@ class MainActivity:ComponentActivity(){
      // WebView does not display that window automatically. Attach it over the player
      // surface instead of silently discarding it or creating an unattached popup.
      override fun onCreateWindow(view:WebView?,isDialog:Boolean,isUserGesture:Boolean,resultMsg:android.os.Message?):Boolean{
+      if(moviePlayerSurface){
+       android.util.Log.w("CloudTVPlayer","Blocked provider popup (likely ad) so it cannot cover the active movie/episode player")
+       return false
+      }
       val host=mainPlayerWebView.parent as? ViewGroup ?: return false
       val popup=WebView(ctx)
       providerPopup?.let{old->(old.parent as? ViewGroup)?.removeView(old);old.destroy()}
