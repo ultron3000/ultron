@@ -605,10 +605,12 @@ class MainActivity:ComponentActivity(){
     settings.javaScriptEnabled=true
     settings.domStorageEnabled=true
     settings.mediaPlaybackRequiresUserGesture=false
-    // Block provider ad popups only on the movie/episode surface.
+    // Providers such as TurboEmbed and Mega may open their playback surface
+    // in a user-initiated window. Route those windows through onCreateWindow;
+    // that callback rejects non-user-initiated popups on the movie surface.
     val moviePlayerSurface=assetName=="player.html"
-    settings.javaScriptCanOpenWindowsAutomatically=!moviePlayerSurface
-    settings.setSupportMultipleWindows(!moviePlayerSurface)
+    settings.javaScriptCanOpenWindowsAutomatically=true
+    settings.setSupportMultipleWindows=true
     settings.loadsImagesAutomatically=true
     settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
     settings.cacheMode=WebSettings.LOAD_DEFAULT
@@ -666,7 +668,8 @@ class MainActivity:ComponentActivity(){
       popup.settings.domStorageEnabled=true
       popup.settings.mediaPlaybackRequiresUserGesture=false
       popup.settings.javaScriptCanOpenWindowsAutomatically=true
-      popup.settings.setSupportMultipleWindows(true)
+      // Keep any follow-up target=_blank navigation inside this provider surface.
+      popup.settings.setSupportMultipleWindows(false)
       popup.settings.loadsImagesAutomatically=true
       popup.settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
       popup.settings.userAgentString=mainPlayerWebView.settings.userAgentString
