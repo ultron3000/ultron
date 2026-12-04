@@ -2,10 +2,14 @@ name: Build Cloud TV Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - main
       - cloudtv-android-app
+      - cloudtv-unified-playback
     paths:
       - "android/**"
       - "cloudtv-app-catalogue.json"
@@ -94,6 +98,7 @@ jobs:
           retention-days: 30
 
       - name: Publish app release and update manifest
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STABLE_SIGNING: ${{ steps.signing.outputs.configured }}
@@ -103,9 +108,10 @@ jobs:
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           gh release view cloudtv-android-latest >/dev/null 2>&1 || gh release create cloudtv-android-latest --title "Cloud TV Android Updates" --notes "Official Cloud TV Android app updates."
           gh release upload cloudtv-android-latest "$APK#cloudtv-android-debug.apk" --clobber
-          # Rebase on the latest main before reading/writing the shared update manifest.
+          # Publishing is main-only; PR builds only upload their APK artifact.
           git fetch origin main
-          git rebase origin/main
+          git checkout main
+          git pull --ff-only origin main
           PREVIOUS_STABLE=$(python3 -c "import json; print(str(json.load(open('android-update.json')).get('stableSigning',False)).lower())" 2>/dev/null || echo false)
           if [ "$STABLE_SIGNING" = "true" ] && [ "$PREVIOUS_STABLE" = "true" ]; then
             INSTALL_MODE=in_place
@@ -119,11 +125,5 @@ jobs:
           git add android-update.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(android): publish app update manifest"
-            # Other Cloud TV automation may update main while this job runs; retry after rebasing.
-            for attempt in 1 2 3; do
-              if git push; then break; fi
-              if [ "$attempt" -eq 3 ]; then exit 1; fi
-              git fetch origin main
-              git rebase origin/main
-            done
+            git push origin main
           fi

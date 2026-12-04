@@ -318,7 +318,10 @@ const playbackModal = document.getElementById('playbackModal');
     function isMP4(url) { return /\.mp4($|\?)/i.test((url||'')); }
     function isHls(url) {
       if (!url) return false;
-      return /\.m3u8(?:$|\?)/i.test(url) || /index-/i.test(url) || /index.*\.txt/i.test(url) || /manifest|master/i.test(url);
+      // Catalogue providers may expose HLS as .m3u8 or as an index-*.txt manifest.
+      return /\.m3u8(?:$|[?#])/i.test(url) ||
+        /\/index-f\d+-v\d+-a\d+\.txt(?:$|[?#])/i.test(url) ||
+        /index-/i.test(url) || /manifest|master/i.test(url);
     }
     function isYouTube(url) {
       if (!url) return false;
@@ -375,7 +378,12 @@ const playbackModal = document.getElementById('playbackModal');
       resetPlayerContainer();
       showModal();
 
-      let src = (typeof movie.video === 'object' && movie.video !== null) ? (movie.video.high || Object.values(movie.video)[0]) : movie.video;
+      // Native Android resolution is authoritative when the playable URL is nested
+      // under stream/source/url rather than movie.video. Preserve video objects so
+      // the ClearKey DASH branch can still read mpd and key.
+      let src = movie._appResolvedUrl ||
+        ((typeof movie.video === 'object' && movie.video !== null) ? (movie.video.high || movie.video.m3u8 || movie.video.hls || movie.video.url || movie.video.src || Object.values(movie.video)[0]) : movie.video) ||
+        movie.url || movie.src || movie.file || movie.stream || movie.playbackUrl;
       if (!src) return;
 
     
