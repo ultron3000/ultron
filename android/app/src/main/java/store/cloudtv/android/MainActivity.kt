@@ -594,6 +594,11 @@ class MainActivity:ComponentActivity(){
   AndroidView(modifier=modifier,factory={ctx->
    // One-shot payload delivery: provider iframe navigations must not reopen the modal.
    var playerPayloadDelivered=false
+   fun deliverPlayerPayload(target:WebView?){
+    if(playerPayloadDelivered)return
+    playerPayloadDelivered=true
+    target?.evaluateJavascript("(function(){try{var bin=atob('$"+"encoded');var pct='';for(var i=0;i<bin.length;i++){pct+='%'+('0'+bin.charCodeAt(i).toString(16)).slice(-2)}var payload=JSON.parse(decodeURIComponent(pct));window.__CLOUD_TV_PENDING_PAYLOAD=payload;var attempts=0;function deliver(){if(window.CloudPlayer&&typeof window.CloudPlayer.open==='function'){var pending=window.__CLOUD_TV_PENDING_PAYLOAD;window.__CLOUD_TV_PENDING_PAYLOAD=null;window.CloudPlayer.open(pending);return}if(++attempts<100){setTimeout(deliver,100)}else{if(window.__CLOUD_TV_SHOW_ERROR)window.__CLOUD_TV_SHOW_ERROR('Player script did not initialise after page commit.');}}deliver()}catch(e){if(window.__CLOUD_TV_SHOW_ERROR)window.__CLOUD_TV_SHOW_ERROR('Payload handoff failed: '+String(e));}})()",null)
+   }
    WebView(ctx).apply{
     setBackgroundColor(android.graphics.Color.BLACK)
     setLayerType(View.LAYER_TYPE_HARDWARE,null)
@@ -610,11 +615,8 @@ class MainActivity:ComponentActivity(){
     CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
     addJavascriptInterface(object{ @JavascriptInterface fun closePlayer(){runOnUiThread{close()}} },"CloudTvNative")
     webViewClient=object:WebViewClient(){
-     override fun onPageFinished(view:WebView?,pageUrl:String?){
-      if(playerPayloadDelivered)return
-      playerPayloadDelivered=true
-      view?.evaluateJavascript("(function(){try{var bin=atob('$encoded');var pct='';for(var i=0;i<bin.length;i++){pct+='%'+('0'+bin.charCodeAt(i).toString(16)).slice(-2)}var payload=JSON.parse(decodeURIComponent(pct));window.__CLOUD_TV_PENDING_PAYLOAD=payload;var attempts=0;function deliver(){if(window.CloudPlayer&&typeof window.CloudPlayer.open==='function'){var pending=window.__CLOUD_TV_PENDING_PAYLOAD;window.__CLOUD_TV_PENDING_PAYLOAD=null;window.CloudPlayer.open(pending);return}if(++attempts<40){setTimeout(deliver,100)}else{var d=document.getElementById('cloudtv-player-init-error');if(d)d.textContent='Player could not initialise. Check your connection and try again.'}}deliver()}catch(e){var d=document.getElementById('cloudtv-player-init-error');if(d)d.textContent='Player initialisation error: '+String(e)}})()",null)
-     }
+     override fun onPageCommitVisible(view:WebView?,pageUrl:String?){deliverPlayerPayload(view)}
+     override fun onPageFinished(view:WebView?,pageUrl:String?){deliverPlayerPayload(view)}
      override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest?):Boolean{
       val target=request?.url
       val scheme=target?.scheme?.lowercase(Locale.ROOT).orEmpty()
