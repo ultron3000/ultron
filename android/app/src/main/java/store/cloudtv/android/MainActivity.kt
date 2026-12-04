@@ -701,18 +701,30 @@ body{display:flex;align-items:center;justify-content:center}
     CookieManager.getInstance().setAcceptCookie(true)
     CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
     addJavascriptInterface(object{ @JavascriptInterface fun closePlayer(){runOnUiThread{close()}} },"CloudTvNative")
+    val providerMainWebView=this
     webViewClient=object:WebViewClient(){
      override fun onPageCommitVisible(view:WebView?,pageUrl:String?){deliverPlayerPayload(view)}
      override fun onPageFinished(view:WebView?,pageUrl:String?){deliverPlayerPayload(view)}
      override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest?):Boolean{
       val target=request?.url
       val scheme=target?.scheme?.lowercase(Locale.ROOT).orEmpty()
+      val targetHost=target?.host?.lowercase(Locale.ROOT).orEmpty()
+      val providerHost=runCatching{Uri.parse(directUrl.orEmpty()).host?.lowercase(Locale.ROOT).orEmpty()}.getOrDefault("")
+      val sameProviderHost=providerHost.isNotBlank()&&(targetHost==providerHost||targetHost.endsWith("."+providerHost))
       val blockedScheme=scheme.isNotBlank()&&scheme !in setOf("http","https","about","blob","data","javascript")
-      // A provider/ad redirect must not navigate the wrapper WebView away from
-      // the player. The actual provider remains inside its iframe (subframe).
+      // TurboEmbed's real play action can open its own player window. Allow that
+      // same-provider window, but reject off-site ad redirects/popups.
       val blockedProviderRedirect=providerSurface && request?.isForMainFrame==true &&
-       scheme in setOf("http","https") && target?.host?.lowercase(Locale.ROOT)!="cloudtv.store"
+       scheme in setOf("http","https") && targetHost!="cloudtv.store" && !sameProviderHost
       if(blockedScheme||blockedProviderRedirect)android.util.Log.w("CloudTVPlayer","Blocked player navigation: "+target)
+      if(blockedProviderRedirect && view!==providerMainWebView){
+       view?.post{
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.stopLoading()
+        view.destroy()
+        providerMainWebView.visibility=View.VISIBLE
+       }
+      }
       return blockedScheme||blockedProviderRedirect
      }
      override fun onReceivedError(view:WebView?,request:WebResourceRequest?,error:WebResourceError?){
@@ -741,15 +753,10 @@ body{display:flex;align-items:center;justify-content:center}
      // WebView does not display that window automatically. Attach it over the player
      // surface instead of silently discarding it or creating an unattached popup.
      override fun onCreateWindow(view:WebView?,isDialog:Boolean,isUserGesture:Boolean,resultMsg:android.os.Message?):Boolean{
-      // MEGA/TurboEmbed/YouTube are already loaded in the primary iframe.
-      // Reject every target=_blank/window.open request here: these are ad popups,
-      // not the video surface, and must never cover or replace the real player.
-      if(providerSurface){
-       android.util.Log.i("CloudTVPlayer","Blocked provider ad popup")
-       return false
-      }
-      // Keep the existing movie.html provider-popup behavior unchanged.
-      // WebView may then report isUserGesture=false; allow it on provider/live surfaces.
+      // Provider players such as TurboEmbed use a same-provider window for the
+      // actual playback after their click-through gate. Route that window into
+      // the visible player area; shouldOverrideUrlLoading rejects off-site ads.
+      // Keep the existing movie.html popup behavior unchanged.
       if(moviePlayerSurface && !isUserGesture){
        android.util.Log.w("CloudTVPlayer","Blocked popup from internal movie wrapper")
        return false
