@@ -554,6 +554,16 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
 <meta name="twitter:image" content="https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Cloud TV Movie Player","description":"Browse Cloud TV Movie Player on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.","url":"https://cloudtv.store/android/app/src/main/assets/player.html","inLanguage":"en","isPartOf":{"@type":"WebSite","name":"Cloud TV","url":"https://cloudtv.store/"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png"}}</script>
 </head><body>
+<div id="cloudtv-player-init-error" role="status" aria-live="polite" style="display:none;position:fixed;z-index:2147483647;inset:auto 12px 12px 12px;padding:12px 14px;border:1px solid #f59e0b;border-radius:10px;background:#111827;color:#fff;font:13px/1.45 system-ui;box-shadow:0 8px 30px #000a"></div>
+<script>
+(function(){
+ const show=function(message){const box=document.getElementById('cloudtv-player-init-error');if(!box)return;box.textContent='Cloud TV player: '+String(message||'Unknown playback error').slice(0,260);box.style.display='block';};
+ window.__CLOUD_TV_SHOW_ERROR=show;
+ window.addEventListener('error',function(e){show((e.message||'JavaScript error')+(e.filename?' · '+e.filename.split('/').pop()+':'+e.lineno:''));});
+ window.addEventListener('unhandledrejection',function(e){show('Player startup failed · '+(e.reason&&e.reason.message?e.reason.message:e.reason||'Promise rejected'));});
+ document.addEventListener('error',function(e){if(e.target&&e.target.tagName==='VIDEO')show('Video error · code '+(e.target.error?e.target.error.code:'unknown'));},true);
+})();
+</script>
 <!-- Modal Player -->
 <div id="playbackModal" class="modal-backdrop" aria-hidden="true">
   <div class="modal-card" role="dialog" aria-modal="true">
@@ -730,6 +740,11 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
     document.getElementById("nextBtn").addEventListener("click", () => {
       if (currentMovieIndex < movies.length - 1) openPlayer(currentMovieIndex + 1);
     });
-window.CloudPlayer={open(data){movies=Array.isArray(data.list)?data.list:(data.item?[data.item]:[]);currentMovieIndex=Number(data.index)||0;if(movies.length)openPlayer(currentMovieIndex);}};
+window.CloudPlayer={open(data){
+ try{movies=Array.isArray(data.list)?data.list:(data.item?[data.item]:[]);currentMovieIndex=Number(data.index)||0;
+ if(!movies.length){window.__CLOUD_TV_SHOW_ERROR&&window.__CLOUD_TV_SHOW_ERROR('No playable media item reached the player.');return;}
+ const box=document.getElementById('cloudtv-player-init-error');if(box)box.style.display='none';openPlayer(currentMovieIndex);
+ }catch(error){window.__CLOUD_TV_SHOW_ERROR&&window.__CLOUD_TV_SHOW_ERROR(error&&error.message||error);}
+}};
 if(window.__CLOUD_TV_PENDING_PAYLOAD){const pending=window.__CLOUD_TV_PENDING_PAYLOAD;window.__CLOUD_TV_PENDING_PAYLOAD=null;window.CloudPlayer.open(pending);}
 </script></body></html>
