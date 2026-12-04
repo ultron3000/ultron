@@ -651,6 +651,7 @@ class MainActivity:ComponentActivity(){
      // Some movie providers launch the actual stream with window.open/target=_blank.
      // WebView does not display that window automatically. Attach it over the player
      // surface instead of silently discarding it or creating an unattached popup.
+     override fun onCreateWindow(view:WebView?,isDialog:Boolean,isUserGesture:Boolean,resultMsg:android.os.Message?):Boolean{
       if(moviePlayerSurface && !isUserGesture){
        android.util.Log.w("CloudTVPlayer","Blocked non-user-initiated provider popup")
        return false
