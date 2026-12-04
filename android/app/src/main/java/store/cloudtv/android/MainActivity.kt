@@ -561,24 +561,25 @@ class MainActivity:ComponentActivity(){
    host=="youtube.com"||host.endsWith(".youtube.com")||host=="youtu.be"||host=="youtube-nocookie.com"||host.endsWith(".youtube-nocookie.com")->"YouTube"
    else->"Cloud TV"
   }
+  // Match the proven player-wrapper used by spiderman.html: one 16:9 iframe,
+  // full width on phones, capped on desktop, with no extra player/popup layer.
   return """<!doctype html>
 <html><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="referrer" content="origin">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;width:100%;height:100%;min-height:100%;overflow:hidden;background:#000}
-.stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000}
-.frame{position:relative;width:100vw;aspect-ratio:16/9;max-height:100dvh;background:#000;overflow:hidden}
-iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#000}
-@media (orientation:landscape){.frame{width:min(100vw,177.78dvh);max-height:100dvh}}
+body{display:flex;align-items:center;justify-content:center}
+.player-wrapper{position:relative;width:100%;max-width:960px;aspect-ratio:16/9;max-height:100vh;background:#000;overflow:hidden}
+.player-wrapper iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#000}
 </style></head><body>
-<main class="stage"><div class="frame">
+<div class="player-wrapper">
 <iframe src="$safe" title="$provider video player"
- allow="autoplay; encrypted-media; picture-in-picture; fullscreen; web-share"
- allowfullscreen webkitallowfullscreen referrerpolicy="origin"></iframe>
-</div></main>
+ allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+ allowfullscreen webkitallowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+</div>
 </body></html>"""
  }
  private fun isExternalPlayerSource(value:String):Boolean{
@@ -687,11 +688,12 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;b
     settings.javaScriptEnabled=true
     settings.domStorageEnabled=true
     settings.mediaPlaybackRequiresUserGesture=false
-    // Block provider ad popups only on the movie/episode surface.
+    // Provider embeds must remain in the visible iframe. Never let ad scripts
+    // spawn a second WebView or replace the player with a popup.
     val moviePlayerSurface=assetName=="player.html"
     val providerSurface=directUrl!=null
-    settings.javaScriptCanOpenWindowsAutomatically=providerSurface || !moviePlayerSurface
-    settings.setSupportMultipleWindows(providerSurface || !moviePlayerSurface)
+    settings.javaScriptCanOpenWindowsAutomatically=!providerSurface && !moviePlayerSurface
+    settings.setSupportMultipleWindows=providerSurface || !moviePlayerSurface
     settings.loadsImagesAutomatically=true
     settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
     settings.cacheMode=WebSettings.LOAD_DEFAULT
@@ -705,9 +707,13 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;b
      override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest?):Boolean{
       val target=request?.url
       val scheme=target?.scheme?.lowercase(Locale.ROOT).orEmpty()
-      val blocked=scheme.isNotBlank()&&scheme !in setOf("http","https","about","blob","data","javascript")
-      if(blocked)android.util.Log.w("CloudTVPlayer","Blocked unsupported navigation: "+target)
-      return blocked
+      val blockedScheme=scheme.isNotBlank()&&scheme !in setOf("http","https","about","blob","data","javascript")
+      // A provider/ad redirect must not navigate the wrapper WebView away from
+      // the player. The actual provider remains inside its iframe (subframe).
+      val blockedProviderRedirect=providerSurface && request?.isForMainFrame==true &&
+       scheme in setOf("http","https") && target?.host?.lowercase(Locale.ROOT)!="cloudtv.store"
+      if(blockedScheme||blockedProviderRedirect)android.util.Log.w("CloudTVPlayer","Blocked player navigation: "+target)
+      return blockedScheme||blockedProviderRedirect
      }
      override fun onReceivedError(view:WebView?,request:WebResourceRequest?,error:WebResourceError?){
       if(request?.isForMainFrame==true)android.util.Log.e("CloudTVPlayer","Main-frame load failed: "+request.url+" code="+error?.errorCode+" description="+error?.description)
@@ -735,6 +741,13 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;b
      // WebView does not display that window automatically. Attach it over the player
      // surface instead of silently discarding it or creating an unattached popup.
      override fun onCreateWindow(view:WebView?,isDialog:Boolean,isUserGesture:Boolean,resultMsg:android.os.Message?):Boolean{
+      // MEGA/TurboEmbed/YouTube are already loaded in the primary iframe.
+      // Reject every target=_blank/window.open request here: these are ad popups,
+      // not the video surface, and must never cover or replace the real player.
+      if(providerSurface || moviePlayerSurface){
+       android.util.Log.i("CloudTVPlayer","Blocked provider/player popup")
+       return false
+      }
       // Provider pages can open the actual player asynchronously after a user tap.
       // WebView may then report isUserGesture=false; allow it on provider/live surfaces.
       if(moviePlayerSurface && !isUserGesture){
