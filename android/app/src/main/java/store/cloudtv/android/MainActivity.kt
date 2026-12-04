@@ -554,19 +554,31 @@ class MainActivity:ComponentActivity(){
  }
  private fun providerEmbedHtml(value:String):String{
   val safe=value.replace("&","&amp;").replace("\"","&quot;").replace("<","&lt;").replace(">","&gt;")
+  val host=runCatching{Uri.parse(value).host?.lowercase(Locale.ROOT).orEmpty()}.getOrDefault("")
+  val provider=when{
+   host=="mega.nz"||host.endsWith(".mega.nz")||host=="mega.co.nz"||host.endsWith(".mega.co.nz")->"MEGA"
+   host=="turboembed.com"||host.endsWith(".turboembed.com")->"TurboEmbed"
+   host=="youtube.com"||host.endsWith(".youtube.com")||host=="youtu.be"||host=="youtube-nocookie.com"||host.endsWith(".youtube-nocookie.com")->"YouTube"
+   else->"Cloud TV"
+  }
   return """<!doctype html>
 <html><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="referrer" content="origin">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;width:100%;height:100%;min-height:100%;overflow:hidden;background:#000}
-iframe{position:absolute;top:0;left:0;width:100%;height:100%;min-height:100%;border:0;display:block;background:#000}
+.stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000}
+.frame{position:relative;width:100vw;aspect-ratio:16/9;max-height:100dvh;background:#000;overflow:hidden}
+iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#000}
+@media (orientation:landscape){.frame{width:min(100vw,177.78dvh);max-height:100dvh}}
 </style></head><body>
-<iframe src="$safe" title="Cloud TV video player"
- allow="autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-read; clipboard-write"
- allowfullscreen webkitallowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+<main class="stage"><div class="frame">
+<iframe src="$safe" title="$provider video player"
+ allow="autoplay; encrypted-media; picture-in-picture; fullscreen; web-share"
+ allowfullscreen webkitallowfullscreen referrerpolicy="origin"></iframe>
+</div></main>
 </body></html>"""
  }
  private fun isExternalPlayerSource(value:String):Boolean{
@@ -608,7 +620,7 @@ iframe{position:absolute;top:0;left:0;width:100%;height:100%;min-height:100%;bor
   // Error 153 is returned when YouTube cannot identify the embedding client.
   // Provide a stable web origin and explicit widget referrer in the iframe URL.
   return "https://www.youtube.com/embed/"+Uri.encode(videoId)+
-   "?autoplay=1&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fcloudtv.store&widget_referrer=https%3A%2F%2Fcloudtv.store%2F"
+   "?autoplay=0&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fcloudtv.store&widget_referrer=https%3A%2F%2Fcloudtv.store%2F"
  }
 
  @Composable private fun AppTvSurface(channelTitle:String,modifier:Modifier,close:()->Unit){
