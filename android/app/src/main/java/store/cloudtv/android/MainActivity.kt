@@ -576,7 +576,7 @@ body{display:flex;align-items:center;justify-content:center}
 .player-wrapper iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#000}
 </style></head><body>
 <div class="player-wrapper">
-<iframe src="$safe" title="$provider video player"
+<iframe src="$safe" title="$provider video player" width="100%" height="100%" frameborder="0"
  allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
  allowfullscreen webkitallowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
 </div>
