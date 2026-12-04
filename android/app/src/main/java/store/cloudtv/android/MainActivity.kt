@@ -654,8 +654,11 @@ class MainActivity:ComponentActivity(){
      // WebView does not display that window automatically. Attach it over the player
      // surface instead of silently discarding it or creating an unattached popup.
      override fun onCreateWindow(view:WebView?,isDialog:Boolean,isUserGesture:Boolean,resultMsg:android.os.Message?):Boolean{
-      if(moviePlayerSurface && !isUserGesture){
-       android.util.Log.w("CloudTVPlayer","Blocked non-user-initiated provider popup")
+      // Provider players frequently open the real stream asynchronously after
+      // the initial tap, so WebView may report isUserGesture=false even for a
+      // playback flow initiated by the user. Do not reject those windows here.
+      if(!moviePlayerSurface){
+       android.util.Log.w("CloudTVPlayer","Ignoring popup outside the movie player surface")
        return false
       }
       val host=mainPlayerWebView.parent as? ViewGroup ?: return false
