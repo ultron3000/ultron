@@ -538,7 +538,26 @@ class MainActivity:ComponentActivity(){
     JSONObject().put("mode","movie").put("item",raw).put("index",0).put("list",JSONArray().put(raw)).toString()
    }
   }
-  AppPlayerSurface(payload,Modifier.fillMaxSize(),close,if(liveMode) "live-player.html" else "player.html")
+  val providerUrl=url?.takeIf{isExternalPlayerSource(it)}
+  if(providerUrl!=null){
+   Box(Modifier.fillMaxSize().background(Color.Black)){
+    AppPlayerSurface("",Modifier.fillMaxSize(),close,"provider",providerUrl)
+    IconButton(onClick=close,modifier=Modifier.align(Alignment.TopEnd).padding(10.dp).background(Color(0xCC101827),RoundedCornerShape(50))){
+     Icon(Icons.Default.Close,contentDescription="Close player",tint=Color.White)
+    }
+   }
+  }else{
+   // All direct HLS, DASH, MP4 and future media formats use the same
+   // playback engine already used by the live-TV player.
+   AppPlayerSurface(payload,Modifier.fillMaxSize(),close,"live-player.html")
+  }
+ }
+ private fun isExternalPlayerSource(value:String):Boolean{
+  val host=runCatching{Uri.parse(value).host?.lowercase(Locale.ROOT).orEmpty()}.getOrDefault("")
+  return host=="mega.nz"||host.endsWith(".mega.nz")||host=="mega.co.nz"||host.endsWith(".mega.co.nz")||
+   host=="turboembed.com"||host.endsWith(".turboembed.com")||
+   host=="youtube.com"||host.endsWith(".youtube.com")||host=="youtu.be"||
+   host=="youtube-nocookie.com"||host.endsWith(".youtube-nocookie.com")
  }
 
  @Composable private fun AppTvSurface(channelTitle:String,modifier:Modifier,close:()->Unit){
@@ -589,13 +608,13 @@ class MainActivity:ComponentActivity(){
   },onRelease={it.stopLoading();it.loadUrl("about:blank");it.destroy()})
  }
 
- @Composable private fun AppPlayerSurface(payload:String,modifier:Modifier,close:()->Unit,assetName:String="player.html"){
+ @Composable private fun AppPlayerSurface(payload:String,modifier:Modifier,close:()->Unit,assetName:String="player.html",directUrl:String?=null){
   val encoded=remember(payload){android.util.Base64.encodeToString(payload.toByteArray(Charsets.UTF_8),android.util.Base64.NO_WRAP)}
   AndroidView(modifier=modifier,factory={ctx->
    // One-shot payload delivery: provider iframe navigations must not reopen the modal.
    var playerPayloadDelivered=false
    fun deliverPlayerPayload(target:WebView?){
-    if(playerPayloadDelivered)return
+    if(playerPayloadDelivered||directUrl!=null)return
     playerPayloadDelivered=true
     target?.evaluateJavascript("(function(){try{var bin=atob('$encoded');var pct='';for(var i=0;i<bin.length;i++){pct+='%'+('0'+bin.charCodeAt(i).toString(16)).slice(-2)}var payload=JSON.parse(decodeURIComponent(pct));window.__CLOUD_TV_PENDING_PAYLOAD=payload;var attempts=0;function deliver(){if(window.CloudPlayer&&typeof window.CloudPlayer.open==='function'){var pending=window.__CLOUD_TV_PENDING_PAYLOAD;window.__CLOUD_TV_PENDING_PAYLOAD=null;window.CloudPlayer.open(pending);return}if(++attempts<100){setTimeout(deliver,100)}else{if(window.__CLOUD_TV_SHOW_ERROR)window.__CLOUD_TV_SHOW_ERROR('Player script did not initialise after page commit.');}}deliver()}catch(e){if(window.__CLOUD_TV_SHOW_ERROR)window.__CLOUD_TV_SHOW_ERROR('Payload handoff failed: '+String(e));}})()",null)
    }
@@ -607,8 +626,9 @@ class MainActivity:ComponentActivity(){
     settings.mediaPlaybackRequiresUserGesture=false
     // Block provider ad popups only on the movie/episode surface.
     val moviePlayerSurface=assetName=="player.html"
-    settings.javaScriptCanOpenWindowsAutomatically=!moviePlayerSurface
-    settings.setSupportMultipleWindows(!moviePlayerSurface)
+    val providerSurface=directUrl!=null
+    settings.javaScriptCanOpenWindowsAutomatically=providerSurface || !moviePlayerSurface
+    settings.setSupportMultipleWindows(providerSurface || !moviePlayerSurface)
     settings.loadsImagesAutomatically=true
     settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
     settings.cacheMode=WebSettings.LOAD_DEFAULT
@@ -652,8 +672,10 @@ class MainActivity:ComponentActivity(){
      // WebView does not display that window automatically. Attach it over the player
      // surface instead of silently discarding it or creating an unattached popup.
      override fun onCreateWindow(view:WebView?,isDialog:Boolean,isUserGesture:Boolean,resultMsg:android.os.Message?):Boolean{
+      // Provider pages can open the actual player asynchronously after a user tap.
+      // WebView may then report isUserGesture=false; allow it on provider/live surfaces.
       if(moviePlayerSurface && !isUserGesture){
-       android.util.Log.w("CloudTVPlayer","Blocked non-user-initiated provider popup")
+       android.util.Log.w("CloudTVPlayer","Blocked popup from internal movie wrapper")
        return false
       }
       val host=mainPlayerWebView.parent as? ViewGroup ?: return false
@@ -720,8 +742,13 @@ class MainActivity:ComponentActivity(){
       window.decorView.systemUiVisibility=previousSystemUiVisibility
      }
     }
-    val playerHtml=ctx.assets.open(assetName).bufferedReader().use{it.readText()}
-    loadDataWithBaseURL("https://cloudtv.store/movies.html","$playerHtml","text/html","UTF-8",null)
+    if(directUrl!=null){
+     android.util.Log.i("CloudTVPlayer","Opening provider page directly: "+runCatching{Uri.parse(directUrl).host}.getOrNull())
+     loadUrl(directUrl)
+    }else{
+     val playerHtml=ctx.assets.open(assetName).bufferedReader().use{it.readText()}
+     loadDataWithBaseURL("https://cloudtv.store/movies.html","$playerHtml","text/html","UTF-8",null)
+    }
    }
   },onRelease={it.stopLoading();it.loadUrl("about:blank");it.destroy()})
  }
@@ -733,7 +760,7 @@ class MainActivity:ComponentActivity(){
     Text("CLOUD TV PLAYER",Modifier.weight(1f),color=cyan,fontWeight=FontWeight.Bold,fontSize=10.sp)
     IconButton(onClick=close){Icon(Icons.Default.Close,null,tint=Color.White)}
    }
-   AppPlayerSurface(payload,Modifier.fillMaxWidth().weight(1f),close)
+   AppPlayerSurface("",Modifier.fillMaxWidth().weight(1f),close,"provider",videoUrl)
   }
  }
 
