@@ -744,11 +744,11 @@ body{display:flex;align-items:center;justify-content:center}
       // MEGA/TurboEmbed/YouTube are already loaded in the primary iframe.
       // Reject every target=_blank/window.open request here: these are ad popups,
       // not the video surface, and must never cover or replace the real player.
-      if(providerSurface || moviePlayerSurface){
-       android.util.Log.i("CloudTVPlayer","Blocked provider/player popup")
+      if(providerSurface){
+       android.util.Log.i("CloudTVPlayer","Blocked provider ad popup")
        return false
       }
-      // Provider pages can open the actual player asynchronously after a user tap.
+      // Keep the existing movie.html provider-popup behavior unchanged.
       // WebView may then report isUserGesture=false; allow it on provider/live surfaces.
       if(moviePlayerSurface && !isUserGesture){
        android.util.Log.w("CloudTVPlayer","Blocked popup from internal movie wrapper")
