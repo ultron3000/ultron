@@ -562,10 +562,58 @@ class MainActivity:ComponentActivity(){
     CookieManager.getInstance().setAcceptCookie(true)
     CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
     webViewClient=object:WebViewClient(){
+     override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest?):Boolean{
+      val scheme=request?.url?.scheme?.lowercase(Locale.ROOT).orEmpty()
+      return scheme.isNotBlank()&&scheme !in setOf("http","https","about","blob","data","javascript")
+     }
+     override fun onRenderProcessGone(view:WebView?,detail:RenderProcessGoneDetail?):Boolean{return true}
+    }
+    webChromeClient=object:WebChromeClient(){
+     override fun onShowCustomView(view:View?,callback:CustomViewCallback?){
+      if(view==null)return
+      if(customPlayerView!=null){callback?.onCustomViewHidden();return}
+      customPlayerView=view;customPlayerCallback=callback;previousSystemUiVisibility=window.decorView.systemUiVisibility
+      (window.decorView as? ViewGroup)?.addView(view,ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
+      window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+     }
+     override fun onHideCustomView(){
+      (customPlayerView?.parent as? ViewGroup)?.removeView(customPlayerView)
+      customPlayerView=null;customPlayerCallback?.onCustomViewHidden();customPlayerCallback=null
+      window.decorView.systemUiVisibility=previousSystemUiVisibility
+     }
+    }
+    val tvHtml=ctx.assets.open("tv.html").bufferedReader().use{it.readText()}
+    // The base URL is the site root so the untouched tv.html resolves channels2.json correctly.
+    loadDataWithBaseURL("https://cloudtv.store/tv.html?channel=$encodedTitle",tvHtml,"text/html","UTF-8",null)
+   }
+  },onRelease={it.stopLoading();it.loadUrl("about:blank");it.destroy()})
+ }
+
+ @Composable private fun AppPlayerSurface(payload:String,modifier:Modifier,close:()->Unit,assetName:String="player.html"){
+  val encoded=remember(payload){android.util.Base64.encodeToString(payload.toByteArray(Charsets.UTF_8),android.util.Base64.NO_WRAP)}
+  AndroidView(modifier=modifier,factory={ctx->
+   // One-shot payload delivery: provider iframe navigations must not reopen the modal.
+   var playerPayloadDelivered=false
+   WebView(ctx).apply{
+    setBackgroundColor(android.graphics.Color.BLACK)
+    setLayerType(View.LAYER_TYPE_HARDWARE,null)
+    settings.javaScriptEnabled=true
+    settings.domStorageEnabled=true
+    settings.mediaPlaybackRequiresUserGesture=false
+    settings.javaScriptCanOpenWindowsAutomatically=true
+    settings.setSupportMultipleWindows(true)
+    settings.loadsImagesAutomatically=true
+    settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+    settings.cacheMode=WebSettings.LOAD_DEFAULT
+    settings.userAgentString=settings.userAgentString.replace("; wv","").replace("Version/4.0 ","")
+    CookieManager.getInstance().setAcceptCookie(true)
+    CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
+    addJavascriptInterface(object{ @JavascriptInterface fun closePlayer(){runOnUiThread{close()}} },"CloudTvNative")
+    webViewClient=object:WebViewClient(){
      override fun onPageFinished(view:WebView?,pageUrl:String?){
       if(playerPayloadDelivered)return
       playerPayloadDelivered=true
-      view?.evaluateJavascript("(function(){try{var bin=atob('$'+'encoded');var pct='';for(var i=0;i<bin.length;i++){pct+='%'+('0'+bin.charCodeAt(i).toString(16)).slice(-2)}var payload=JSON.parse(decodeURIComponent(pct));window.__CLOUD_TV_PENDING_PAYLOAD=payload;var attempts=0;function deliver(){if(window.CloudPlayer&&typeof window.CloudPlayer.open==='function'){var pending=window.__CLOUD_TV_PENDING_PAYLOAD;window.__CLOUD_TV_PENDING_PAYLOAD=null;window.CloudPlayer.open(pending);return}if(++attempts<40){setTimeout(deliver,100)}else{var d=document.getElementById('cloudtv-player-init-error');if(d)d.textContent='Player could not initialise. Check your connection and try again.'}}deliver()}catch(e){var d=document.getElementById('cloudtv-player-init-error');if(d)d.textContent='Player initialisation error: '+String(e)}})()",null)
+      view?.evaluateJavascript("(function(){try{var bin=atob('${'$'}encoded');var pct='';for(var i=0;i<bin.length;i++){pct+='%'+('0'+bin.charCodeAt(i).toString(16)).slice(-2)}var payload=JSON.parse(decodeURIComponent(pct));window.__CLOUD_TV_PENDING_PAYLOAD=payload;var attempts=0;function deliver(){if(window.CloudPlayer&&typeof window.CloudPlayer.open==='function'){var pending=window.__CLOUD_TV_PENDING_PAYLOAD;window.__CLOUD_TV_PENDING_PAYLOAD=null;window.CloudPlayer.open(pending);return}if(++attempts<40){setTimeout(deliver,100)}else{var d=document.getElementById('cloudtv-player-init-error');if(d)d.textContent='Player could not initialise. Check your connection and try again.'}}deliver()}catch(e){var d=document.getElementById('cloudtv-player-init-error');if(d)d.textContent='Player initialisation error: '+String(e)}})()",null)
      }
      override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest?):Boolean{
       val target=request?.url
