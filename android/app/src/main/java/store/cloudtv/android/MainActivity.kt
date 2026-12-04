@@ -538,7 +538,7 @@ class MainActivity:ComponentActivity(){
     JSONObject().put("mode","movie").put("item",raw).put("index",0).put("list",JSONArray().put(raw)).toString()
    }
   }
-  val providerUrl=url?.takeIf{isExternalPlayerSource(it)}
+  val providerUrl=url?.takeIf{isExternalPlayerSource(it)}?.let{normalizeProviderPlaybackUrl(it)}
   if(providerUrl!=null){
    Box(Modifier.fillMaxSize().background(Color.Black)){
     AppPlayerSurface("",Modifier.fillMaxSize(),close,"provider",providerUrl)
@@ -558,6 +558,20 @@ class MainActivity:ComponentActivity(){
    host=="turboembed.com"||host.endsWith(".turboembed.com")||
    host=="youtube.com"||host.endsWith(".youtube.com")||host=="youtu.be"||
    host=="youtube-nocookie.com"||host.endsWith(".youtube-nocookie.com")
+ }
+ private fun normalizeProviderPlaybackUrl(value:String):String{
+  val uri=runCatching{Uri.parse(value)}.getOrNull()?:return value
+  val host=uri.host?.lowercase(Locale.ROOT).orEmpty()
+  val youtube=host=="youtube.com"||host.endsWith(".youtube.com")||host=="youtu.be"||
+   host=="youtube-nocookie.com"||host.endsWith(".youtube-nocookie.com")
+  if(!youtube)return value
+  val segments=uri.pathSegments
+  val videoId=when{
+   host=="youtu.be"->segments.firstOrNull()
+   segments.firstOrNull() in setOf("embed","shorts","live","v")->segments.getOrNull(1)
+   else->uri.getQueryParameter("v")
+  }?.takeIf{it.isNotBlank()}?:return value
+  return "https://www.youtube.com/embed/"+Uri.encode(videoId)+"?autoplay=1&playsinline=1&rel=0"
  }
 
  @Composable private fun AppTvSurface(channelTitle:String,modifier:Modifier,close:()->Unit){
@@ -760,7 +774,7 @@ class MainActivity:ComponentActivity(){
     Text("CLOUD TV PLAYER",Modifier.weight(1f),color=cyan,fontWeight=FontWeight.Bold,fontSize=10.sp)
     IconButton(onClick=close){Icon(Icons.Default.Close,null,tint=Color.White)}
    }
-   AppPlayerSurface("",Modifier.fillMaxWidth().weight(1f),close,"provider",videoUrl)
+   AppPlayerSurface("",Modifier.fillMaxWidth().weight(1f),close,"provider",normalizeProviderPlaybackUrl(videoUrl))
   }
  }
 
