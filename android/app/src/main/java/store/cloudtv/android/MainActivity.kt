@@ -542,7 +542,6 @@ class MainActivity:ComponentActivity(){
   AndroidView(modifier=modifier,factory={ctx->
    // WebView may call onPageFinished again for provider iframe navigations.
    // Replaying the payload there destroys/reloads the iframe before it renders.
-   var playerPayloadDelivered=false
    WebView(ctx).apply{
     setBackgroundColor(android.graphics.Color.BLACK)
     setLayerType(View.LAYER_TYPE_HARDWARE,null)
@@ -589,6 +588,8 @@ class MainActivity:ComponentActivity(){
  @Composable private fun AppPlayerSurface(payload:String,modifier:Modifier,close:()->Unit,assetName:String="player.html"){
   val encoded=remember(payload){android.util.Base64.encodeToString(payload.toByteArray(Charsets.UTF_8),android.util.Base64.NO_WRAP)}
   AndroidView(modifier=modifier,factory={ctx->
+   // One-shot payload delivery: provider iframe navigations must not reopen the modal.
+   var playerPayloadDelivered=false
    WebView(ctx).apply{
     setBackgroundColor(android.graphics.Color.BLACK)
     setLayerType(View.LAYER_TYPE_HARDWARE,null)
@@ -611,7 +612,7 @@ class MainActivity:ComponentActivity(){
       playerPayloadDelivered=true
       // Queue the payload even if the player script has not finished initializing.
       // The local player consumes this value as soon as CloudPlayer is registered.
-      view?.evaluateJavascript("(function(){try{var bin=atob('$encoded');var pct='';for(var i=0;i<bin.length;i++){pct+='%'+('0'+bin.charCodeAt(i).toString(16)).slice(-2)}var payload=JSON.parse(decodeURIComponent(pct));window.__CLOUD_TV_PENDING_PAYLOAD=payload;if(window.CloudPlayer&&typeof window.CloudPlayer.open==='function'){window.CloudPlayer.open(payload);window.__CLOUD_TV_PENDING_PAYLOAD=null}else{document.body.innerHTML='<div style=\\\"background:#070a12;color:white;min-height:100vh;display:grid;place-items:center;font:16px sans-serif;padding:24px;text-align:center\\\">Cloud TV player script did not initialise.</div>'}}catch(e){document.body.innerHTML='<div style=\\\"background:#070a12;color:white;min-height:100vh;display:grid;place-items:center;font:16px sans-serif;padding:24px;text-align:center\\\">Player initialisation error: '+String(e)+'</div>';}})()",null)
+      view?.evaluateJavascript("(function(){try{var bin=atob('$encoded');var pct='';for(var i=0;i<bin.length;i++){pct+='%'+('0'+bin.charCodeAt(i).toString(16)).slice(-2)}var payload=JSON.parse(decodeURIComponent(pct));window.__CLOUD_TV_PENDING_PAYLOAD=payload;var attempts=0;function deliver(){if(window.CloudPlayer&&typeof window.CloudPlayer.open==='function'){var pending=window.__CLOUD_TV_PENDING_PAYLOAD;window.__CLOUD_TV_PENDING_PAYLOAD=null;window.CloudPlayer.open(pending);return}if(++attempts<40){setTimeout(deliver,100)}else{var d=document.getElementById('cloudtv-player-init-error');if(d)d.textContent='Player could not initialise. Check your connection and try again.'}}deliver()}catch(e){var d=document.getElementById('cloudtv-player-init-error');if(d)d.textContent='Player initialisation error: '+String(e)}})()",null)
      }
      override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest?):Boolean{
       val scheme=request?.url?.scheme?.lowercase(Locale.ROOT).orEmpty()
