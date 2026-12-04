@@ -534,7 +534,7 @@ class MainActivity:ComponentActivity(){
     // Some entries store the playable URL beside a non-empty video object; the web player
     // would otherwise select that object and resolve to a blank stream.
     raw.put("_appResolvedUrl",url?:resolveSource(raw))
-    raw    raw.put("title",m.title)
+    raw.put("title",m.title)
     JSONObject().put("mode","movie").put("item",raw).put("index",0).put("list",JSONArray().put(raw)).toString()
    }
   }
@@ -547,8 +547,8 @@ class MainActivity:ComponentActivity(){
     }
    }
   }else{
-   // All direct HLS, DASH, MP4 and future media formats use the same
-   // playback engine already used by the live-TV player.
+   // Use the same movie/episode modal player implementation as movies.html
+   // for direct HLS, DASH, MP4 and other supported media formats.
    AppPlayerSurface(payload,Modifier.fillMaxSize(),close,"player.html")
   }
  }
