@@ -619,7 +619,7 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
       const streamUrl = (typeof movie._appResolvedUrl === "string" && /^https?:/i.test(movie._appResolvedUrl))
         ? movie._appResolvedUrl
         : (typeof media === "object" && media !== null
-          ? (media.high || media.medium || media.low || media.mpd || Object.values(media).find(value => typeof value === "string" && /^https?:/i.test(value)) || "")
+          ? (media.high || media.mpd || Object.values(media).find(value => typeof value === "string" && /^https?:/i.test(value)) || "")
           : media);
 
       modalTitle.textContent = movie.title || "";
@@ -631,82 +631,87 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
 
       if (!streamUrl) {
         modalDesc.textContent += " · Video source not supplied";
+        window.__CLOUD_TV_SHOW_ERROR && window.__CLOUD_TV_SHOW_ERROR("No video source was supplied for " + (movie.title || "this item"));
         return;
       }
+
       const lower = String(streamUrl).toLowerCase();
       const video = document.getElementById("modalVideo");
-      const isHls = url => /\.m3u8($|\?)/i.test(url) || /index.*\.txt/i.test(url) || /manifest|master/i.test(url);
-      const isMp4 = url => /\.mp4($|\?)/i.test(url);
-      const isYouTube = /youtube\.com|youtu\.be|youtube-nocookie\.com/i.test(lower);
+      const mpd = (typeof media === "object" && media !== null && media.mpd)
+        ? media.mpd : (/\\.mpd(?:$|\\?)/i.test(streamUrl) ? streamUrl : "");
+      const isHls = /\\.m3u8(?:$|\\?)/i.test(streamUrl) || /index.*\\.txt/i.test(streamUrl) || /manifest|master/i.test(streamUrl);
+      const isYouTube = /youtube\\.com|youtu\\.be|youtube-nocookie\\.com/i.test(lower);
+      const isEmbed = /mega\\.nz|turboembed\\.com|lizer123\\.site|\\/embed\\//i.test(lower) ||
+        /waptv\\.wapka\\.xyz|tv4wab\\.pages\\.dev|trend48\\.st|24spn-webhost8\\.blogspot\\.com|livesportz\\.cfd|tvwap\\.pages\\.dev|sonucdn-v3\\.pages\\.dev|live4wab\\.pages\\.dev|joplay\\.lrl45\\.workers\\.dev|jiogo\\.pages\\.dev|tvgotk\\.wapka\\.site|dood|vidcdn|ok\\.ru|livecricketsl\\.cc\\.nf|streamtape\\.com|voe\\.sx|filemoon|mixdrop|dailymotion\\.com|drive\\.google\\.com/i.test(lower);
 
-      if (typeof media === "object" && media !== null && media.mpd && window.shaka) {
+      // Match movies.html: provider pages are embedded, but ordinary direct media
+      // URLs are assigned to the native HTML video element (not wrapped in an iframe).
+      if (isYouTube || isEmbed) {
+        let embedUrl = streamUrl;
+        if (isYouTube && /youtube\\.com\\/watch/i.test(lower)) {
+          try { const videoId = new URL(streamUrl).searchParams.get("v"); if (videoId) embedUrl = "https://www.youtube.com/embed/" + encodeURIComponent(videoId); } catch (_) {}
+        } else if (isYouTube && /youtu\\.be\\//i.test(lower)) {
+          try { const videoId = new URL(streamUrl).pathname.split("/").filter(Boolean)[0]; if (videoId) embedUrl = "https://www.youtube.com/embed/" + encodeURIComponent(videoId); } catch (_) {}
+        }
+        const iframe = document.createElement("iframe");
+        iframe.src = embedUrl;
+        iframe.title = "Cloud TV video player";
+        iframe.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+        iframe.allowFullscreen = true;
+        iframe.referrerPolicy = "strict-origin-when-cross-origin";
+        iframe.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0;background:#000";
+        playerWrapper.insertBefore(iframe, playerWrapper.firstChild);
+        if (video) video.remove();
+        return;
+      }
+
+      if (mpd && window.shaka && video) {
         try {
           currentShaka = new shaka.Player(video);
-          if (media.key) {
+          if (typeof media === "object" && media !== null && media.key) {
             const parts = media.key.split(":");
             if (parts.length === 2) currentShaka.configure({drm:{clearKeys:{[parts[0]]:parts[1]}}});
           }
-          await currentShaka.load(media.mpd);
-          video.play().catch(() => {});
+          await currentShaka.load(mpd);
+          video.play().catch(error => { window.__CLOUD_TV_SHOW_ERROR && window.__CLOUD_TV_SHOW_ERROR("DASH play request failed: " + (error.message || error)); });
           return;
         } catch (error) {
-          console.warn("DASH playback error", error);
-          modalDesc.textContent += " · Stream could not be loaded";
+          console.error("DASH playback failed", error);
+          modalDesc.textContent += " · DASH playback failed";
+          window.__CLOUD_TV_SHOW_ERROR && window.__CLOUD_TV_SHOW_ERROR("DASH load failed: " + (error.message || error));
           return;
         }
       }
 
-      if (isYouTube) {
-        let id = "";
-        try {
-          const u = new URL(streamUrl);
-          id = u.searchParams.get("v") || u.pathname.split("/").filter(Boolean).pop();
-        } catch (error) {}
-        const embed = id && id !== "embed"
-          ? "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(id) + "?autoplay=1&rel=0&modestbranding=1"
-          : streamUrl;
-        playerWrapper.innerHTML = '<iframe src="' + embed.replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '" title="Cloud TV video" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe><button id="topCloseBtn" onclick="closePlayer()" title="Close Player"><i class="fas fa-times text-lg"></i></button>';
-        return;
-      }
-
-      const iframeHosts = ["turboembed.com","streamtape.com","dood","vidcdn","ok.ru","mega.nz","drive.google.com","voe.sx","filemoon","mixdrop","dailymotion.com","lizer123.site"];
-      if (iframeHosts.some(host => lower.includes(host)) && !isHls(streamUrl) && !isMp4(streamUrl)) {
-        playerWrapper.innerHTML = '<iframe src="' + String(streamUrl).replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '" title="Cloud TV episode player" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe><button id="topCloseBtn" onclick="closePlayer()" title="Close Player"><i class="fas fa-times text-lg"></i></button>';
-        return;
-      }
-
-      if (isHls(streamUrl)) {
+      if (isHls) {
         if (window.Hls && Hls.isSupported()) {
-          currentHls = new Hls({enableWorker:true,maxBufferLength:30,maxMaxBufferLength:60,backBufferLength:30});
+          currentHls = new Hls({maxBufferLength:30,maxMaxBufferLength:60,liveSyncDurationCount:3,liveMaxLatencyDurationCount:6,enableWorker:true,lowLatencyMode:true,backBufferLength:30});
           currentHls.loadSource(streamUrl);
           currentHls.attachMedia(video);
-          currentHls.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(() => {}));
+          currentHls.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(error => { window.__CLOUD_TV_SHOW_ERROR && window.__CLOUD_TV_SHOW_ERROR("HLS play request failed: " + (error.message || error)); }));
           currentHls.on(Hls.Events.ERROR, (event, data) => {
-            if (!data.fatal || !currentHls) return;
+            if (!data || !data.fatal || !currentHls) return;
+            window.__CLOUD_TV_SHOW_ERROR && window.__CLOUD_TV_SHOW_ERROR("HLS " + data.type + ": " + (data.details || "fatal stream error"));
             if (data.type === Hls.ErrorTypes.NETWORK_ERROR) currentHls.startLoad();
             else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) currentHls.recoverMediaError();
-            else modalDesc.textContent += " · Playback error";
           });
         } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
           video.src = streamUrl;
-          video.play().catch(() => {});
+          video.play().catch(error => { window.__CLOUD_TV_SHOW_ERROR && window.__CLOUD_TV_SHOW_ERROR("HLS play request failed: " + (error.message || error)); });
         } else {
           modalDesc.textContent += " · HLS is not supported by this browser";
+          window.__CLOUD_TV_SHOW_ERROR && window.__CLOUD_TV_SHOW_ERROR("This Android WebView cannot play HLS natively and HLS.js did not initialise.");
         }
         return;
       }
 
-      if (isMp4(streamUrl) || /\.webm($|\?)/i.test(streamUrl) || /\.mp3($|\?)/i.test(streamUrl)) {
-        video.src = streamUrl;
-        video.play().catch(() => {});
-        return;
-      }
-
-      if (/^https?:\/\//i.test(streamUrl)) {
-        playerWrapper.innerHTML = '<iframe src="' + String(streamUrl).replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '" title="Cloud TV video player" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe><button id="topCloseBtn" onclick="closePlayer()" title="Close Player"><i class="fas fa-times text-lg"></i></button>';
-        return;
-      }
-      modalDesc.textContent += " · Unsupported video source";
+      // movies.html treats all remaining sources as direct media. Preserve that
+      // behaviour; an arbitrary iframe around an MP4/stream endpoint often stays black.
+      video.src = streamUrl;
+      video.play().catch(error => {
+        console.warn("Direct media play failed", error);
+        window.__CLOUD_TV_SHOW_ERROR && window.__CLOUD_TV_SHOW_ERROR("Direct video failed (" + (video.error ? "media code " + video.error.code : error.message || error) + "). Use Direct to test the source outside the app.");
+      });
     }
 
     function closePlayer() {
