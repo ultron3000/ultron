@@ -354,17 +354,15 @@ const playbackModal = document.getElementById('playbackModal');
     }
 
     async function openPlayer(list, index) {
-      // The ad-block warning is a live-TV-only gate. Android movie/series
-      // playback must never be blocked by a page-level ad script detector.
-      // Keep the original gate for the website's live-channel experience.
-      const livePlayback = list[index] && list[index]._appPlaybackMode === "live";
-      const androidMoviePlayback = list[index] && list[index]._appPlaybackMode === "movie";
-      if (!androidMoviePlayback && !window.__ultronAdblockVerified) {
+      // Gate playback without changing the page URL or reloading on channel click.
+      // The Check Again button performs the fresh reload after Shields are changed.
+      if (!window.__ultronAdblockVerified) {
         if (typeof window.__ultronDetectAdBlocker === "function" && window.__ultronDetectAdBlocker()) {
           window.__ultronPendingChannel = [list, index];
           window.__ultronShowAdblockMessage();
           return;
         }
+
         window.__ultronAdblockVerified = true;
       }
       if (!Array.isArray(list) || list.length === 0 || index == null || index < 0 || index >= list.length) return;
