@@ -557,15 +557,16 @@ class MainActivity:ComponentActivity(){
   return """<!doctype html>
 <html><head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="referrer" content="origin">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <style>
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}
-iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;width:100%;height:100%;min-height:100%;overflow:hidden;background:#000}
+iframe{position:absolute;top:0;left:0;width:100%;height:100%;min-height:100%;border:0;display:block;background:#000}
 </style></head><body>
 <iframe src="$safe" title="Cloud TV video player"
  allow="autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-read; clipboard-write"
- allowfullscreen webkitallowfullscreen referrerpolicy="origin"></iframe>
+ allowfullscreen webkitallowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
 </body></html>"""
  }
  private fun isExternalPlayerSource(value:String):Boolean{
@@ -578,6 +579,25 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000}
  private fun normalizeProviderPlaybackUrl(value:String):String{
   val uri=runCatching{Uri.parse(value)}.getOrNull()?:return value
   val host=uri.host?.lowercase(Locale.ROOT).orEmpty()
+  val mega=host=="mega.nz"||host.endsWith(".mega.nz")||host=="mega.co.nz"||host.endsWith(".mega.co.nz")
+  if(mega){
+   val segments=uri.pathSegments
+   // MEGA's /embed/ route is its native embeddable file player; /file/ renders
+   // the full file page, which can expose audio without a properly sized video surface.
+   if(segments.firstOrNull()=="file"&&segments.size>=2){
+    val id=segments[1]
+    val key=uri.encodedFragment?.takeIf{it.isNotBlank()}
+    return "https://mega.nz/embed/"+Uri.encode(id)+(if(key!=null)"#"+key else "")
+   }
+   // Legacy MEGA share links: /#!FILE_ID!KEY -> /embed/FILE_ID#KEY
+   if(uri.encodedFragment.isNullOrBlank()&&uri.path.isNullOrBlank()){
+    val legacy=uri.encodedQuery.orEmpty().removePrefix("!")
+    val parts=legacy.split("!")
+    if(parts.size>=2&&parts[0].isNotBlank()&&parts[1].isNotBlank())
+     return "https://mega.nz/embed/"+Uri.encode(parts[0])+"#"+parts[1]
+   }
+   return value
+  }
   val youtube=host=="youtube.com"||host.endsWith(".youtube.com")||host=="youtu.be"||
    host=="youtube-nocookie.com"||host.endsWith(".youtube-nocookie.com")
   if(!youtube)return value
@@ -587,7 +607,10 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000}
    segments.firstOrNull() in setOf("embed","shorts","live","v")->segments.getOrNull(1)
    else->uri.getQueryParameter("v")
   }?.takeIf{it.isNotBlank()}?:return value
-  return "https://www.youtube.com/embed/"+Uri.encode(videoId)+"?autoplay=1&playsinline=1&rel=0&origin=https%3A%2F%2Fcloudtv.store"
+  // Error 153 is returned when YouTube cannot identify the embedding client.
+  // Provide a stable web origin and explicit widget referrer in the iframe URL.
+  return "https://www.youtube.com/embed/"+Uri.encode(videoId)+
+   "?autoplay=1&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fcloudtv.store&widget_referrer=https%3A%2F%2Fcloudtv.store%2F"
  }
 
  @Composable private fun AppTvSurface(channelTitle:String,modifier:Modifier,close:()->Unit){
