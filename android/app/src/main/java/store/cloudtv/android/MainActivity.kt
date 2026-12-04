@@ -552,6 +552,22 @@ class MainActivity:ComponentActivity(){
    AppPlayerSurface(payload,Modifier.fillMaxSize(),close,"player.html")
   }
  }
+ private fun providerEmbedHtml(value:String):String{
+  val safe=value.replace("&","&amp;").replace("\\\"","&quot;").replace("<","&lt;").replace(">","&gt;")
+  return """<!doctype html>
+<html><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="referrer" content="origin">
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000}
+</style></head><body>
+<iframe src="$safe" title="Cloud TV video player"
+ allow="autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-read; clipboard-write"
+ allowfullscreen webkitallowfullscreen referrerpolicy="origin"></iframe>
+</body></html>"""
+ }
  private fun isExternalPlayerSource(value:String):Boolean{
   val host=runCatching{Uri.parse(value).host?.lowercase(Locale.ROOT).orEmpty()}.getOrDefault("")
   return host=="mega.nz"||host.endsWith(".mega.nz")||host=="mega.co.nz"||host.endsWith(".mega.co.nz")||
@@ -571,7 +587,7 @@ class MainActivity:ComponentActivity(){
    segments.firstOrNull() in setOf("embed","shorts","live","v")->segments.getOrNull(1)
    else->uri.getQueryParameter("v")
   }?.takeIf{it.isNotBlank()}?:return value
-  return "https://www.youtube.com/embed/"+Uri.encode(videoId)+"?autoplay=1&playsinline=1&rel=0"
+  return "https://www.youtube.com/embed/"+Uri.encode(videoId)+"?autoplay=1&playsinline=1&rel=0&origin=https%3A%2F%2Fcloudtv.store"
  }
 
  @Composable private fun AppTvSurface(channelTitle:String,modifier:Modifier,close:()->Unit){
@@ -757,8 +773,10 @@ class MainActivity:ComponentActivity(){
      }
     }
     if(directUrl!=null){
-     android.util.Log.i("CloudTVPlayer","Opening provider page directly: "+runCatching{Uri.parse(directUrl).host}.getOrNull())
-     loadUrl(directUrl)
+     android.util.Log.i("CloudTVPlayer","Opening provider in full-screen iframe: "+runCatching{Uri.parse(directUrl).host}.getOrNull())
+     // Give embedded providers a real HTTPS parent origin and an explicit referrer.
+     // YouTube error 153 occurs when its embedded player cannot identify the client.
+     loadDataWithBaseURL("https://cloudtv.store/",providerEmbedHtml(directUrl),"text/html","UTF-8",null)
     }else{
      val playerHtml=ctx.assets.open(assetName).bufferedReader().use{it.readText()}
      loadDataWithBaseURL("https://cloudtv.store/movies.html","$playerHtml","text/html","UTF-8",null)
