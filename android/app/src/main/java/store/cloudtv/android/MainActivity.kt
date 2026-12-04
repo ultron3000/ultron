@@ -553,7 +553,7 @@ class MainActivity:ComponentActivity(){
     settings.domStorageEnabled=true
     settings.mediaPlaybackRequiresUserGesture=false
     // Movie providers open ad popups while the actual video remains in the iframe.
-    // Do not let those popups replace the visible player surface. Keep live-TV unchanged.
+    // Keep popup windows from covering the movie surface; preserve live-TV behavior.
     val moviePlayerSurface=assetName=="player.html"
     settings.javaScriptCanOpenWindowsAutomatically=!moviePlayerSurface
     settings.setSupportMultipleWindows(!moviePlayerSurface)
