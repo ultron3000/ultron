@@ -693,7 +693,7 @@ body{display:flex;align-items:center;justify-content:center}
     val moviePlayerSurface=assetName=="player.html"
     val providerSurface=directUrl!=null
     settings.javaScriptCanOpenWindowsAutomatically=!providerSurface && !moviePlayerSurface
-    settings.setSupportMultipleWindows=providerSurface || !moviePlayerSurface
+    settings.setSupportMultipleWindows(providerSurface || !moviePlayerSurface)
     settings.loadsImagesAutomatically=true
     settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
     settings.cacheMode=WebSettings.LOAD_DEFAULT
