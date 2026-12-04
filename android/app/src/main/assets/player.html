@@ -648,10 +648,29 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
       // URLs are assigned to the native HTML video element (not wrapped in an iframe).
       if (isYouTube || isEmbed) {
         let embedUrl = streamUrl;
-        if (isYouTube && /youtube\.com\/watch/i.test(lower)) {
-          try { const videoId = new URL(streamUrl).searchParams.get("v"); if (videoId) embedUrl = "https://www.youtube.com/embed/" + encodeURIComponent(videoId); } catch (_) {}
-        } else if (isYouTube && /youtu\\.be\\//i.test(lower)) {
-          try { const videoId = new URL(streamUrl).pathname.split("/").filter(Boolean)[0]; if (videoId) embedUrl = "https://www.youtube.com/embed/" + encodeURIComponent(videoId); } catch (_) {}
+        if (isYouTube) {
+          try {
+            const parsed = new URL(streamUrl);
+            const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+            let videoId = "";
+            if (host === "youtu.be") videoId = parsed.pathname.split("/").filter(Boolean)[0] || "";
+            else if (host.endsWith("youtube.com") || host === "youtube-nocookie.com") {
+              if (parsed.pathname === "/watch") videoId = parsed.searchParams.get("v") || "";
+              else if (/^\/(embed|shorts|live)\//i.test(parsed.pathname)) videoId = parsed.pathname.split("/").filter(Boolean)[1] || "";
+            }
+            if (videoId && (host === "youtu.be" || parsed.pathname === "/watch")) {
+              embedUrl = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(videoId);
+            }
+          } catch (_) {}
+          try {
+            const parsedEmbed = new URL(embedUrl);
+            if (parsedEmbed.hostname.includes("youtube")) {
+              parsedEmbed.searchParams.set("autoplay", "1");
+              parsedEmbed.searchParams.set("playsinline", "1");
+              parsedEmbed.searchParams.set("rel", "0");
+              embedUrl = parsedEmbed.toString();
+            }
+          } catch (_) {}
         }
         const iframe = document.createElement("iframe");
         iframe.src = embedUrl;
