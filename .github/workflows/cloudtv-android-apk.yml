@@ -112,8 +112,10 @@ jobs:
           # Never let an older queued build overwrite a newer APK or manifest.
           git fetch origin main
           CURRENT_MAIN=$(git rev-parse origin/main)
-          if [ "$CURRENT_MAIN" != "$GITHUB_SHA" ]; then
-            echo "Skipping stale publication: build=$GITHUB_SHA main=$CURRENT_MAIN"
+          # Ignore unrelated website/catalogue automation commits. Only skip
+          # publication if Android sources or this workflow changed after build.
+          if ! git diff --quiet "$GITHUB_SHA" origin/main -- android/ .github/workflows/cloudtv-android-apk.yml; then
+            echo "Skipping stale publication: Android build inputs changed after build=$GITHUB_SHA main=$CURRENT_MAIN"
             exit 0
           fi
           VERSION_CODE=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' android/app/build.gradle.kts | head -1)
