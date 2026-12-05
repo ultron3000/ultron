@@ -12,8 +12,8 @@ android {
         applicationId = "store.cloudtv.android"
         minSdk = 23
         targetSdk = 36
-        versionCode = 32
-        versionName = "2.8.2"
+        versionCode = 33
+        versionName = "2.8.3"
     }
 
     buildTypes {
