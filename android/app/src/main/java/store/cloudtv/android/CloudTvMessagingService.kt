@@ -40,13 +40,12 @@ class CloudTvMessagingService : FirebaseMessagingService() {
         val campaignId = data["campaignId"].orEmpty()
         val contentId = data["contentId"].orEmpty()
 
-        val tapIntent = if (link != null) {
-            Intent(Intent.ACTION_VIEW, Uri.parse(link))
-        } else {
-            Intent(this, MainActivity::class.java)
+        val tapIntent = Intent(this, CloudTvNotificationClickReceiver::class.java).apply {
+            putExtra(CloudTvNotificationClickReceiver.EXTRA_LINK, link)
+            putExtra(CloudTvNotificationClickReceiver.EXTRA_CAMPAIGN_ID, campaignId)
+            putExtra(CloudTvNotificationClickReceiver.EXTRA_CONTENT_ID, contentId)
         }
-        tapIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val pendingIntent = PendingIntent.getActivity(
+        val pendingIntent = PendingIntent.getBroadcast(
             this,
             nextNotificationId(),
             tapIntent,
