@@ -611,16 +611,41 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
         <button id="topCloseBtn" onclick="closePlayer()" title="Close Player"><i class="fas fa-times text-lg"></i></button>`;
     }
 
+    function normalizeMegaShareUrl(rawUrl) {
+      if (typeof rawUrl !== "string" || !/^https?:\/\//i.test(rawUrl)) return rawUrl;
+      try {
+        const parsed = new URL(rawUrl);
+        const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+        if (host !== "mega.nz" && host !== "mega.co.nz") return rawUrl;
+        const parts = parsed.pathname.split("/").filter(Boolean);
+        // MEGA /file/ links show the share page, not the embeddable video player.
+        // Convert them to MEGA's native /embed/ player and preserve the decryption key.
+        if (parts[0] === "file" && parts[1]) {
+          return "https://mega.nz/embed/" + encodeURIComponent(parts[1]) +
+            (parsed.hash ? parsed.hash : "");
+        }
+        // Legacy share form: https://mega.nz/#!FILE_ID!KEY
+        const legacy = parsed.hash.replace(/^#/, "").replace(/^!/, "").split("!");
+        if (parts.length === 0 && legacy.length >= 2 && legacy[0] && legacy[1]) {
+          return "https://mega.nz/embed/" + encodeURIComponent(legacy[0]) + "#" + legacy[1];
+        }
+        return rawUrl;
+      } catch (_) {
+        return rawUrl;
+      }
+    }
+
     async function openPlayer(index) {
       if (index < 0 || index >= movies.length) return;
       currentMovieIndex = index;
       const movie = movies[index];
       const media = movie.video || movie.url || "";
-      const streamUrl = (typeof movie._appResolvedUrl === "string" && /^https?:/i.test(movie._appResolvedUrl))
+      let streamUrl = (typeof movie._appResolvedUrl === "string" && /^https?:/i.test(movie._appResolvedUrl))
         ? movie._appResolvedUrl
         : (typeof media === "object" && media !== null
           ? (media.high || media.mpd || Object.values(media).find(value => typeof value === "string" && /^https?:/i.test(value)) || "")
           : media);
+      streamUrl = normalizeMegaShareUrl(streamUrl);
 
       modalTitle.textContent = movie.title || "";
       modalDesc.textContent = movie.description || "";
