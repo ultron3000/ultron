@@ -538,19 +538,10 @@ class MainActivity:ComponentActivity(){
     JSONObject().put("mode","movie").put("item",raw).put("index",0).put("list",JSONArray().put(raw)).toString()
    }
   }
-  val providerUrl=url?.takeIf{isExternalPlayerSource(it)}?.let{normalizeProviderPlaybackUrl(it)}
-  if(providerUrl!=null){
-   Box(Modifier.fillMaxSize().background(Color.Black)){
-    AppPlayerSurface("",Modifier.fillMaxSize(),close,"provider",providerUrl)
-    IconButton(onClick=close,modifier=Modifier.align(Alignment.TopEnd).padding(10.dp).background(Color(0xCC101827),RoundedCornerShape(50))){
-     Icon(Icons.Default.Close,contentDescription="Close player",tint=Color.White)
-    }
-   }
-  }else{
-   // Use the same movie/episode modal player implementation as movies.html
-   // for direct HLS, DASH, MP4 and other supported media formats.
-   AppPlayerSurface(payload,Modifier.fillMaxSize(),close,"player.html")
-  }
+  // Route every movie/episode through the app's existing player.html implementation.
+  // It already handles MEGA, TurboEmbed and YouTube as provider iframes, while
+  // keeping MP4, HLS and DASH on the native media playback paths.
+  AppPlayerSurface(payload,Modifier.fillMaxSize(),close,"player.html")
  }
  private fun providerEmbedHtml(value:String):String{
   val safe=value.replace("&","&amp;").replace("\"","&quot;").replace("<","&lt;").replace(">","&gt;")
@@ -679,14 +670,13 @@ body{display:flex;align-items:center;justify-content:center}
     settings.javaScriptEnabled=true
     settings.domStorageEnabled=true
     settings.mediaPlaybackRequiresUserGesture=false
-    // Provider embeds must remain in the visible iframe. Never let ad scripts
-    // spawn a second WebView or replace the player with a popup.
+    // The existing player.html embeds MEGA/TurboEmbed/YouTube providers.
+    // Those providers may open their actual player in a user-initiated window.
+    // onCreateWindow below rejects non-user-initiated popups for this surface.
     val moviePlayerSurface=assetName=="player.html"
     val providerSurface=directUrl!=null
-    // Match the working spiderman.html iframe: provider playback stays in
-    // the single visible WebView. Do not create popup WebViews for ad windows.
-    settings.javaScriptCanOpenWindowsAutomatically=!providerSurface && !moviePlayerSurface
-    settings.setSupportMultipleWindows(!providerSurface && !moviePlayerSurface)
+    settings.javaScriptCanOpenWindowsAutomatically=true
+    settings.setSupportMultipleWindows(true)
     settings.loadsImagesAutomatically=true
     settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
     settings.cacheMode=WebSettings.LOAD_DEFAULT
@@ -827,7 +817,7 @@ body{display:flex;align-items:center;justify-content:center}
     Text("CLOUD TV PLAYER",Modifier.weight(1f),color=cyan,fontWeight=FontWeight.Bold,fontSize=10.sp)
     IconButton(onClick=close){Icon(Icons.Default.Close,null,tint=Color.White)}
    }
-   AppPlayerSurface("",Modifier.fillMaxWidth().weight(1f),close,"provider",normalizeProviderPlaybackUrl(videoUrl))
+   AppPlayerSurface(payload,Modifier.fillMaxWidth().weight(1f),close,"player.html")
   }
  }
 
