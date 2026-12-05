@@ -535,7 +535,7 @@ class MainActivity:ComponentActivity(){
   val picks=remember(seed,revision,pool.size){pool.filter{it.type=="movie"||it.type=="series"}.shuffled().take(10)}
   val transition=rememberInfiniteTransition(label="poster-galaxy")
   val phase by transition.animateFloat(initialValue=0f,targetValue=(Math.PI*2).toFloat(),animationSpec=infiniteRepeatable(animation=tween(14500,easing=LinearEasing),repeatMode=RepeatMode.Restart),label="galaxy-drift")
-  val anchors=listOf(.15f to .14f,.50f to .10f,.84f to .16f,.16f to .43f,.50f to .40f,.84f to .46f,.15f to .73f,.50f to .70f,.84f to .76f,.50f to .91f)
+  val anchors=listOf(.15f to .14f,.50f to .10f,.84f to .16f,.16f to .43f,.50f to .40f,.84f to .46f,.15f to .73f,.50f to .70f,.84f to .76f,.50f to .79f)
   Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.radialGradient(listOf(Color(0xFF193C59),Color(0xFF101B35),Color(0xFF050C18)))).border(1.dp,Color(0x5578DDF5),RoundedCornerShape(22.dp)).padding(10.dp)){
    Row(verticalAlignment=Alignment.CenterVertically){
     Column(Modifier.weight(1f)){
