@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080d18">
+<title>Cloud TV Notifications</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;background:#080d18;color:#eef4ff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 85% 0%,#152747 0,transparent 38%),#080d18;min-height:100vh}
+main{width:min(100% - 32px,960px);margin:38px auto}.top{display:flex;align-items:center;gap:14px;margin-bottom:28px}
+.logo{width:48px;height:48px;border-radius:15px;background:#13243c;display:grid;place-items:center;color:#72e5f2;font-size:25px}
+h1{font-size:24px;margin:0}.sub{color:#9baec8;margin-top:5px;font-size:13px}
+.panel{background:#101a2a;border:1px solid #25344a;border-radius:18px;padding:22px;margin:16px 0;box-shadow:0 18px 55px #0003}
+h2{font-size:17px;margin:0 0 16px}label{display:block;color:#b7c7dc;font-size:13px;margin:13px 0 7px}
+input,textarea{width:100%;border:1px solid #34445c;border-radius:10px;background:#091321;color:#f5f8ff;padding:12px 13px;font:inherit;outline:none}
+textarea{min-height:92px;resize:vertical}input:focus,textarea:focus{border-color:#60d7e8}
+button{border:0;border-radius:10px;padding:12px 17px;background:linear-gradient(100deg,#22b8c9,#4d87ed);color:#04121c;font-weight:750;cursor:pointer;margin-top:15px}
+button.secondary{background:#26364c;color:#e8f1ff}button:disabled{opacity:.5;cursor:wait}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.hint,.status{color:#91a7c2;font-size:12px;line-height:1.55}.status{margin-top:12px;white-space:pre-wrap}
+.item{border-top:1px solid #26364b;padding:13px 0}.item:first-child{border-top:0}.item strong{display:block}.metrics{color:#7ddce8;font-size:12px;margin-top:6px}
+.hidden{display:none!important}.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+@media(max-width:620px){main{margin:22px auto}.panel{padding:17px}.grid{grid-template-columns:1fr}.top{margin-bottom:20px}}
+</style>
+</head>
+<body>
+<main>
+  <header class="top"><div class="logo">▶</div><div><h1>Cloud TV Notifications</h1><div class="sub">Campaigns · audience delivery · tracked engagement</div></div></header>
+  <section class="panel" id="loginPanel">
+    <h2>Admin sign in</h2>
+    <p class="hint">Sign in using the administrator account enabled for the dedicated Cloud TV Firebase project.</p>
+    <label for="email">Email</label><input id="email" type="email" autocomplete="username">
+    <label for="password">Password</label><input id="password" type="password" autocomplete="current-password">
+    <button id="loginBtn">Sign in</button><div class="status" id="loginStatus"></div>
+  </section>
+  <div id="dashboard" class="hidden">
+    <section class="panel">
+      <div class="row"><h2>Prepare a notification</h2><button class="secondary" id="signoutBtn">Sign out</button></div>
+      <p class="hint">Enter the update and where it should open. The system creates a tracked campaign link and sends it to opted-in Cloud TV devices.</p>
+      <label for="title">Notification title (optional)</label><input id="title" maxlength="80" placeholder="Cloud TV Update">
+      <label for="body">What should viewers know?</label><textarea id="body" maxlength="240" placeholder="Example: Panchayat Season 5 is now available on Cloud TV."></textarea>
+      <div class="grid">
+        <div><label for="destination">Destination URL</label><input id="destination" type="url" placeholder="https://cloudtv.store/series-page.html"></div>
+        <div><label for="contentId">Stable content ID (optional)</label><input id="contentId" maxlength="160" placeholder="panchayat"></div>
+      </div>
+      <label for="imageUrl">Image URL (optional, HTTPS)</label><input id="imageUrl" type="url" placeholder="https://…">
+      <button id="sendBtn">Send notification</button><div class="status" id="sendStatus"></div>
+    </section>
+    <section class="panel">
+      <div class="row"><h2>Campaign performance</h2><button class="secondary" id="refreshBtn">Refresh</button></div>
+      <div id="campaigns" class="hint">No campaigns loaded.</div>
+    </section>
+  </div>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script>
+(() => {
+ const $=id=>document.getElementById(id);
+ const status=(id,msg)=>$(id).textContent=msg;
+ let auth=null;
+ if(!window.CLOUDTV_FIREBASE_CONFIG || window.CLOUDTV_FIREBASE_CONFIG.apiKey==="REPLACE_ME"){
+   status("loginStatus","Firebase setup is not complete yet. Add admin/firebase-config.js from your Firebase Web app configuration.");
+   $("loginBtn").disabled=true;
+   return;
+ }
+ try{firebase.initializeApp(window.CLOUDTV_FIREBASE_CONFIG);auth=firebase.auth();}
+ catch(e){status("loginStatus","Firebase configuration error: "+e.message);return;}
+ function showUser(user){
+   $("loginPanel").classList.toggle("hidden",!!user);
+   $("dashboard").classList.toggle("hidden",!user);
+   if(user)loadCampaigns();
+ }
+ auth.onAuthStateChanged(showUser);
+ $("loginBtn").onclick=async()=>{
+   $("loginBtn").disabled=true;status("loginStatus","Signing in…");
+   try{await auth.signInWithEmailAndPassword($("email").value.trim(),$("password").value);}
+   catch(e){status("loginStatus",e.message);}
+   finally{$("loginBtn").disabled=false;}
+ };
+ $("signoutBtn").onclick=()=>auth.signOut();
+ async function api(path,options={}){
+   const user=auth.currentUser;if(!user)throw new Error("Please sign in again.");
+   const token=await user.getIdToken();
+   const response=await fetch(path,{...options,headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json",...(options.headers||{})}});
+   const data=await response.json();if(!response.ok)throw new Error(data.error||"Request failed");return data;
+ }
+ $("sendBtn").onclick=async()=>{
+   $("sendBtn").disabled=true;status("sendStatus","Preparing and sending…");
+   try{
+     const result=await api("/api/sendCampaign",{method:"POST",body:JSON.stringify({
+       title:$("title").value.trim(),body:$("body").value.trim(),
+       destination:$("destination").value.trim(),contentId:$("contentId").value.trim(),
+       imageUrl:$("imageUrl").value.trim()
+     })});
+     status("sendStatus","Sent successfully. Tracked campaign link: "+result.trackingUrl);
+     $("body").value="";await loadCampaigns();
+   }catch(e){status("sendStatus",e.message);}
+   finally{$("sendBtn").disabled=false;}
+ };
+ async function loadCampaigns(){
+   try{
+     const data=await api("/api/listCampaigns");
+     $("campaigns").innerHTML="";
+     if(!data.campaigns.length){$("campaigns").textContent="No campaigns yet.";return;}
+     data.campaigns.forEach(c=>{
+       const el=document.createElement("div");el.className="item";
+       const title=document.createElement("strong");title.textContent=c.title+" · "+c.status;
+       const body=document.createElement("div");body.className="hint";body.textContent=c.body||"";
+       const metrics=document.createElement("div");metrics.className="metrics";
+       metrics.textContent="Sent: "+c.sent+" · Clicks: "+c.clickCount+" · Unique visitors: "+c.uniqueClickCount;
+       el.append(title,body,metrics);$("campaigns").append(el);
+     });
+   }catch(e){$("campaigns").textContent=e.message;}
+ }
+ $("refreshBtn").onclick=loadCampaigns;
+})();
+</script>
+</body>
+</html>
