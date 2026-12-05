@@ -538,13 +538,9 @@ class MainActivity:ComponentActivity(){
     JSONObject().put("mode","movie").put("item",raw).put("index",0).put("list",JSONArray().put(raw)).toString()
    }
   }
-  // Keep the dedicated live-channel player completely separate from VOD.
-  // tv.html owns the channel list, channel query handoff and live stream logic.
-  if(liveMode){
-   AppTvSurface(m.title,Modifier.fillMaxSize(),close)
-  }else{
-   AppPlayerSurface(payload,Modifier.fillMaxSize(),close,"player.html")
-  }
+  // Preserve the app's original in-app player surface.
+  // Do not navigate through the standalone tv.html website for live playback.
+  AppPlayerSurface(payload,Modifier.fillMaxSize(),close,"player.html")
  }
  private fun providerEmbedHtml(value:String):String{
   val safe=value.replace("&","&amp;").replace("\"","&quot;").replace("<","&lt;").replace(">","&gt;")
