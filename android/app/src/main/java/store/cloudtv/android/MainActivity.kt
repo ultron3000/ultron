@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -196,7 +197,7 @@ class MainActivity:ComponentActivity(){
  }
  private fun open(m:Media){
   if(m.type=="world"||m.type=="sequel"){selectedCollection.value=m;selected.value=null;episodes.clear();return}
-  selectedCollection.value=null;selected.value=m;episodes.clear()
+  selected.value=m;episodes.clear()
   if(m.type=="series"){
    val url=m.raw.optString("url",m.raw.optString("href"))
    val slug=url.substringBefore("?").substringAfterLast("/").substringBeforeLast(".html").substringBeforeLast(".htm")
@@ -319,6 +320,7 @@ class MainActivity:ComponentActivity(){
  }
 
  @Composable private fun AppScreen(){
+  BackHandler(enabled=selected.value!=null||selectedCollection.value!=null){if(selected.value!=null)selected.value=null else selectedCollection.value=null}
   var tab by remember{mutableStateOf("HOME")}
   var query by remember{mutableStateOf("")}
   var heroIndex by remember{mutableIntStateOf(0)}
@@ -377,8 +379,8 @@ class MainActivity:ComponentActivity(){
      }
      Box(Modifier.weight(1f).fillMaxWidth()){
       when{
-       selectedCollection.value!=null->CollectionView(selectedCollection.value!!,movies+shows,{selectedCollection.value=null},{open(it)},{play(it)})
        selected.value!=null->DetailView(selected.value!!,episodes,{selected.value=null},{play(it)},{trailerPlaying.value=it})
+       selectedCollection.value!=null->CollectionView(selectedCollection.value!!,movies+shows,{selectedCollection.value=null},{open(it)},{play(it)})
        tab=="HOME"->HomeView(hero,heroIndex,{heroIndex=shuffleHero(heroPool.size,heroIndex)},{open(it)},{play(it)},{trailerPlaying.value=it},query)
        tab=="MOVIES"->CatalogueView("MOVIES",movies,query,{open(it)},{play(it)})
        tab=="SERIES"->CatalogueView("SERIES",shows,query,{open(it)},{play(it)})
@@ -482,7 +484,8 @@ class MainActivity:ComponentActivity(){
     val matches=if(studioAliases.isNotEmpty())studioAliases.any{title.startsWith(it)||it.startsWith(title)}
      else aliases.any{it.isNotBlank()&&(title.startsWith(it)||title.contains(" "+it+" "))}
     val languageMatch=key=="marathi movies"&&(item.category.contains("marathi",true)||item.title.contains("marathi",true))
-    (matches||languageMatch)&&item.type in setOf("movie","series")
+    val otherAnimation=key=="other studios"&&item.category.equals("Animation",true)&&!listOf("toy story","cars","finding nemo","finding dory","monsters inc","monsters university","the incredibles","inside out","coco","up","wall e","ratatouille","brave","elemental","soul","luca","onward","turning red","the good dinosaur","lightyear","elio","a bugs life","shrek","kung fu panda","madagascar","how to train your dragon","the bad guys","the croods","trolls","boss baby","frozen","moana","the lion king","aladdin","mulan","tangled","wreck it ralph","zootopia","big hero 6","despicable me","minions","the super mario bros").any{title.startsWith(it)}
+    (matches||languageMatch||otherAnimation)&&item.type in setOf("movie","series")
    }.distinctBy{it.id}.sortedWith(compareBy<Media>{if(it.type=="series")0 else 1}.thenByDescending{it.year.toIntOrNull()?:0}.thenBy{it.title})
   }
   val available=entries.filter{it.type=="series"||resolveSource(it.raw).isNotBlank()}
