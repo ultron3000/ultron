@@ -12,8 +12,8 @@ android {
         applicationId = "store.cloudtv.android"
         minSdk = 23
         targetSdk = 36
-        versionCode = 38
-        versionName = "2.8.8"
+        versionCode = 39
+        versionName = "2.8.9"
         // Keep the Android app player isolated from the website catalogue/player UI.
     }
 
