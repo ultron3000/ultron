@@ -99,7 +99,7 @@ function readCollectionItems(page){
     }
   }
   const seen=new Set();
-  return {arrayNames,items:items.filter(row=>{const key=String(row.title).normalize("NFKD").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu," ").trim();if(!key||seen.has(key))return false;seen.add(key);return true;})};
+  return {arrayNames,items:items.filter(row=>{const key=String(row.title).normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();if(!key||seen.has(key))return false;seen.add(key);return true;})};
 }
 for(const collection of [...curatedWorlds,...sequels,...studioFranchises]){
   const key=collection.collectionKey||slug(collection.url||collection.title);if(!key)continue;
