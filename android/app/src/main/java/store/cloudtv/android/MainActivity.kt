@@ -16,6 +16,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
+import androidx.compose.animation.core.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.sin
+import kotlin.math.cos
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
@@ -356,26 +361,12 @@ class MainActivity:ComponentActivity(){
   var query by remember{mutableStateOf("")}
   var heroIndex by remember{mutableIntStateOf(0)}
   var wanderSeed by remember{mutableIntStateOf(0)}
-  var drawerSearch by remember{mutableStateOf("")}
-  var drawerFilter by remember{mutableStateOf("All")}
   var showExitDialog by remember{mutableStateOf(false)}
   val drawerState= rememberDrawerState(DrawerValue.Closed)
   val drawerScope= rememberCoroutineScope()
   val wanderPool=remember(catalogueRevision.intValue){(movies+shows+live+curated+sequels+studioFranchises).distinctBy{it.id}}
   val wanderPicks=remember(wanderSeed,catalogueRevision.intValue){wanderPool.shuffled().take(2)}
-  val drawerResults=remember(drawerSearch,drawerFilter,catalogueRevision.intValue){
-   val term=drawerSearch.trim().lowercase(Locale.ROOT)
-   if(term.isBlank()) emptyList() else wanderPool.asSequence().filter{item->
-    val typeMatches=when(drawerFilter){
-     "Movies"->item.type=="movie"
-     "Series"->item.type=="series"
-     "Live TV"->item.type=="live"
-     "Collections"->item.type in setOf("world","sequel","franchise")
-     else->true
-    }
-    typeMatches && listOf(item.title,item.category,item.badge,item.year,item.description).any{it.lowercase(Locale.ROOT).contains(term)}
-   }.sortedBy{if(it.title.lowercase(Locale.ROOT).startsWith(term))0 else 1}.take(3).toList()
-  }
+
   BackHandler(enabled=true){
    when{
     trailerPlaying.value!=null->trailerPlaying.value=null
@@ -403,56 +394,11 @@ class MainActivity:ComponentActivity(){
     ModalDrawerSheet(modifier=Modifier.requiredWidth(280.dp).fillMaxHeight(),drawerContainerColor=Color(0xFF0D1727),drawerContentColor=Color.White){
      Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=9.dp)){
       Row(verticalAlignment=Alignment.CenterVertically){AsyncImage(CLOUD_TV_LOGO,"Cloud TV logo",Modifier.size(38.dp).clip(androidx.compose.foundation.shape.CircleShape),contentScale=androidx.compose.ui.layout.ContentScale.Crop);Spacer(Modifier.width(9.dp));Column{Text("CLOUD TV",fontSize=16.sp,fontWeight=FontWeight.Black,color=Color.White,letterSpacing=1.2.sp);Text("NEXUS / STREAMING MULTIVERSE",fontSize=7.sp,color=cyan)}}
-      Spacer(Modifier.height(8.dp))
-      Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Color(0xFF111F31)).padding(9.dp)){
-       Row(verticalAlignment=Alignment.CenterVertically){
-        Icon(Icons.Default.Search,null,tint=cyan,modifier=Modifier.size(15.dp))
-        Spacer(Modifier.width(6.dp))
-        Text("SEARCH THE UNIVERSE",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Black,letterSpacing=1.sp)
-        Spacer(Modifier.weight(1f))
-        Text("${wanderPool.size} TITLES",color=Color(0xFF8FA7BF),fontSize=7.sp,fontWeight=FontWeight.Bold)
-       }
-       Row(Modifier.fillMaxWidth().padding(top=7.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF071321)).padding(horizontal=9.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
-        BasicTextField(value=drawerSearch,onValueChange={drawerSearch=it},modifier=Modifier.weight(1f),singleLine=true,textStyle=androidx.compose.ui.text.TextStyle(color=Color.White,fontSize=11.sp),decorationBox={inner->
-         Box { if(drawerSearch.isBlank())Text("Title, genre, language…",color=Color(0xFF71869F),fontSize=10.sp);inner() }
-        })
-        if(drawerSearch.isNotBlank())Icon(Icons.Default.Close,"Clear search",Modifier.size(16.dp).clickable{drawerSearch=""},tint=Color.LightGray)
-       }
-       Row(Modifier.fillMaxWidth().padding(top=7.dp).horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
-        listOf("All","Movies","Series","Live TV","Collections").forEach{filter->
-         FilterChip(selected=drawerFilter==filter,onClick={drawerFilter=filter},label={Text(filter,fontSize=8.sp)},modifier=Modifier.height(28.dp),shape=RoundedCornerShape(9.dp),border=FilterChipDefaults.filterChipBorder(enabled=true,selected=drawerFilter==filter,borderColor=Color(0xFF38516A),selectedBorderColor=cyan),colors=FilterChipDefaults.filterChipColors(selectedContainerColor=cyan.copy(.18f),selectedLabelColor=Color.White, labelColor=Color(0xFFB8C8DA)))
-        }
-       }
-       if(drawerSearch.isBlank()){
-        Row(Modifier.fillMaxWidth().padding(top=7.dp).horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-         listOf("Animation","Science fiction","Comedy","Thriller","Hindi").forEach{tag->
-          Text(tag,Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF1A2C40)).clickable{drawerSearch=tag}.padding(horizontal=9.dp,vertical=6.dp),color=Color(0xFFCAEAF3),fontSize=8.sp,fontWeight=FontWeight.SemiBold)
-         }
-        }
-       }else{
-        Spacer(Modifier.height(5.dp))
-        if(drawerResults.isEmpty()){
-         Text("No matches in the app catalogue. Try another title or category.",Modifier.padding(vertical=5.dp),color=Color.LightGray,fontSize=9.sp)
-        }else{
-         drawerResults.forEach{result->
-          Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).clickable{
-           if(result.type=="live")play(result) else open(result)
-           drawerScope.launch{drawerState.close()}
-          }.padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
-           Box(Modifier.size(width=35.dp,height=46.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF26384D)),contentAlignment=Alignment.Center){
-            if(result.image.isNotBlank())AsyncImage(result.image,result.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
-            else Icon(if(result.type=="live")Icons.Default.LiveTv else Icons.Default.Movie,null,tint=cyan,modifier=Modifier.size(16.dp))
-           }
-           Column(Modifier.weight(1f).padding(start=8.dp)){
-            Text(displayTitle(result.title),color=Color.White,fontSize=9.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
-            Text(when(result.type){"live"->"LIVE TV";"series"->"SERIES";"world"->"CURATED WORLD";"sequel"->"SEQUEL COLLECTION";"franchise"->"STUDIO COLLECTION";else->"MOVIE"}+" · "+result.category,color=cyan,fontSize=7.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-           }
-           Icon(Icons.Default.ChevronRight,null,tint=Color(0xFF7891A9),modifier=Modifier.size(16.dp))
-          }
-         }
-        }
-       }
-      }
+      UniverseGame(
+       pool=(movies+shows).filter{it.image.isNotBlank()}.distinctBy{it.id},
+       revision=catalogueRevision.intValue,
+       onOpen={item->open(item);drawerScope.launch{drawerState.close()}}
+      )
       Spacer(Modifier.height(8.dp))
       Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(Color(0xFF18364D),Color(0xFF171D3B),Color(0xFF101827)))).padding(9.dp)){
        Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.Explore,null,tint=cyan,modifier=Modifier.size(16.dp));Spacer(Modifier.width(6.dp));Text("EXPLORE WITHOUT A PLAN",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Black,letterSpacing=1.1.sp)}
@@ -614,6 +560,70 @@ class MainActivity:ComponentActivity(){
    val categories=listOf("All")+entries.map{it.category}.filter{it.isNotBlank()}.distinct().sorted()
    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=10.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){categories.forEach{c->FilterChip(selected=category==c,onClick={category=c},label={Text(c,fontSize=9.sp)})}}
    LazyVerticalGrid(columns=GridCells.Adaptive(104.dp),modifier=Modifier.weight(1f),contentPadding=PaddingValues(10.dp),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){items(filtered,key={it.id}){MediaCard(it,grid=true){if(it.type=="live")onPlay(it)else onOpen(it)}}}
+  }
+ }
+ @Composable private fun UniverseGame(pool:List<Media>,revision:Int,onOpen:(Media)->Unit){
+  var seed by remember{mutableIntStateOf(0)}
+  val picks=remember(seed,revision,pool.size){pool.filter{it.type=="movie"||it.type=="series"}.shuffled().take(8)}
+  val transition= rememberInfiniteTransition(label="universe-motion")
+  val phase by transition.animateFloat(initialValue=0f,targetValue=(Math.PI*2).toFloat(),animationSpec=infiniteRepeatable(animation=tween(11000,easing=LinearEasing),repeatMode=RepeatMode.Restart),label="universe-phase")
+  Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp)).background(Brush.linearGradient(listOf(Color(0xFF0B2035),Color(0xFF171A38),Color(0xFF081321)))).padding(9.dp)){
+   Row(verticalAlignment=Alignment.CenterVertically){
+    Column(Modifier.weight(1f)){
+     Text("THE MOVIE UNIVERSE",color=cyan,fontSize=9.sp,fontWeight=FontWeight.Black,letterSpacing=1.4.sp)
+     Text("Wander. Discover. Play.",Modifier.padding(top=3.dp),color=Color.White,fontSize=15.sp,fontWeight=FontWeight.Black)
+    }
+    Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF102C3C)).padding(horizontal=8.dp,vertical=5.dp)){
+     Text("${pool.size} TITLES",color=Color(0xFF9CEFFF),fontSize=8.sp,fontWeight=FontWeight.Bold)
+    }
+   }
+   Text("Touch a drifting poster and see where it takes you.",Modifier.padding(top=3.dp,bottom=7.dp),color=Color(0xFF9CB3C9),fontSize=9.sp)
+   BoxWithConstraints(Modifier.fillMaxWidth().height(326.dp).clip(RoundedCornerShape(15.dp)).background(Color(0xFF050D19))){
+    val positions=listOf(.04f to .04f,.37f to .02f,.70f to .08f,.17f to .34f,.51f to .32f,.79f to .39f,.04f to .68f,.42f to .69f)
+    Canvas(Modifier.fillMaxSize()){
+     val pts=positions.map{(x,y)->Offset(size.width*x,size.height*y)}
+     for(i in pts.indices){
+      val next=(i+1)%pts.size
+      drawLine(Color(0x5574DDF5),pts[i],pts[next],strokeWidth=1.dp.toPx())
+      if(i+3<pts.size)drawLine(Color(0x334F9FC8),pts[i],pts[i+3],strokeWidth=1.dp.toPx())
+     }
+     for(i in 0 until 26){
+      val x=((i*73)%997)/997f*size.width
+      val y=((i*137)%991)/991f*size.height
+      val pulse=(.45f+.35f*sin(phase*1.4f+i)).coerceIn(.12f,.9f)
+      drawCircle(Color(0xFF75E8FF).copy(alpha=pulse),radius=if(i%4==0)2.1.dp.toPx() else 1.dp.toPx(),center=Offset(x,y))
+     }
+     pts.forEachIndexed{index,point->
+      val glow=(.45f+.35f*sin(phase+index)).coerceIn(.15f,.9f)
+      drawCircle(Color(0xFF55DFFF).copy(alpha=glow),radius=8.dp.toPx(),center=point,style=Stroke(width=1.dp.toPx()))
+     }
+    }
+    picks.forEachIndexed{index,item->
+     val pos=positions[index]
+     val driftX=(sin(phase+index*1.7f)*5f).dp
+     val driftY=(cos(phase*1.1f+index*1.3f)*5f).dp
+     Column(Modifier.offset(x=maxWidth*pos.first+driftX,y=326.dp*pos.second+driftY).width(61.dp).clickable{onOpen(item)}){
+      Box(Modifier.size(61.dp,84.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF18324A)).border(1.dp,Color(0xAA8BEAFF),RoundedCornerShape(8.dp))){
+       AsyncImage(item.image,item.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+       Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(25.dp).background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xEE030A15)))))
+       Icon(Icons.Default.PlayCircle,null,Modifier.align(Alignment.BottomEnd).padding(4.dp).size(15.dp),tint=Color.White)
+      }
+      Text(displayTitle(item.title),Modifier.fillMaxWidth().padding(top=3.dp),color=Color.White,fontSize=7.sp,fontWeight=FontWeight.Bold,maxLines=2,minLines=2,overflow=TextOverflow.Ellipsis,lineHeight=8.sp)
+     }
+    }
+    Box(Modifier.align(Alignment.BottomCenter).padding(bottom=7.dp).clip(RoundedCornerShape(50)).background(Color(0xCC071725)).border(1.dp,Color(0x6677DFF7),RoundedCornerShape(50)).padding(horizontal=9.dp,vertical=4.dp)){
+     Text("✦  LIVE DISCOVERY FIELD  ✦",color=Color(0xFF9BEFFF),fontSize=7.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
+    }
+   }
+   Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically){
+    Column(Modifier.weight(1f)){
+     Text("FOLLOW A POSTER",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Black,letterSpacing=1.sp)
+     Text("Every shuffle opens a new corner of the catalogue",color=Color(0xFF91A8BF),fontSize=7.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+    }
+    OutlinedButton(onClick={seed++},modifier=Modifier.height(32.dp),contentPadding=PaddingValues(horizontal=10.dp,vertical=0.dp),shape=RoundedCornerShape(10.dp),border=BorderStroke(1.dp,cyan.copy(.65f))){
+     Icon(Icons.Default.Shuffle,null,tint=cyan,modifier=Modifier.size(13.dp));Spacer(Modifier.width(5.dp));Text("DISCOVER",color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)
+    }
+   }
   }
  }
  @Composable private fun StudioView(franchiseEntries:List<Media>,onOpen:(Media)->Unit,onPlay:(Media)->Unit){
