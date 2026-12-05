@@ -106,6 +106,7 @@ class MainActivity:ComponentActivity(){
  private var pendingUpdateUri:Uri?=null
  private val updateReceiver=object:BroadcastReceiver(){override fun onReceive(context:Context?,intent:Intent?){if(intent?.action==DownloadManager.ACTION_DOWNLOAD_COMPLETE&&intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID,-1L)==updateDownloadId)finishUpdateDownload()}}
  private val selected=mutableStateOf<Media?>(null)
+ private val selectedCollection=mutableStateOf<Media?>(null)
  private val episodes=mutableStateListOf<Media>()
  private val playing=mutableStateOf<Media?>(null)
  private val webUrl=mutableStateOf<String?>(null)
@@ -194,7 +195,8 @@ class MainActivity:ComponentActivity(){
    o.optString("trailerId",""),o)
  }
  private fun open(m:Media){
-  selected.value=m;episodes.clear()
+  if(m.type=="world"||m.type=="sequel"){selectedCollection.value=m;selected.value=null;episodes.clear();return}
+  selectedCollection.value=null;selected.value=m;episodes.clear()
   if(m.type=="series"){
    val url=m.raw.optString("url",m.raw.optString("href"))
    val slug=url.substringBefore("?").substringAfterLast("/").substringBeforeLast(".html").substringBeforeLast(".htm")
@@ -375,6 +377,7 @@ class MainActivity:ComponentActivity(){
      }
      Box(Modifier.weight(1f).fillMaxWidth()){
       when{
+       selectedCollection.value!=null->CollectionView(selectedCollection.value!!,movies+shows,{selectedCollection.value=null},{open(it)},{play(it)})
        selected.value!=null->DetailView(selected.value!!,episodes,{selected.value=null},{play(it)},{trailerPlaying.value=it})
        tab=="HOME"->HomeView(hero,heroIndex,{heroIndex=shuffleHero(heroPool.size,heroIndex)},{open(it)},{play(it)},{trailerPlaying.value=it},query)
        tab=="MOVIES"->CatalogueView("MOVIES",movies,query,{open(it)},{play(it)})
@@ -384,7 +387,7 @@ class MainActivity:ComponentActivity(){
        else->CatalogueView("SEARCH",movies+shows+live,query,{open(it)},{play(it)})
       }
      }
-     BottomNavigation(tab,{tab=it;selected.value=null;if(it!="SEARCH")query=""})
+     BottomNavigation(tab,{tab=it;selected.value=null;selectedCollection.value=null;if(it!="SEARCH")query=""})
     }
     if(playing.value!=null)PlayerOverlay(playing.value!!,webUrl.value,webConfig.value,{closePlayer()})
     if(trailerPlaying.value!=null)TrailerOverlay(trailerPlaying.value!!,{trailerPlaying.value=null})
@@ -455,6 +458,60 @@ class MainActivity:ComponentActivity(){
    item{Shelf("SEQUEL UNIVERSE",sequels,onOpen)}
    item{WorldShelf("ANIMATION STUDIOS",curated.filter{it.category=="animation-studios"},onOpen)}
    item{WorldShelf("CURATED WORLDS",curated.filter{it.category!="animation-studios"},onOpen)}
+  }
+ }
+ @Composable private fun CollectionView(collection:Media,allMedia:List<Media>,back:()->Unit,onOpen:(Media)->Unit,onPlay:(Media)->Unit){
+  val entries=remember(collection.id,catalogueRevision.intValue,allMedia.size){
+   val key=collection.title.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+")," ").trim()
+   val studioAliases=when(key){
+    "pixar"->listOf("toy story","cars","finding nemo","finding dory","monsters inc","monsters university","the incredibles","inside out","coco","up","wall e","ratatouille","brave","elemental","soul","luca","onward","turning red","the good dinosaur","lightyear","elio","a bugs life")
+    "dreamworks"->listOf("shrek","kung fu panda","madagascar","how to train your dragon","the bad guys","the croods","trolls","boss baby","spirit","abominable","monsters vs aliens","over the hedge","bee movie","ruby gillman","puss in boots")
+    "disney animation"->listOf("frozen","moana","the lion king","aladdin","mulan","tangled","wreck it ralph","zootopia","big hero 6","lilo","beauty and the beast","the little mermaid","encanto","wish","raya","bolt","meet the robinsons","princess and the frog","hercules","tarzan","pocahontas","bambi","dumbo","pinocchio","snow white","cinderella","sleeping beauty","101 dalmatians","aristocats","robin hood")
+    "sony animation"->listOf("spider man into the spider verse","spider man across the spider verse","hotel transylvania","cloudy with a chance of meatballs","surfs up","the emoji movie","wish dragon","vivo","mitchells vs the machines","k pop demon hunters")
+    "illumination"->listOf("despicable me","minions","the super mario bros","the secret life of pets","sing","migration","hop","the grinch")
+    else->emptyList()
+   }
+   val aliases=when(key){
+    "planet of apes"->listOf("planet of the apes","rise of the planet","dawn of the planet","war for the planet")
+    "marathi movies"->listOf("marathi")
+    else->listOf(key)
+   }
+   fun norm(v:String)=v.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+")," ").trim()
+   allMedia.filter{item->
+    val title=norm(item.title)
+    val matches=if(studioAliases.isNotEmpty())studioAliases.any{title.startsWith(it)||it.startsWith(title)}
+     else aliases.any{it.isNotBlank()&&(title.startsWith(it)||title.contains(" "+it+" "))}
+    val languageMatch=key=="marathi movies"&&(item.category.contains("marathi",true)||item.title.contains("marathi",true))
+    (matches||languageMatch)&&item.type in setOf("movie","series")
+   }.distinctBy{it.id}.sortedWith(compareBy<Media>{if(it.type=="series")0 else 1}.thenByDescending{it.year.toIntOrNull()?:0}.thenBy{it.title})
+  }
+  val available=entries.filter{it.type=="series"||resolveSource(it.raw).isNotBlank()}
+  LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=24.dp)){
+   item{Text("‹  BACK TO DISCOVERY",Modifier.clickable{back()}.padding(horizontal=16.dp,vertical=13.dp),color=cyan,fontSize=11.sp,fontWeight=FontWeight.Bold)}
+   item{
+    Box(Modifier.fillMaxWidth().padding(horizontal=13.dp).height(178.dp).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(Color(0xFF173B55),Color(0xFF33245B),Color(0xFF111827))))){
+     if(collection.image.isNotBlank())AsyncImage(collection.image,collection.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.45f)))
+     Column(Modifier.align(Alignment.BottomStart).padding(17.dp)){
+      Text(if(collection.category=="animation-studios")"STUDIO COLLECTION" else if(collection.type=="sequel")"FRANCHISE COLLECTION" else "CURATED COLLECTION",color=cyan,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)
+      Text(displayTitle(collection.title),color=Color.White,fontSize=25.sp,fontWeight=FontWeight.Black)
+      Text("${available.size} titles · Movies & series",color=Color.White.copy(.8f),fontSize=11.sp)
+     }
+    }
+   }
+   item{Text("EXPLORE THE COLLECTION",Modifier.padding(start=16.dp,top=19.dp,bottom=9.dp),color=cyan,fontSize=11.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)}
+   if(available.isEmpty())item{Text("No matching playable titles are currently listed in the app catalogue. Try syncing the latest library.",Modifier.padding(18.dp),color=Color.LightGray,fontSize=12.sp,lineHeight=18.sp)}
+   items(available,key={it.id}){entry->
+    Row(Modifier.fillMaxWidth().clickable{onOpen(entry)}.padding(horizontal=15.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically){
+     Box(Modifier.size(82.dp,112.dp).clip(RoundedCornerShape(11.dp)).background(panel)){if(entry.image.isNotBlank())AsyncImage(entry.image,entry.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)}
+     Column(Modifier.weight(1f).padding(start=12.dp,end=8.dp)){
+      Text(displayTitle(entry.title),color=Color.White,fontSize=13.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
+      Text(listOf(entry.year,displayTitle(entry.category),if(entry.type=="series")"Series" else "Movie").filter{it.isNotBlank()}.joinToString(" · "),Modifier.padding(top=5.dp),color=cyan,fontSize=9.sp)
+      Text(entry.description,Modifier.padding(top=5.dp),color=Color.Gray,fontSize=10.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
+     }
+     Icon(if(entry.type=="series")Icons.Default.ChevronRight else Icons.Default.PlayCircle,null,tint=cyan)
+    }
+   }
   }
  }
  @Composable private fun DetailView(m:Media,eps:List<Media>,back:()->Unit,onPlay:(Media)->Unit,onTrailer:(String)->Unit){
