@@ -56,23 +56,25 @@ jobs:
             echo "Stable signing secrets are not configured; producing the normal debug artifact only."
           fi
 
-      - name: Generate Cloud TV launcher icon from the website brand logo
+      - name: Generate round launcher icon from the actual Cloud TV logo
         run: |
           python -m pip install --quiet Pillow
           python - <<'PY'
           from pathlib import Path
+          from urllib.request import Request, urlopen
+          from io import BytesIO
           from PIL import Image, ImageDraw
-          # Draw a purpose-built circular launcher mark. Transparent corners let
-          # Android apply its native round/adaptive launcher mask without a square tile.
+          # Use the exact Cloud TV brand image used by the app header; do not
+          # substitute a generated play symbol or add a rectangular background.
+          logo_url = "https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png"
+          req = Request(logo_url, headers={"User-Agent": "CloudTV-Android-Build/1.0"})
+          source = Image.open(BytesIO(urlopen(req, timeout=30).read())).convert("RGBA")
+          source.thumbnail((420, 420), Image.Resampling.LANCZOS)
           canvas = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
-          draw = ImageDraw.Draw(canvas)
-          draw.ellipse((14, 14, 498, 498), fill=(7, 16, 32, 255), outline=(75, 220, 245, 255), width=14)
-          draw.arc((70, 70, 442, 442), start=205, end=335, fill=(155, 138, 251, 255), width=13)
-          draw.arc((88, 88, 424, 424), start=25, end=155, fill=(103, 232, 249, 255), width=8)
-          # Central play mark with subtle signal bars: clean at small launcher sizes.
-          draw.polygon([(218, 166), (218, 346), (365, 256)], fill=(240, 250, 255, 255))
-          draw.rounded_rectangle((145, 236, 170, 276), radius=12, fill=(103, 232, 249, 255))
-          draw.rounded_rectangle((112, 218, 132, 294), radius=10, fill=(103, 232, 249, 190))
+          canvas.alpha_composite(source, ((512-source.width)//2, (512-source.height)//2))
+          mask = Image.new("L", (512, 512), 0)
+          ImageDraw.Draw(mask).ellipse((8, 8, 504, 504), fill=255)
+          canvas.putalpha(Image.composite(canvas.getchannel("A"), Image.new("L", (512,512), 0), mask))
           root = Path("android/app/src/main/res")
           for density, size in {"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}.items():
               folder = root / ("mipmap-" + density)
