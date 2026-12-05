@@ -95,7 +95,7 @@ function readCollectionItems(page){
     for(const row of rows){
       if(!row||typeof row!=="object")continue;
       const title=String(row.title||row.name||row.label||"").trim();if(!title)continue;
-      const hasDirectSource=!!(row.video||row.src||row.file||row.stream||row.playback);const itemType=(name==="seriesData"||name==="series")&&!hasDirectSource?"series":"movie";items.push({...row,title,_appType:itemType,_collectionArray:name});
+      const hasDirectSource=!!(row.video||row.src||row.file||row.stream||row.playback);const itemType=(name==="seriesData"||name==="series")&&!hasDirectSource?"series":"movie";items.push({...row,title,category:row.category||(name==="tvShows"?"TV Series":undefined),_appType:itemType,_collectionArray:name});
     }
   }
   const seen=new Set();
