@@ -84,6 +84,7 @@ for(const card of studioHtml.matchAll(/<a\b([^>]*class=["'][^"']*\bcategory-card
   if(title&&href){const collectionKey=slug(href.split("?")[0].split("/").pop());studioFranchises.push({id:collectionKey,collectionKey,title,url:href,image,description,category:"studio-franchise"});}
 }
 const collectionDetails={};
+const htmlPathBySlug=new Map(htmlFiles().map(file=>[slug(path.basename(file)),file]));
 const collectionArrayNames=["movies","tvShows","seriesData","godseVideos","animationMovies","films","franchiseMovies","movieData","videos","items","series"];
 function readCollectionItems(page){
   const source=read(page);if(!source)return {arrayNames:[],items:[]};
@@ -98,11 +99,11 @@ function readCollectionItems(page){
     }
   }
   const seen=new Set();
-  return {arrayNames,items:items.filter(row=>{const key=String(row.title).normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();if(!key||seen.has(key))return false;seen.add(key);return true;})};
+  return {arrayNames,items:items.filter(row=>{const key=String(row.title).normalize("NFKD").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu," ").trim();if(!key||seen.has(key))return false;seen.add(key);return true;})};
 }
 for(const collection of [...curatedWorlds,...sequels,...studioFranchises]){
   const key=collection.collectionKey||slug(collection.url||collection.title);if(!key)continue;
-  const page=key+".html";if(!read(page))continue;
+  const page=htmlPathBySlug.get(key)||key+".html";if(!read(page))continue;
   const detail=readCollectionItems(page);
   collectionDetails[key]={page,arrayNames:detail.arrayNames,items:detail.items};
 }
