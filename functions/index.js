@@ -53,7 +53,7 @@ exports.sendCampaign = onRequest({ cors: true, maxInstances: 3 }, async (req, re
     }
 
     const ref = db.collection("campaigns").doc();
-    const trackingUrl = `https://cloudtv-notify.web.app/r/${ref.id}`;
+    const trackingUrl = `https://cloud-tv-c7c99.web.app/r/${ref.id}`;
     const campaign = {
       title, body, destination, trackingUrl, imageUrl: imageUrl || null,
       status: "sending", topic: "cloudtv_all", createdAt: admin.firestore.FieldValue.serverTimestamp(),
