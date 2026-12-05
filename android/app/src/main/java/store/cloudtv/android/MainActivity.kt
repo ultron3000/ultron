@@ -538,20 +538,12 @@ class MainActivity:ComponentActivity(){
     JSONObject().put("mode","movie").put("item",raw).put("index",0).put("list",JSONArray().put(raw)).toString()
    }
   }
-  // Use each provider's own player for MEGA, TurboEmbed and YouTube.
-  // Do not wrap provider pages in the HTML5 video modal: their URLs are pages,
-  // not direct media files. Keep MP4/HLS/DASH on player.html.
-  val providerUrl=url?.takeIf{isExternalPlayerSource(it)}?.let{normalizeProviderPlaybackUrl(it)}
-  if(providerUrl!=null){
-   Box(Modifier.fillMaxSize().background(Color.Black)){
-    AppPlayerSurface("",Modifier.fillMaxSize(),close,"provider",providerUrl)
-    IconButton(onClick=close,modifier=Modifier.align(Alignment.TopEnd).padding(10.dp).background(Color(0xCC101827),RoundedCornerShape(50))){
-     Icon(Icons.Default.Close,contentDescription="Close player",tint=Color.White)
-    }
-   }
-  }else{
-   AppPlayerSurface(payload,Modifier.fillMaxSize(),close,"player.html")
-  }
+  // One shared modal player for every source, matching the website's
+  // Spider-Man/movie modal flow. MEGA, TurboEmbed and YouTube are rendered
+  // as provider iframes by player.html; MP4, HLS and DASH use its media path.
+  // Keeping a single WebView/player surface avoids the separate provider
+  // WebView that was leaving the app on a blank screen with only Close visible.
+  AppPlayerSurface(payload,Modifier.fillMaxSize(),close,"player.html")
  }
  private fun providerEmbedHtml(value:String):String{
   val safe=value.replace("&","&amp;").replace("\"","&quot;").replace("<","&lt;").replace(">","&gt;")
