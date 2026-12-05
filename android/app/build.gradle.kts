@@ -14,6 +14,7 @@ android {
         targetSdk = 36
         versionCode = 37
         versionName = "2.8.7"
+        // Keep the Android app player isolated from the website catalogue/player UI.
     }
 
     buildTypes {
