@@ -20,7 +20,7 @@ permissions:
 
 concurrency:
   group: cloudtv-android-apk-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -103,6 +103,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STABLE_SIGNING: ${{ steps.signing.outputs.configured }}
         run: |
+          # Never let an older queued build overwrite a newer APK or manifest.
+          git fetch origin main
+          CURRENT_MAIN=$(git rev-parse origin/main)
+          if [ "$CURRENT_MAIN" != "$GITHUB_SHA" ]; then
+            echo "Skipping stale publication: build=$GITHUB_SHA main=$CURRENT_MAIN"
+            exit 0
+          fi
           VERSION_CODE=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' android/app/build.gradle.kts | head -1)
           VERSION_NAME=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' android/app/build.gradle.kts | head -1)
           APK=android/app/build/outputs/apk/debug/app-debug.apk
