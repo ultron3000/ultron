@@ -67,17 +67,52 @@ for(const section of curatedHtml.matchAll(/<section class="world-section"[^>]*id
     const inner=card[2], title=decodeHtml((inner.match(/<h3[^>]*>([\s\S]*?)<\/h3>/i)||[])[1]||"").replace(/<[^>]+>/g,"").trim();
     const image=decodeHtml((inner.match(/<img[^>]+src="([^"]+)"/i)||[])[1]||"");
     const desc=decodeHtml((inner.match(/<p[^>]*>([\s\S]*?)<\/p>/i)||[])[1]||"").replace(/<[^>]+>/g,"").trim();
-    if(title)curatedWorlds.push({id:slug(title),title,url:decodeHtml(card[1]),image,description:desc,category:sectionId});
+    if(title){const url=decodeHtml(card[1]);curatedWorlds.push({id:slug(title),collectionKey:slug(url.split("?")[0].split("/").pop()),title,url,image,description:desc,category:sectionId});}
   }
 }
 const sequelRows=extractArray(read("sequels.html"),"sequelData")||[];
-const sequels=sequelRows.filter(x=>x&&typeof x==="object"&&x.title).map(x=>({...x,title:String(x.title),image:x.img||x.image||"",url:x.href||x.url||"",description:x.desc||"",category:x.category||"sequel"}));
+const sequels=sequelRows.filter(x=>x&&typeof x==="object"&&x.title).map(x=>{const url=x.href||x.url||"";return {...x,id:slug(x.title),collectionKey:slug(url.split("?")[0].split("/").pop()),title:String(x.title),image:x.img||x.image||"",url,image:x.img||x.image||"",description:x.desc||"",category:x.category||"sequel"};});
+
+const studioFranchises=[];
+const studioHtml=read("studios-franchise.html");
+for(const card of studioHtml.matchAll(/<a\b([^>]*class=["'][^"']*\bcategory-card\b[^"']*["'][^>]*)>([\s\S]*?)<\/a>/gi)){
+  const attrs=card[1],inner=card[2];
+  const href=decodeHtml((attrs.match(/href=["']([^"']+)["']/i)||[])[1]||"");
+  const title=decodeHtml((inner.match(/<h3[^>]*>([\s\S]*?)<\/h3>/i)||[])[1]||"").replace(/<[^>]+>/g,"").trim();
+  const image=decodeHtml((inner.match(/<img[^>]+src=["']([^"']+)["']/i)||[])[1]||"");
+  const description=decodeHtml((inner.match(/<span[^>]*>([\s\S]*?)<\/span>/i)||[])[1]||"").replace(/<[^>]+>/g,"").trim();
+  if(title&&href){const collectionKey=slug(href.split("?")[0].split("/").pop());studioFranchises.push({id:collectionKey,collectionKey,title,url:href,image,description,category:"studio-franchise"});}
+}
+const collectionDetails={};
+const collectionArrayNames=["movies","tvShows","seriesData","godseVideos","animationMovies","films","franchiseMovies","movieData","videos","items","series"];
+function readCollectionItems(page){
+  const source=read(page);if(!source)return {arrayNames:[],items:[]};
+  const items=[],arrayNames=[];
+  for(const name of collectionArrayNames){
+    const rows=extractArray(source,name);if(!rows||!rows.length)continue;
+    arrayNames.push(name);
+    for(const row of rows){
+      if(!row||typeof row!=="object")continue;
+      const title=String(row.title||row.name||row.label||"").trim();if(!title)continue;
+      items.push({...row,title,_appType:name==="tvShows"||name==="seriesData"||name==="series"?"series":"movie",_collectionArray:name});
+    }
+  }
+  const seen=new Set();
+  return {arrayNames,items:items.filter(row=>{const key=String(row.title).normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();if(!key||seen.has(key))return false;seen.add(key);return true;})};
+}
+for(const collection of [...curatedWorlds,...sequels,...studioFranchises]){
+  const key=collection.collectionKey||slug(collection.url||collection.title);if(!key)continue;
+  const page=key+".html";if(!read(page))continue;
+  const detail=readCollectionItems(page);
+  collectionDetails[key]={page,arrayNames:detail.arrayNames,items:detail.items};
+}
+
 const studioNames=["NETFLIX","PARAMOUNT","APPLE","DISNEY","PIXAR","DREAMWORKS","BBC","HBO","MAX","MARVEL","DC","SONY","ILLUMINATION","UNIVERSAL","WARNER","PEACOCK","PRIME","MGM","AMC","HULU","STARZ"];
 const collections=studioNames.map(name=>({id:slug(name),title:name==="BBC"?"BBC":name+" UNIVERSE",kind:"studio",items:seriesRows.filter(x=>String(x.badge||"").toUpperCase().includes(name)).map(x=>String(x.title||""))})).filter(x=>x.items.length);
 let releaseWatch={checkedAt:"",source:"",matches:[]};
 try{releaseWatch=JSON.parse(read("release-signals.json")||"{}");}catch{}
 const releaseMap=new Map((releaseWatch.matches||[]).map(x=>[String(x.title||"").toLowerCase(),x]));
 for(const row of [...movies,...seriesRows]){const signal=releaseMap.get(String(row.title||"").toLowerCase());if(signal)row._releaseSignal=signal;}
-const payload={schemaVersion:3,generatedAt:new Date().toISOString(),releaseWatch:{checkedAt:releaseWatch.checkedAt||"",source:releaseWatch.source||"",matchedTitles:(releaseWatch.matches||[]).length},counts:{movies:movies.length,series:seriesRows.length,seriesDetailPages:Object.keys(details).length,channels:channels.length,animations:animationRows.length,curatedWorlds:curatedWorlds.length,sequels:sequels.length},movies,series:seriesRows,seriesDetails:details,channels,collections,curatedWorlds,sequels};
+const payload={schemaVersion:3,generatedAt:new Date().toISOString(),releaseWatch:{checkedAt:releaseWatch.checkedAt||"",source:releaseWatch.source||"",matchedTitles:(releaseWatch.matches||[]).length},counts:{movies:movies.length,series:seriesRows.length,seriesDetailPages:Object.keys(details).length,channels:channels.length,animations:animationRows.length,curatedWorlds:curatedWorlds.length,sequels:sequels.length,studioFranchises:studioFranchises.length,collectionDetails:Object.keys(collectionDetails).length,collectionDetailsWithItems:Object.values(collectionDetails).filter(x=>x.items.length).length},movies,series:seriesRows,seriesDetails:details,channels,collections,curatedWorlds,sequels,studioFranchises,collectionDetails};
 const out=path.join(root,"cloudtv-app-catalogue.json");fs.writeFileSync(out,JSON.stringify(payload));
 console.log(JSON.stringify(payload.counts));
