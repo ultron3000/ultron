@@ -56,10 +56,11 @@ private const val FEED="https://raw.githubusercontent.com/ultron3000/ultron/main
 private const val CHANNELS2="https://raw.githubusercontent.com/ultron3000/ultron/main/channels2.json"
 private const val CACHE="cloudtv-app-catalogue.json"
 
-private fun fetchChannels2():JSONArray {
- val connection=URL(CHANNELS2+"?refresh="+System.currentTimeMillis()).openConnection() as HttpURLConnection
+private fun fetchChannels2(forceRefresh:Boolean=true):JSONArray {
+ val url=if(forceRefresh)CHANNELS2+"?refresh="+System.currentTimeMillis() else CHANNELS2
+ val connection=URL(url).openConnection() as HttpURLConnection
  connection.connectTimeout=15000;connection.readTimeout=45000
- connection.setRequestProperty("Cache-Control","no-cache")
+ if(forceRefresh)connection.setRequestProperty("Cache-Control","no-cache")
  return try { JSONArray(connection.inputStream.bufferedReader().use{it.readText()}) } finally { connection.disconnect() }
 }
 private const val CLOUD_TV_LOGO="https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png"
@@ -131,7 +132,8 @@ class MainActivity:ComponentActivity(){
   val request=PeriodicWorkRequestBuilder<CatalogueRefreshWorker>(15,TimeUnit.MINUTES).build()
   WorkManager.getInstance(this).enqueueUniquePeriodicWork("cloudtv-catalogue-refresh",ExistingPeriodicWorkPolicy.KEEP,request)
  }
- override fun onResume(){super.onResume();val now=android.os.SystemClock.elapsedRealtime();if(now-lastRefreshElapsed>300000L)refreshCatalogue(false);if(pendingUpdateUri!=null&&(Build.VERSION.SDK_INT<26||packageManager.canRequestPackageInstalls()))installPendingUpdate()}
+ override fun onResume(){super.onResume();val now=android.os.SystemClock.elapsedRealtime();if(now-lastRefreshElapsed>900000L&&!isPlaybackActive()&&!syncing.value)refreshCatalogue(false);if(pendingUpdateUri!=null&&(Build.VERSION.SDK_INT<26||packageManager.canRequestPackageInstalls()))installPendingUpdate()}
+ private fun isPlaybackActive():Boolean=playing.value!=null||trailerPlaying.value!=null
  private fun loadCacheThenRefresh(){
   lifecycleScope.launch{
    withContext(Dispatchers.IO){runCatching{File(filesDir,CACHE).takeIf{it.exists()}?.readText()?.let{JSONObject(it)}}}.getOrNull()?.let{applyCatalogue(it)}
@@ -139,17 +141,20 @@ class MainActivity:ComponentActivity(){
   }
  }
  private fun refreshCatalogue(showLoading:Boolean=true){
+  // Keep catalogue refreshes away from active playback and avoid duplicate requests.
+  if(syncing.value||isPlaybackActive())return
   lastRefreshElapsed=android.os.SystemClock.elapsedRealtime()
   if(showLoading){loading.value=true;status.value="Syncing the latest Cloud TV repository data…"}
   syncing.value=true
   lifecycleScope.launch{
    val result=runCatching{withContext(Dispatchers.IO){
-    val connection=URL(FEED+"?refresh="+System.currentTimeMillis()).openConnection() as HttpURLConnection
+    val feedUrl=if(showLoading)FEED+"?refresh="+System.currentTimeMillis() else FEED
+    val connection=URL(feedUrl).openConnection() as HttpURLConnection
     connection.connectTimeout=12000;connection.readTimeout=30000
-    connection.setRequestProperty("Cache-Control","no-cache")
+    if(showLoading)connection.setRequestProperty("Cache-Control","no-cache")
     val body=connection.inputStream.bufferedReader().use{it.readText()}
     connection.disconnect()
-    JSONObject(body).also{catalogue->catalogue.put("channels",fetchChannels2());File(filesDir,CACHE).writeText(catalogue.toString())}
+    JSONObject(body).also{catalogue->catalogue.put("channels",fetchChannels2(forceRefresh=showLoading));File(filesDir,CACHE).writeText(catalogue.toString())}
    }}
    result.onSuccess{j->lastSynced.value=SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault()).format(Date());repoGeneratedAt.value=j.optString("generatedAt");getSharedPreferences("cloudtv_sync",MODE_PRIVATE).edit().putString("last_synced",lastSynced.value).putString("catalogue_generated_at",repoGeneratedAt.value).apply();applyCatalogue(j)}
     .onFailure{e->status.value=if(movies.isEmpty())"Offline — showing saved library" else "Sync failed — showing saved library";loading.value=false}
