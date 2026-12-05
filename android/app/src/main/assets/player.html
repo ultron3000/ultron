@@ -95,6 +95,8 @@ function normalize(raw){
  }
  return raw;
 }
+var scriptLoads={};
+function loadScript(src){if(scriptLoads[src])return scriptLoads[src];scriptLoads[src]=new Promise(function(resolve,reject){var s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=function(){reject(new Error('Could not load playback engine'))};document.head.appendChild(s)});return scriptLoads[src]}
 function stop(){
  clearTimeout(loadTimer);
  if(hls){try{hls.destroy()}catch(e){}hls=null}
@@ -120,18 +122,11 @@ function addVideo(url,kind,item,run){
  v.addEventListener('error',function(){if(run===serial)showError('The media source could not be decoded or the server rejected playback. The source may be offline, blocked, or use an unsupported format.')});
  if(kind==='hls'){
   if(v.canPlayType('application/vnd.apple.mpegurl')){v.src=url;v.play().catch(function(){setLoading(false);say('Tap Play on the video controls to start playback.')});return}
-  if(window.Hls&&window.Hls.isSupported()){hls=new Hls({enableWorker:true,lowLatencyMode:false,maxBufferLength:30,maxMaxBufferLength:60,backBufferLength:30});hls.loadSource(url);hls.attachMedia(v);hls.on(Hls.Events.MANIFEST_PARSED,function(){if(run===serial)v.play().catch(function(){say('Tap Play on the video controls to start playback.')})});hls.on(Hls.Events.ERROR,function(ev,data){if(run===serial&&data&&data.fatal)showError('HLS stream error: '+(data.details||'unknown error'))});return}
-  showError('HLS playback is not supported by this Android WebView.');return;
+  loadScript('https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js').then(function(){if(run!==serial)return;if(!window.Hls||!Hls.isSupported()){showError('HLS playback is not supported by this Android WebView.');return}hls=new Hls({enableWorker:true,lowLatencyMode:false,maxBufferLength:30,maxMaxBufferLength:60,backBufferLength:30});hls.loadSource(url);hls.attachMedia(v);hls.on(Hls.Events.MANIFEST_PARSED,function(){if(run===serial)v.play().catch(function(){say('Tap Play on the video controls to start playback.')})});hls.on(Hls.Events.ERROR,function(ev,data){if(run===serial&&data&&data.fatal)showError('HLS stream error: '+(data.details||'unknown error'))})}).catch(function(e){if(run===serial)showError('HLS engine could not load: '+e.message)});return;
  }
  if(kind==='dash'||(item.video&&typeof item.video==='object'&&isHttp(item.video.mpd))){
   var mpd=item.video&&typeof item.video==='object'&&isHttp(item.video.mpd)?item.video.mpd:url;
-  if(!window.shaka){showError('DASH playback engine did not load. Check your internet connection and retry.');return}
-  try{
-   shakaPlayer=new shaka.Player(v);
-   if(item.video&&item.video.key){var pair=item.video.key.split(':');if(pair.length===2)shakaPlayer.configure({drm:{clearKeys:{}}}),shakaPlayer.configure({drm:{clearKeys:(function(){var o={};o[pair[0]]=pair[1];return o})()}})}
-   shakaPlayer.load(mpd).then(function(){if(run===serial)v.play().catch(function(){say('Tap Play on the video controls to start playback.')})}).catch(function(e){if(run===serial)showError('DASH playback failed: '+(e.message||e))});
-  }catch(e){showError('DASH playback could not initialise: '+(e.message||e))}
-  return;
+  loadScript('https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.7.11/shaka-player.compiled.js').then(function(){if(run!==serial)return;try{shakaPlayer=new shaka.Player(v);if(item.video&&item.video.key){var pair=item.video.key.split(':');if(pair.length===2){var keys={};keys[pair[0]]=pair[1];shakaPlayer.configure({drm:{clearKeys:keys}})}}shakaPlayer.load(mpd).then(function(){if(run===serial)v.play().catch(function(){say('Tap Play on the video controls to start playback.')})}).catch(function(e){if(run===serial)showError('DASH playback failed: '+(e.message||e))})}catch(e){showError('DASH playback could not initialise: '+(e.message||e))}}).catch(function(e){if(run===serial)showError('DASH engine could not load: '+e.message)});return;
  }
  v.src=url;v.play().catch(function(){setLoading(false);say('Tap Play on the video controls to start playback.')});
 }
