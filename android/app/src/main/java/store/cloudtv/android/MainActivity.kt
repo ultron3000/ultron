@@ -744,57 +744,53 @@ body{display:flex;align-items:center;justify-content:center}
      // WebView does not display that window automatically. Attach it over the player
      // surface instead of silently discarding it or creating an unattached popup.
      override fun onCreateWindow(view:WebView?,isDialog:Boolean,isUserGesture:Boolean,resultMsg:android.os.Message?):Boolean{
-      // Provider pages can open their real playback surface through
-      // window.open/target=_blank, including script-triggered handoffs.
-      // Keep those windows attached to this same player surface instead of
-      // rejecting them and leaving the modal black.
-      val host=mainPlayerWebView.parent as? ViewGroup ?: return false
+      // Never place provider/ad popups over the video WebView. Keep the original
+      // player alive and hand popup destinations to the device's browser instead.
       val popup=WebView(ctx)
-      providerPopup?.let{old->(old.parent as? ViewGroup)?.removeView(old);old.destroy()}
-      providerPopup=popup
+      var sentToBrowser=false
+      fun openPopupInBrowser(rawUrl:String?):Boolean{
+       val value=rawUrl?.takeIf{it.isNotBlank()}?:return false
+       val uri=runCatching{Uri.parse(value)}.getOrNull()?:return false
+       val scheme=uri.scheme?.lowercase(Locale.ROOT).orEmpty()
+       if(scheme!="http"&&scheme!="https")return false
+       if(sentToBrowser)return true
+       sentToBrowser=true
+       runOnUiThread{
+        runCatching{
+         startActivity(Intent(Intent.ACTION_VIEW,uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+         android.widget.Toast.makeText(this@MainActivity,"A pop-up opened in your browser. Return to Cloud TV to continue watching.",android.widget.Toast.LENGTH_LONG).show()
+        }.onFailure{
+         android.widget.Toast.makeText(this@MainActivity,"Could not open the pop-up. Your Cloud TV player is still open.",android.widget.Toast.LENGTH_LONG).show()
+        }
+       }
+       popup.post{runCatching{popup.stopLoading();popup.loadUrl("about:blank")}}
+       return true
+      }
       popup.setBackgroundColor(android.graphics.Color.BLACK)
-      popup.setLayerType(View.LAYER_TYPE_HARDWARE,null)
       popup.settings.javaScriptEnabled=true
       popup.settings.domStorageEnabled=true
-      popup.settings.mediaPlaybackRequiresUserGesture=false
       popup.settings.javaScriptCanOpenWindowsAutomatically=true
       popup.settings.setSupportMultipleWindows(true)
-      popup.settings.loadsImagesAutomatically=true
+      popup.settings.mediaPlaybackRequiresUserGesture=false
       popup.settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
       popup.settings.userAgentString=mainPlayerWebView.settings.userAgentString
       CookieManager.getInstance().setAcceptCookie(true)
       CookieManager.getInstance().setAcceptThirdPartyCookies(popup,true)
-      popup.webViewClient=mainPlayerWebView.webViewClient
+      popup.webViewClient=object:WebViewClient(){
+       override fun shouldOverrideUrlLoading(window:WebView?,request:WebResourceRequest?):Boolean{
+        return openPopupInBrowser(request?.url?.toString())
+       }
+       override fun onPageStarted(window:WebView?,url:String?,favicon:android.graphics.Bitmap?){
+        if(openPopupInBrowser(url))window?.stopLoading()
+       }
+      }
       popup.webChromeClient=object:WebChromeClient(){
        override fun onCloseWindow(window:WebView?){
-        (window?.parent as? ViewGroup)?.removeView(window)
-        window?.stopLoading();window?.destroy()
-        if(providerPopup===window)providerPopup=null
-        mainPlayerWebView.visibility=View.VISIBLE
-       }
-       override fun onConsoleMessage(message:ConsoleMessage?):Boolean{
-        android.util.Log.e("CloudTVProviderPopup","JS ${message?.messageLevel()}: ${message?.message()} @ ${message?.sourceId()}:${message?.lineNumber()}")
-        return true
-       }
-       override fun onShowCustomView(view:View?,callback:CustomViewCallback?){
-        if(view==null)return
-        if(customPlayerView!=null){callback?.onCustomViewHidden();return}
-        customPlayerView=view;customPlayerCallback=callback;previousSystemUiVisibility=window.decorView.systemUiVisibility
-        (window.decorView as? ViewGroup)?.addView(view,ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
-        window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-       }
-       override fun onHideCustomView(){
-        (customPlayerView?.parent as? ViewGroup)?.removeView(customPlayerView)
-        customPlayerView=null;customPlayerCallback?.onCustomViewHidden();customPlayerCallback=null
-        window.decorView.systemUiVisibility=previousSystemUiVisibility
+        window?.stopLoading()
+        window?.destroy()
        }
       }
-      host.addView(popup,ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
-      popup.bringToFront()
-      mainPlayerWebView.visibility=View.GONE
-      val transport=resultMsg?.obj as? WebView.WebViewTransport ?: run{
-       host.removeView(popup);popup.destroy();providerPopup=null;mainPlayerWebView.visibility=View.VISIBLE;return false
-      }
+      val transport=resultMsg?.obj as? WebView.WebViewTransport ?: run{popup.destroy();return false}
       transport.webView=popup
       resultMsg.sendToTarget()
       return true
