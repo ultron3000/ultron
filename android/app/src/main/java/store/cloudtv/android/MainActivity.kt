@@ -538,12 +538,13 @@ class MainActivity:ComponentActivity(){
     JSONObject().put("mode","movie").put("item",raw).put("index",0).put("list",JSONArray().put(raw)).toString()
    }
   }
-  // One shared modal player for every source, matching the website's
-  // Spider-Man/movie modal flow. MEGA, TurboEmbed and YouTube are rendered
-  // as provider iframes by player.html; MP4, HLS and DASH use its media path.
-  // Keeping a single WebView/player surface avoids the separate provider
-  // WebView that was leaving the app on a blank screen with only Close visible.
-  AppPlayerSurface(payload,Modifier.fillMaxSize(),close,"player.html")
+  // Keep the dedicated live-channel player completely separate from VOD.
+  // tv.html owns the channel list, channel query handoff and live stream logic.
+  if(liveMode){
+   AppTvSurface(m.title,Modifier.fillMaxSize(),close)
+  }else{
+   AppPlayerSurface(payload,Modifier.fillMaxSize(),close,"player.html")
+  }
  }
  private fun providerEmbedHtml(value:String):String{
   val safe=value.replace("&","&amp;").replace("\"","&quot;").replace("<","&lt;").replace(">","&gt;")
