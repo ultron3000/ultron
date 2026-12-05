@@ -360,27 +360,27 @@ class MainActivity:ComponentActivity(){
   MaterialTheme(colorScheme=darkColorScheme(primary=cyan,background=bg,surface=panel)){
    ModalNavigationDrawer(drawerState=drawerState,drawerContent={
     ModalDrawerSheet(drawerContainerColor=Color(0xFF0D1727),drawerContentColor=Color.White){
-     Column(Modifier.fillMaxWidth().padding(18.dp)){
-      Row(verticalAlignment=Alignment.CenterVertically){AsyncImage(CLOUD_TV_LOGO,"Cloud TV logo",Modifier.size(54.dp).clip(androidx.compose.foundation.shape.CircleShape),contentScale=androidx.compose.ui.layout.ContentScale.Crop);Spacer(Modifier.width(12.dp));Column{Text("CLOUD TV",fontSize=20.sp,fontWeight=FontWeight.Black,color=Color.White,letterSpacing=1.5.sp);Text("NEXUS / STREAMING MULTIVERSE",fontSize=8.sp,color=cyan)}}
-      Spacer(Modifier.height(22.dp));HorizontalDivider(color=Color.White.copy(.1f))
-      Text("LIBRARY SYNC",Modifier.padding(top=20.dp),color=cyan,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
-      Text(if(syncing.value)"Syncing Cloud TV library…" else "Synced content",Modifier.padding(top=10.dp),color=Color.White,fontSize=15.sp,fontWeight=FontWeight.SemiBold)
-      Text(status.value,Modifier.padding(top=6.dp),color=Color.LightGray,fontSize=11.sp,lineHeight=16.sp)
-      Text("Last sync  ·  "+lastSynced.value,Modifier.padding(top=12.dp),color=Color.Gray,fontSize=10.sp)
-      Button(onClick={refreshCatalogue(true)},enabled=!syncing.value,modifier=Modifier.fillMaxWidth().padding(top=14.dp).height(44.dp),shape=RoundedCornerShape(13.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){
-       if(syncing.value)CircularProgressIndicator(Modifier.size(17.dp),strokeWidth=2.dp,color=bg) else Icon(Icons.Default.Sync,null)
-       Spacer(Modifier.width(9.dp));Text(if(syncing.value)"SYNCING…" else "SYNC NOW",fontWeight=FontWeight.Bold)
+     Column(Modifier.fillMaxWidth().padding(horizontal=13.dp,vertical=11.dp)){
+      Row(verticalAlignment=Alignment.CenterVertically){AsyncImage(CLOUD_TV_LOGO,"Cloud TV logo",Modifier.size(42.dp).clip(androidx.compose.foundation.shape.CircleShape),contentScale=androidx.compose.ui.layout.ContentScale.Crop);Spacer(Modifier.width(9.dp));Column{Text("CLOUD TV",fontSize=17.sp,fontWeight=FontWeight.Black,color=Color.White,letterSpacing=1.2.sp);Text("NEXUS / STREAMING MULTIVERSE",fontSize=7.sp,color=cyan)}}
+      Spacer(Modifier.height(11.dp));HorizontalDivider(color=Color.White.copy(.1f))
+      Text("LIBRARY SYNC",Modifier.padding(top=12.dp),color=cyan,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.1.sp)
+      Text(if(syncing.value)"Syncing Cloud TV library…" else "Synced content",Modifier.padding(top=5.dp),color=Color.White,fontSize=12.sp,fontWeight=FontWeight.SemiBold)
+      Text(status.value,Modifier.padding(top=3.dp),color=Color.LightGray,fontSize=10.sp,lineHeight=13.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
+      Text("Last sync  ·  "+lastSynced.value,Modifier.padding(top=6.dp),color=Color.Gray,fontSize=9.sp)
+      Button(onClick={refreshCatalogue(true)},enabled=!syncing.value,modifier=Modifier.fillMaxWidth().padding(top=8.dp).height(36.dp),contentPadding=PaddingValues(horizontal=10.dp,vertical=0.dp),shape=RoundedCornerShape(9.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){
+       if(syncing.value)CircularProgressIndicator(Modifier.size(14.dp),strokeWidth=2.dp,color=bg) else Icon(Icons.Default.Sync,null,Modifier.size(16.dp))
+       Spacer(Modifier.width(6.dp));Text(if(syncing.value)"SYNCING…" else "SYNC NOW",fontSize=10.sp,fontWeight=FontWeight.Bold)
       }
-      Spacer(Modifier.height(16.dp));HorizontalDivider(color=Color.White.copy(.1f))
-      NavigationDrawerItem(label={Text("Explore the full Cloud TV library",fontSize=13.sp,fontWeight=FontWeight.SemiBold)},selected=false,onClick={tab="EXPLORE";selected.value=null;selectedCollection.value=null;query="";drawerScope.launch{drawerState.close()}},icon={Icon(Icons.Default.Explore,null,tint=cyan)},colors=NavigationDrawerItemDefaults.colors(unselectedContainerColor=Color.Transparent,unselectedTextColor=Color.White))
-      Spacer(Modifier.height(8.dp));HorizontalDivider(color=Color.White.copy(.1f))
-      Text("APP UPDATES",Modifier.padding(top=16.dp),color=cyan,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
-      Text(appUpdateStatus.value,Modifier.padding(top=7.dp),color=Color.LightGray,fontSize=10.sp,lineHeight=14.sp)
-      OutlinedButton(onClick={checkForAppUpdate()},modifier=Modifier.fillMaxWidth().padding(top=9.dp).height(42.dp),shape=RoundedCornerShape(12.dp),border=BorderStroke(1.dp,cyan.copy(.55f))){
-       Icon(Icons.Default.SystemUpdate,null,tint=cyan);Spacer(Modifier.width(7.dp));Text("CHECK FOR UPDATES",color=Color.White,fontSize=11.sp)
+      Spacer(Modifier.height(10.dp));HorizontalDivider(color=Color.White.copy(.1f))
+      NavigationDrawerItem(modifier=Modifier.height(42.dp),label={Text("Explore full library",fontSize=11.sp,fontWeight=FontWeight.SemiBold)},selected=false,onClick={tab="EXPLORE";selected.value=null;selectedCollection.value=null;query="";drawerScope.launch{drawerState.close()}},icon={Icon(Icons.Default.Explore,null,tint=cyan,modifier=Modifier.size(18.dp))},colors=NavigationDrawerItemDefaults.colors(unselectedContainerColor=Color.Transparent,unselectedTextColor=Color.White))
+      Spacer(Modifier.height(5.dp));HorizontalDivider(color=Color.White.copy(.1f))
+      Text("APP UPDATES",Modifier.padding(top=11.dp),color=cyan,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.1.sp)
+      Text(appUpdateStatus.value,Modifier.padding(top=4.dp),color=Color.LightGray,fontSize=9.sp,lineHeight=12.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
+      OutlinedButton(onClick={checkForAppUpdate()},modifier=Modifier.fillMaxWidth().padding(top=7.dp).height(34.dp),contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp),shape=RoundedCornerShape(9.dp),border=BorderStroke(1.dp,cyan.copy(.55f))){
+       Icon(Icons.Default.SystemUpdate,null,tint=cyan,modifier=Modifier.size(15.dp));Spacer(Modifier.width(5.dp));Text("CHECK FOR UPDATES",color=Color.White,fontSize=9.sp)
       }
-      if(appUpdateAvailable.value)Button(onClick={downloadAppUpdate()},modifier=Modifier.fillMaxWidth().padding(top=7.dp).height(42.dp),shape=RoundedCornerShape(12.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){
-       Icon(Icons.Default.Download,null);Spacer(Modifier.width(7.dp));Text("DOWNLOAD "+appUpdateVersion.value.uppercase(),fontSize=11.sp,fontWeight=FontWeight.Bold)
+      if(appUpdateAvailable.value)Button(onClick={downloadAppUpdate()},modifier=Modifier.fillMaxWidth().padding(top=5.dp).height(34.dp),contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp),shape=RoundedCornerShape(9.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){
+       Icon(Icons.Default.Download,null,Modifier.size(15.dp));Spacer(Modifier.width(5.dp));Text("DOWNLOAD "+appUpdateVersion.value.uppercase(),fontSize=9.sp,fontWeight=FontWeight.Bold)
       }
      }
     }
