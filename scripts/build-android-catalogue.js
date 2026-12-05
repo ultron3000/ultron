@@ -24,7 +24,7 @@ function extractArray(src, name) {
 function htmlFiles(dir=root,out=[]){for(const e of fs.readdirSync(dir,{withFileTypes:true})){if(e.isDirectory()){if(![".git","node_modules","build","dist"].includes(e.name)&&!e.name.startsWith("."))htmlFiles(path.join(dir,e.name),out);}else if(/\.html?$/i.test(e.name))out.push(path.relative(root,path.join(dir,e.name)).replace(/\\/g,"/"));}return out;}
 const moviesPage=read("movies.html"), seriesPage=read("series.html");
 const movieRows=extractArray(moviesPage,"movies")||[];
-const seriesRows=extractArray(seriesPage,"seriesData")||[];
+// Include the dedicated Marathi movie page in the native Movies catalogue so Marathi appears as its own language filter beside Hindi.\nconst marathiRows=(extractArray(read("marathi-movies.html"),"movies")||[]).map(row=>({...row,category:"Marathi",_source:"marathi-movies.html"}));\nconst seriesRows=extractArray(seriesPage,"seriesData")||[];
 const seriesPages=new Map();
 for(const s of seriesRows){const u=String(s.url||s.href||s.page||"");const p=slug(u.split("?")[0].split("/").pop());if(p)seriesPages.set(p,s);}
 const details={}; const animationRows=[];
@@ -42,7 +42,7 @@ for(const file of htmlFiles()){
   }
 }
 const seen=new Set();const movies=[];
-for(const row of [...movieRows,...animationRows]){
+for(const row of [...movieRows,...marathiRows,...animationRows]){
   if(!row||typeof row!=="object")continue;
   const title=String(row.title||row.name||"").trim(); if(!title)continue;
   const k=title.toLowerCase(); if(seen.has(k))continue;seen.add(k);
