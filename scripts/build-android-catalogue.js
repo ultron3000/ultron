@@ -43,7 +43,7 @@ function htmlFiles(dir=root,out=[]){for(const e of fs.readdirSync(dir,{withFileT
 const moviesPage=read("movies.html"), seriesPage=read("series.html");
 // The Marathi titles already exist in movies.html, but their dedicated page is the reliable language marker.
 const marathiHtml=read("marathi-movies.html");
-const marathiTitles=new Set([...marathiHtml.matchAll(/\\{\\s*title\\s*:\\s*["']([^"']+)["']/g)].map(match=>match[1].trim().toLowerCase()));
+const marathiTitles=new Set([...marathiHtml.matchAll(/\{\s*title\s*:\s*["']([^"']+)["']/g)].map(match=>match[1].trim().toLowerCase()));
 const movieRows=(extractArray(moviesPage,"movies")||[]).map(row=>{
   const title=String(row.title||row.name||"").trim().toLowerCase();
   return marathiTitles.has(title)?{...row,category:"Marathi",_source:"marathi-movies.html"}:row;
