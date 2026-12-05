@@ -42,11 +42,10 @@ function extractArray(src, name) {
 function htmlFiles(dir=root,out=[]){for(const e of fs.readdirSync(dir,{withFileTypes:true})){if(e.isDirectory()){if(![".git","node_modules","build","dist"].includes(e.name)&&!e.name.startsWith("."))htmlFiles(path.join(dir,e.name),out);}else if(/\.html?$/i.test(e.name))out.push(path.relative(root,path.join(dir,e.name)).replace(/\\/g,"/"));}return out;}
 const moviesPage=read("movies.html"), seriesPage=read("series.html");
 // The Marathi titles already exist in movies.html, but their dedicated page is the reliable language marker.
-const marathiHtml=read("marathi-movies.html");
-const marathiTitles=new Set([...marathiHtml.matchAll(/\{\s*title\s*:\s*["']([^"']+)["']/g)].map(match=>match[1].trim().toLowerCase()));
+// Match movies.html exactly: its Marathi records omit category, and the website assigns "Marathi".
 const movieRows=(extractArray(moviesPage,"movies")||[]).map(row=>{
-  const title=String(row.title||row.name||"").trim().toLowerCase();
-  return marathiTitles.has(title)?{...row,category:"Marathi",_source:"marathi-movies.html"}:row;
+  const category=String(row.category||"").trim()||"Marathi";
+  return {...row,category};
 });
 const seriesRows=extractArray(seriesPage,"seriesData")||[];
 const seriesPages=new Map();
