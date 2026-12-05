@@ -391,7 +391,6 @@ class MainActivity:ComponentActivity(){
    ModalNavigationDrawer(drawerState=drawerState,drawerContent={
     ModalDrawerSheet(modifier=Modifier.requiredWidth(280.dp).fillMaxHeight(),drawerContainerColor=Color(0xFF0D1727),drawerContentColor=Color.White){
      Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=9.dp)){
-      Row(verticalAlignment=Alignment.CenterVertically){AsyncImage(CLOUD_TV_LOGO,"Cloud TV logo",Modifier.size(38.dp).clip(androidx.compose.foundation.shape.CircleShape),contentScale=androidx.compose.ui.layout.ContentScale.Crop);Spacer(Modifier.width(9.dp));Column{Text("CLOUD TV",fontSize=16.sp,fontWeight=FontWeight.Black,color=Color.White,letterSpacing=1.2.sp);Text("NEXUS / STREAMING MULTIVERSE",fontSize=7.sp,color=cyan)}}
       UniverseGame(
        pool=(movies+shows).filter{it.image.isNotBlank()}.distinctBy{it.id},
        revision=catalogueRevision.intValue,
