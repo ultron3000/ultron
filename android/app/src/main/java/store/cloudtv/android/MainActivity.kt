@@ -722,24 +722,12 @@ body{display:flex;align-items:center;justify-content:center}
      override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest?):Boolean{
       val target=request?.url
       val scheme=target?.scheme?.lowercase(Locale.ROOT).orEmpty()
-      val targetHost=target?.host?.lowercase(Locale.ROOT).orEmpty()
-      val providerHost=runCatching{Uri.parse(directUrl.orEmpty()).host?.lowercase(Locale.ROOT).orEmpty()}.getOrDefault("")
-      val sameProviderHost=providerHost.isNotBlank()&&(targetHost==providerHost||targetHost.endsWith("."+providerHost))
       val blockedScheme=scheme.isNotBlank()&&scheme !in setOf("http","https","about","blob","data","javascript")
-      // Provider playback may navigate its popup to a same-provider player page.
-      // Reject off-site top-level redirects (commonly ad redirects), not playback.
-      val blockedProviderRedirect=providerSurface&&request?.isForMainFrame==true&&
-       scheme in setOf("http","https")&&targetHost!="cloudtv.store"&&!sameProviderHost
-      if(blockedScheme||blockedProviderRedirect)android.util.Log.w("CloudTVPlayer","Blocked player navigation: "+target)
-      if(blockedProviderRedirect&&view!==providerMainWebView){
-       view?.post{
-        (view.parent as? ViewGroup)?.removeView(view)
-        view.stopLoading()
-        view.destroy()
-        providerMainWebView.visibility=View.VISIBLE
-       }
-      }
-      return blockedScheme||blockedProviderRedirect
+      // Match the website player: allow provider playback pages and media CDNs,
+      // including cross-host redirects inside the iframe or player window.
+      // Restrict only non-web schemes; do not block provider-owned navigation.
+      if(blockedScheme)android.util.Log.w("CloudTVPlayer","Blocked unsupported player scheme: "+scheme)
+      return blockedScheme
      }
      override fun onReceivedError(view:WebView?,request:WebResourceRequest?,error:WebResourceError?){
       if(request?.isForMainFrame==true)android.util.Log.e("CloudTVPlayer","Main-frame load failed: "+request.url+" code="+error?.errorCode+" description="+error?.description)
