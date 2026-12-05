@@ -41,12 +41,21 @@ jobs:
       - name: Install Functions dependencies
         working-directory: functions
         run: npm install --no-audit --no-fund
-      - name: Deploy Hosting, Firestore rules and Functions
+      - name: Prepare Firebase Functions configuration
         env:
           FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          CLOUDTV_ADMIN_EMAILS: ${{ vars.CLOUDTV_ADMIN_EMAILS }}
         run: |
           if [ -z "$FIREBASE_PROJECT_ID" ]; then
             echo "::error::Add repository variable FIREBASE_PROJECT_ID after creating the Cloud TV Firebase project."
             exit 1
           fi
-          firebase deploy --project "$FIREBASE_PROJECT_ID" --only functions,firestore:rules,hosting --non-interactive
+          if [ -z "$CLOUDTV_ADMIN_EMAILS" ]; then
+            echo "::error::Add repository variable CLOUDTV_ADMIN_EMAILS with the Firebase admin email address."
+            exit 1
+          fi
+          printf 'CLOUDTV_ADMIN_EMAILS=%s\\n' "$CLOUDTV_ADMIN_EMAILS" > "functions/.env.$FIREBASE_PROJECT_ID"
+      - name: Deploy Hosting, Firestore rules and Functions
+        env:
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: firebase deploy --project "$FIREBASE_PROJECT_ID" --only functions,firestore:rules,hosting --non-interactive
