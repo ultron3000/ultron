@@ -757,6 +757,16 @@ class MainActivity:ComponentActivity(){
   // Both surfaces remain inside the Android app; live playback does not load tv.html.
   AppPlayerSurface(payload,Modifier.fillMaxSize(),close,if(liveMode)"live-player.html" else "player.html")
  }
+ private fun prepareEmbeddedPlayerHtml(ctx:Context,assetName:String):String{
+  // The app player does not need website analytics. Its deferred network request
+  // otherwise delays WebView page completion and the native playback handoff.
+  val html=ctx.assets.open(assetName).bufferedReader().use{it.readText()}
+   .replace("""<script src="/assets/js/ga4-domain-tracking.js" defer></script>""","")
+  // Resolve CDN DNS/TLS while the player shell is starting, before HLS/DASH is requested.
+  return html.replace("</head>","""<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+</head>""")
+ }
  private fun providerEmbedHtml(value:String):String{
   val safe=value.replace("&","&amp;").replace("\"","&quot;").replace("<","&lt;").replace(">","&gt;")
   // This is deliberately the same minimal iframe structure used by spiderman.html:
@@ -891,7 +901,7 @@ body{display:flex;align-items:center;justify-content:center}
      }else{
       playerPayloadAttempts++
       if(playerPayloadAttempts<80){
-       target.postDelayed({deliverPlayerPayload(target)},250)
+       target.postDelayed({deliverPlayerPayload(target)},100)
       }else{
        android.util.Log.e("CloudTVPlayer","CloudPlayer API did not become ready; attempts="+playerPayloadAttempts)
        target.evaluateJavascript("if(window.__CLOUD_TV_SHOW_ERROR)window.__CLOUD_TV_SHOW_ERROR('Cloud TV could not initialise its player after waiting for the page scripts.');",null)
@@ -1047,8 +1057,8 @@ body{display:flex;align-items:center;justify-content:center}
      // YouTube error 153 occurs when its embedded player cannot identify the client.
      loadDataWithBaseURL("https://cloudtv.store/",providerEmbedHtml(directUrl),"text/html","UTF-8",null)
     }else{
-     val playerHtml=ctx.assets.open(assetName).bufferedReader().use{it.readText()}
-     loadDataWithBaseURL("https://cloudtv.store/movies.html","$playerHtml","text/html","UTF-8",null)
+     val playerHtml=prepareEmbeddedPlayerHtml(ctx,assetName)
+     loadDataWithBaseURL("https://cloudtv.store/movies.html",playerHtml,"text/html","UTF-8",null)
     }
    }
   },onRelease={it.stopLoading();it.loadUrl("about:blank");it.destroy()})
