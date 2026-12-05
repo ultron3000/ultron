@@ -353,9 +353,20 @@ class MainActivity:ComponentActivity(){
       Text(if(syncing.value)"Syncing Cloud TV library…" else "Synced content",Modifier.padding(top=10.dp),color=Color.White,fontSize=15.sp,fontWeight=FontWeight.SemiBold)
       Text(status.value,Modifier.padding(top=6.dp),color=Color.LightGray,fontSize=11.sp,lineHeight=16.sp)
       Text("Last sync  ·  "+lastSynced.value,Modifier.padding(top=12.dp),color=Color.Gray,fontSize=10.sp)
-      Button(onClick={refreshCatalogue(true)},enabled=!syncing.value,modifier=Modifier.fillMaxWidth().padding(top=18.dp).height(48.dp),shape=RoundedCornerShape(14.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){
+      Button(onClick={refreshCatalogue(true)},enabled=!syncing.value,modifier=Modifier.fillMaxWidth().padding(top=14.dp).height(44.dp),shape=RoundedCornerShape(13.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){
        if(syncing.value)CircularProgressIndicator(Modifier.size(17.dp),strokeWidth=2.dp,color=bg) else Icon(Icons.Default.Sync,null)
        Spacer(Modifier.width(9.dp));Text(if(syncing.value)"SYNCING…" else "SYNC NOW",fontWeight=FontWeight.Bold)
+      }
+      Spacer(Modifier.height(16.dp));HorizontalDivider(color=Color.White.copy(.1f))
+      NavigationDrawerItem(label={Text("Explore the full Cloud TV library",fontSize=13.sp,fontWeight=FontWeight.SemiBold)},selected=false,onClick={tab="EXPLORE";selected.value=null;selectedCollection.value=null;query="";drawerScope.launch{drawerState.close()}},icon={Icon(Icons.Default.Explore,null,tint=cyan)},colors=NavigationDrawerItemDefaults.colors(unselectedContainerColor=Color.Transparent,unselectedTextColor=Color.White))
+      Spacer(Modifier.height(8.dp));HorizontalDivider(color=Color.White.copy(.1f))
+      Text("APP UPDATES",Modifier.padding(top=16.dp),color=cyan,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
+      Text(appUpdateStatus.value,Modifier.padding(top=7.dp),color=Color.LightGray,fontSize=10.sp,lineHeight=14.sp)
+      OutlinedButton(onClick={checkForAppUpdate()},modifier=Modifier.fillMaxWidth().padding(top=9.dp).height(42.dp),shape=RoundedCornerShape(12.dp),border=BorderStroke(1.dp,cyan.copy(.55f))){
+       Icon(Icons.Default.SystemUpdate,null,tint=cyan);Spacer(Modifier.width(7.dp));Text("CHECK FOR UPDATES",color=Color.White,fontSize=11.sp)
+      }
+      if(appUpdateAvailable.value)Button(onClick={downloadAppUpdate()},modifier=Modifier.fillMaxWidth().padding(top=7.dp).height(42.dp),shape=RoundedCornerShape(12.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){
+       Icon(Icons.Default.Download,null);Spacer(Modifier.width(7.dp));Text("DOWNLOAD "+appUpdateVersion.value.uppercase(),fontSize=11.sp,fontWeight=FontWeight.Bold)
       }
      }
     }
@@ -415,31 +426,29 @@ class MainActivity:ComponentActivity(){
   }
  }
  @Composable private fun HeroBanner(m:Media,onShuffle:()->Unit,onOpen:(Media)->Unit,onPlay:(Media)->Unit,onTrailer:(String)->Unit,index:Int,total:Int){
-  Box(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=7.dp).height(292.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF101B2B))){
+  Box(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=5.dp).heightIn(min=205.dp,max=238.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF15243A))){
    AsyncImage(m.image,m.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
-   Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x44040A14),Color(0x77040A14),Color(0xF5050A14)))))
-   Row(Modifier.fillMaxWidth().align(Alignment.TopStart).padding(14.dp),verticalAlignment=Alignment.CenterVertically){
-    Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xAA071522)).border(1.dp,cyan.copy(.35f),RoundedCornerShape(50)).padding(horizontal=10.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(cyan));Text(if(m.raw.has("_releaseSignal"))" JUST RELEASED" else " CLOUD TV SPOTLIGHT",Modifier.padding(start=6.dp),color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)}
-    Spacer(Modifier.weight(1f))
-    IconButton(onClick=onShuffle,modifier=Modifier.size(34.dp).clip(RoundedCornerShape(50)).background(Color(0xAA071522))){Icon(Icons.Default.Shuffle,"Shuffle spotlight",tint=cyan,modifier=Modifier.size(17.dp))}
-   }
-   Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal=17.dp,vertical=17.dp)){
-    Text(if(m.type=="series")"SERIES SPOTLIGHT" else "FEATURED MOVIE",color=cyan,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)
-    Text(displayTitle(m.title),color=Color.White,fontSize=25.sp,lineHeight=29.sp,fontWeight=FontWeight.Black,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(top=4.dp))
-    Text(listOf(m.year,displayTitle(m.category),displayTitle(m.badge)).filter{it.isNotBlank()}.joinToString("  ·  "),color=Color.White.copy(.78f),fontSize=9.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(top=5.dp))
-    if(m.description.isNotBlank())Text(m.description,Modifier.padding(top=6.dp),color=Color.White.copy(.86f),fontSize=10.sp,lineHeight=14.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
-    Row(Modifier.padding(top=11.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-     Button(onClick={if(m.type=="movie")onPlay(m)else onOpen(m)},contentPadding=PaddingValues(horizontal=16.dp,vertical=5.dp),shape=RoundedCornerShape(11.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){Icon(Icons.Default.PlayArrow,null,Modifier.size(16.dp));Text(if(m.type=="movie")"WATCH NOW" else "EXPLORE",fontSize=9.sp,fontWeight=FontWeight.Bold)}
-     if(m.trailerId.isNotBlank())OutlinedButton(onClick={onTrailer(m.trailerId)},contentPadding=PaddingValues(horizontal=13.dp,vertical=5.dp),shape=RoundedCornerShape(11.dp),border=BorderStroke(1.dp,Color.White.copy(.5f))){Text("TRAILER",fontSize=9.sp,color=Color.White)}
-     Spacer(Modifier.weight(1f))
-     Text((index+1).toString().padStart(2,'0')+" / "+total,color=Color.White.copy(.7f),fontSize=9.sp)
+   Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xE6050914),Color(0x99050914),Color(0x22050914)))))
+   Row(Modifier.fillMaxSize().padding(horizontal=12.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically){
+    AsyncImage(m.image,m.title,Modifier.width(91.dp).height(136.dp).clip(RoundedCornerShape(11.dp)).border(1.dp,Color.White.copy(.3f),RoundedCornerShape(11.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+    Column(Modifier.weight(1f).padding(start=12.dp)){
+     Text(if(m.raw.has("_releaseSignal"))"NEW RELEASE  ·  "+m.raw.optJSONObject("_releaseSignal")?.optString("brand","") else if(m.type=="series")"SERIES SPOTLIGHT" else "FEATURED MOVIE",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Bold,letterSpacing=.9.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+     Text(displayTitle(m.title),color=Color.White,fontSize=19.sp,lineHeight=22.sp,fontWeight=FontWeight.Black,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(top=3.dp))
+     Text(listOf(m.year,displayTitle(m.category),displayTitle(m.badge)).filter{it.isNotBlank()}.joinToString("  ·  "),color=Color.LightGray,fontSize=8.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(top=4.dp))
+     Text(m.description,Modifier.padding(top=5.dp),color=Color.White.copy(.84f),fontSize=9.sp,lineHeight=12.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
+     Row(Modifier.padding(top=8.dp),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
+      Button(onClick={if(m.type=="movie")onPlay(m)else onOpen(m)},contentPadding=PaddingValues(horizontal=10.dp,vertical=2.dp),shape=RoundedCornerShape(9.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg),modifier=Modifier.height(34.dp)){Icon(Icons.Default.PlayArrow,null,Modifier.size(14.dp));Text(if(m.type=="movie")"WATCH NOW" else "EXPLORE",fontSize=8.sp,fontWeight=FontWeight.Bold)}
+      if(m.trailerId.isNotBlank())OutlinedButton(onClick={onTrailer(m.trailerId)},contentPadding=PaddingValues(horizontal=9.dp,vertical=2.dp),shape=RoundedCornerShape(9.dp),border=BorderStroke(1.dp,Color.White.copy(.55f)),modifier=Modifier.height(34.dp)){Text("TRAILER",fontSize=8.sp,color=Color.White)}
+      TextButton(onClick=onShuffle,contentPadding=PaddingValues(horizontal=5.dp,vertical=2.dp),modifier=Modifier.height(34.dp)){Icon(Icons.Default.Shuffle,"Shuffle spotlight",tint=cyan,modifier=Modifier.size(17.dp))}
+     }
     }
    }
+   Text((index+1).toString().padStart(2,'0')+" / "+total,Modifier.align(Alignment.BottomEnd).padding(end=10.dp,bottom=5.dp),color=Color.White.copy(.7f),fontSize=8.sp)
   }
  }
- @Composable private fun BottomNavigation(tab:String,onSelect:(String)->Unit){
+@Composable private fun BottomNavigation(tab:String,onSelect:(String)->Unit){
   Row(Modifier.fillMaxWidth().background(Color(0xF20B1220)).navigationBarsPadding().border(BorderStroke(.5.dp,Color.White.copy(.08f))).padding(horizontal=3.dp,vertical=5.dp),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
-   val entries=listOf(Triple("HOME",Icons.Default.Home,"Home"),Triple("MOVIES",Icons.Default.Movie,"Movies"),Triple("SERIES",Icons.Default.LiveTv,"Series"),Triple("STUDIOS",Icons.Default.AutoAwesomeMosaic,"Studios"),Triple("LIVE",Icons.Default.Tv,"Live TV"),Triple("EXPLORE",Icons.Default.Explore,"Explore"))
+   val entries=listOf(Triple("HOME",Icons.Default.Home,"Home"),Triple("MOVIES",Icons.Default.Movie,"Movies"),Triple("SERIES",Icons.Default.LiveTv,"Series"),Triple("STUDIOS",Icons.Default.AutoAwesomeMosaic,"Studios"),Triple("LIVE",Icons.Default.Tv,"Live TV"))
    entries.forEach{(key,icon,label)->val active=tab==key;Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable{onSelect(key)}.padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally){Icon(icon,null,tint=if(active)cyan else Color.Gray,modifier=Modifier.size(19.dp));Text(label,color=if(active)cyan else Color.Gray,fontSize=9.sp,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal,maxLines=1)}}
   }
  }
