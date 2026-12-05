@@ -538,10 +538,20 @@ class MainActivity:ComponentActivity(){
     JSONObject().put("mode","movie").put("item",raw).put("index",0).put("list",JSONArray().put(raw)).toString()
    }
   }
-  // Route every movie/episode through the app's existing player.html implementation.
-  // It already handles MEGA, TurboEmbed and YouTube as provider iframes, while
-  // keeping MP4, HLS and DASH on the native media playback paths.
-  AppPlayerSurface(payload,Modifier.fillMaxSize(),close,"player.html")
+  // Use each provider's own player for MEGA, TurboEmbed and YouTube.
+  // Do not wrap provider pages in the HTML5 video modal: their URLs are pages,
+  // not direct media files. Keep MP4/HLS/DASH on player.html.
+  val providerUrl=url?.takeIf{isExternalPlayerSource(it)}?.let{normalizeProviderPlaybackUrl(it)}
+  if(providerUrl!=null){
+   Box(Modifier.fillMaxSize().background(Color.Black)){
+    AppPlayerSurface("",Modifier.fillMaxSize(),close,"provider",providerUrl)
+    IconButton(onClick=close,modifier=Modifier.align(Alignment.TopEnd).padding(10.dp).background(Color(0xCC101827),RoundedCornerShape(50))){
+     Icon(Icons.Default.Close,contentDescription="Close player",tint=Color.White)
+    }
+   }
+  }else{
+   AppPlayerSurface(payload,Modifier.fillMaxSize(),close,"player.html")
+  }
  }
  private fun providerEmbedHtml(value:String):String{
   val safe=value.replace("&","&amp;").replace("\"","&quot;").replace("<","&lt;").replace(">","&gt;")
