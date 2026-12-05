@@ -343,12 +343,23 @@ class MainActivity:ComponentActivity(){
  }
 
  @Composable private fun AppScreen(){
-  BackHandler(enabled=selected.value!=null||selectedCollection.value!=null){if(selected.value!=null)selected.value=null else selectedCollection.value=null}
   var tab by remember{mutableStateOf("HOME")}
   var query by remember{mutableStateOf("")}
   var heroIndex by remember{mutableIntStateOf(0)}
+  var showExitDialog by remember{mutableStateOf(false)}
   val drawerState= rememberDrawerState(DrawerValue.Closed)
   val drawerScope= rememberCoroutineScope()
+  BackHandler(enabled=true){
+   when{
+    trailerPlaying.value!=null->trailerPlaying.value=null
+    playing.value!=null->closePlayer()
+    drawerState.isOpen->drawerScope.launch{drawerState.close()}
+    selected.value!=null->selected.value=null
+    selectedCollection.value!=null->selectedCollection.value=null
+    tab!="HOME"||query.isNotBlank()->{tab="HOME";query=""}
+    else->showExitDialog=true
+   }
+  }
   val heroPool=remember(catalogueRevision.intValue,movies.size,shows.size){
    val trending=(movies+shows).filter{it.image.isNotBlank()&&it.raw.has("_releaseSignal")}.shuffled()
    val series=shows.filter{it.image.isNotBlank()&&it.trailerId.isNotBlank()}.shuffled()
@@ -420,6 +431,20 @@ class MainActivity:ComponentActivity(){
     if(playing.value!=null)PlayerOverlay(playing.value!!,webUrl.value,webConfig.value,{closePlayer()})
     if(trailerPlaying.value!=null)TrailerOverlay(trailerPlaying.value!!,{trailerPlaying.value=null})
    }
+   }
+   if(showExitDialog){
+    AlertDialog(
+     onDismissRequest={showExitDialog=false},
+     containerColor=Color(0xFF111C2D),
+     titleContentColor=Color.White,
+     textContentColor=Color(0xFFB8C5D8),
+     shape=RoundedCornerShape(24.dp),
+     icon={Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(cyan.copy(alpha=.12f)),contentAlignment=Alignment.Center){Icon(Icons.Default.ExitToApp,null,tint=cyan,modifier=Modifier.size(25.dp))}},
+     title={Text("Exit Cloud TV?",fontWeight=FontWeight.Bold,fontSize=20.sp)},
+     text={Text("Are you sure you want to close the app? Your place in Cloud TV will be here when you return.",fontSize=13.sp,lineHeight=19.sp)},
+     confirmButton={Button(onClick={showExitDialog=false;finish()},shape=RoundedCornerShape(12.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){Text("EXIT APP",fontWeight=FontWeight.Bold,fontSize=11.sp)}},
+     dismissButton={TextButton(onClick={showExitDialog=false}){Text("CANCEL",color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=11.sp)}}
+    )
    }
   }
  }
