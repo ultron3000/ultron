@@ -72,13 +72,12 @@ data class Media(val id:String,val title:String,val type:String,val image:String
 class CatalogueRefreshWorker(context:android.content.Context,params:WorkerParameters):CoroutineWorker(context,params){
  override suspend fun doWork():Result=withContext(Dispatchers.IO){
   try{
-   val connection=URL(FEED+"?refresh="+System.currentTimeMillis()).openConnection() as HttpURLConnection
+   val connection=URL(FEED).openConnection() as HttpURLConnection
    connection.connectTimeout=12000;connection.readTimeout=30000
-   connection.setRequestProperty("Cache-Control","no-cache")
    val body=connection.inputStream.bufferedReader().use{it.readText()}
    connection.disconnect()
    val catalogue=JSONObject(body)
-   catalogue.put("channels",fetchChannels2())
+   catalogue.put("channels",fetchChannels2(forceRefresh=false))
    File(applicationContext.filesDir,CACHE).writeText(catalogue.toString())
    Result.success()
   }catch(e:Exception){Result.retry()}
@@ -147,7 +146,11 @@ class MainActivity:ComponentActivity(){
   }
  }
  private fun scheduleCatalogueRefresh(){
-  val request=PeriodicWorkRequestBuilder<CatalogueRefreshWorker>(15,TimeUnit.MINUTES).build()
+  val constraints=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+  val request=PeriodicWorkRequestBuilder<CatalogueRefreshWorker>(6,TimeUnit.HOURS)
+   .setConstraints(constraints)
+   .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.MINUTES)
+   .build()
   WorkManager.getInstance(this).enqueueUniquePeriodicWork("cloudtv-catalogue-refresh",ExistingPeriodicWorkPolicy.KEEP,request)
  }
  override fun onResume(){super.onResume();val now=android.os.SystemClock.elapsedRealtime();if(now-lastRefreshElapsed>900000L&&!isPlaybackActive()&&!syncing.value)refreshCatalogue(false);if(pendingUpdateUri!=null&&(Build.VERSION.SDK_INT<26||packageManager.canRequestPackageInstalls()))installPendingUpdate()}
@@ -359,8 +362,8 @@ class MainActivity:ComponentActivity(){
   }
   MaterialTheme(colorScheme=darkColorScheme(primary=cyan,background=bg,surface=panel)){
    ModalNavigationDrawer(drawerState=drawerState,drawerContent={
-    ModalDrawerSheet(drawerContainerColor=Color(0xFF0D1727),drawerContentColor=Color.White){
-     Column(Modifier.fillMaxWidth().padding(horizontal=13.dp,vertical=11.dp)){
+    ModalDrawerSheet(modifier=Modifier.width(280.dp).fillMaxHeight(),drawerContainerColor=Color(0xFF0D1727),drawerContentColor=Color.White){
+     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=9.dp)){
       Row(verticalAlignment=Alignment.CenterVertically){AsyncImage(CLOUD_TV_LOGO,"Cloud TV logo",Modifier.size(42.dp).clip(androidx.compose.foundation.shape.CircleShape),contentScale=androidx.compose.ui.layout.ContentScale.Crop);Spacer(Modifier.width(9.dp));Column{Text("CLOUD TV",fontSize=17.sp,fontWeight=FontWeight.Black,color=Color.White,letterSpacing=1.2.sp);Text("NEXUS / STREAMING MULTIVERSE",fontSize=7.sp,color=cyan)}}
       Spacer(Modifier.height(11.dp));HorizontalDivider(color=Color.White.copy(.1f))
       Text("LIBRARY SYNC",Modifier.padding(top=12.dp),color=cyan,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.1.sp)
