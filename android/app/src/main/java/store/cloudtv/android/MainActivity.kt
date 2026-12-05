@@ -617,8 +617,10 @@ body{display:flex;align-items:center;justify-content:center}
     settings.javaScriptEnabled=true
     settings.domStorageEnabled=true
     settings.mediaPlaybackRequiresUserGesture=false
-    settings.javaScriptCanOpenWindowsAutomatically=true
-    settings.setSupportMultipleWindows(true)
+    // Keep provider playback in the visible player iframe. A second WebView
+    // can cover the player surface and leave the native overlay showing no video.
+    settings.javaScriptCanOpenWindowsAutomatically=false
+    settings.setSupportMultipleWindows(false)
     settings.loadsImagesAutomatically=true
     settings.mixedContentMode=WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
     settings.cacheMode=WebSettings.LOAD_DEFAULT
