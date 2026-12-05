@@ -19,8 +19,12 @@ This service is intentionally independent of Android screens, the media player, 
 4. Enable **Cloud Messaging**, **Authentication (Email/Password)**, and **Cloud Firestore**.
 5. Create the Firestore database in production mode. Deploy the included `firestore.rules`.
 6. Enable Email/Password sign-in and create your administrator account.
-7. Set the Functions parameter `CLOUDTV_ADMIN_EMAILS` to the exact administrator email address (comma-separated if more than one).
-8. Deploy with Firebase CLI: `firebase deploy --only functions,firestore:rules,hosting`.
+7. Enable Email/Password sign-in and create your administrator account.
+8. In GitHub repository Settings > Secrets and variables > Actions, add:
+   - **Secret** `FIREBASE_SERVICE_ACCOUNT_JSON`: the JSON key for a dedicated deployment service account with the permissions needed to deploy Firebase Functions, Hosting and Firestore rules.
+   - **Variable** `FIREBASE_PROJECT_ID`: the exact Firebase project ID.
+   - **Variable** `CLOUDTV_ADMIN_EMAILS`: the exact administrator email address (comma-separated if more than one).
+9. The included GitHub Actions workflow deploys Hosting, Firestore rules and Functions automatically when notification backend files change. You can also run **Deploy Cloud TV notification backend** manually from Actions.
 
 **Billing note:** Firebase Functions deployment requires the Firebase project to use the Blaze (pay-as-you-go) plan. Do not upgrade or enable billing without reviewing and approving the billing account first. The Functions usage may fit within no-cost allowances, but a billing account is still required.
 
