@@ -712,11 +712,29 @@ body{display:flex;align-items:center;justify-content:center}
       val target=request?.url
       val scheme=target?.scheme?.lowercase(Locale.ROOT).orEmpty()
       val blockedScheme=scheme.isNotBlank()&&scheme !in setOf("http","https","about","blob","data","javascript")
-      // Match the website player: allow provider playback pages and media CDNs,
-      // including cross-host redirects inside the iframe or player window.
-      // Restrict only non-web schemes; do not block provider-owned navigation.
-      if(blockedScheme)android.util.Log.w("CloudTVPlayer","Blocked unsupported player scheme: "+scheme)
-      return blockedScheme
+      if(blockedScheme){
+       android.util.Log.w("CloudTVPlayer","Blocked unsupported player scheme: "+scheme)
+       return true
+      }
+      // Provider playback remains inside iframes. A top-level navigation away
+      // from the Cloud TV player shell is an ad/pop-up redirect, not the stream.
+      // Send it to the device browser while preserving the active player WebView.
+      if(request?.isForMainFrame==true&&target!=null&&scheme in setOf("http","https")){
+       val host=target.host?.lowercase(Locale.ROOT).orEmpty()
+       if(host!="cloudtv.store"&&!host.endsWith(".cloudtv.store")){
+        android.util.Log.i("CloudTVPlayer","Redirecting top-level pop-up to device browser: "+host)
+        runOnUiThread{
+         runCatching{
+          startActivity(Intent(Intent.ACTION_VIEW,target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+          android.widget.Toast.makeText(this@MainActivity,"This link opened in your browser. Press Back to return to Cloud TV and continue watching.",android.widget.Toast.LENGTH_LONG).show()
+         }.onFailure{
+          android.widget.Toast.makeText(this@MainActivity,"Could not open this pop-up. Your Cloud TV player remains open.",android.widget.Toast.LENGTH_LONG).show()
+         }
+        }
+        return true
+       }
+      }
+      return false
      }
      override fun onReceivedError(view:WebView?,request:WebResourceRequest?,error:WebResourceError?){
       if(request?.isForMainFrame==true)android.util.Log.e("CloudTVPlayer","Main-frame load failed: "+request.url+" code="+error?.errorCode+" description="+error?.description)
