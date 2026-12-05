@@ -452,7 +452,7 @@ class MainActivity:ComponentActivity(){
    Row(Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){Text(title+"  ·  "+filtered.size,Modifier.weight(1f),color=cyan,fontWeight=FontWeight.Bold,fontSize=11.sp);Box{Text("SORT  ▾  "+sort,Modifier.clip(RoundedCornerShape(8.dp)).background(panel).clickable{sortOpen=true}.padding(9.dp),color=Color.White,fontSize=10.sp);DropdownMenu(sortOpen,{sortOpen=false}){listOf("Recommended","A–Z","Z–A","Newest").forEach{DropdownMenuItem(text={Text(it)},onClick={sort=it;sortOpen=false})}}}}
    val categories=listOf("All")+entries.map{it.category}.filter{it.isNotBlank()}.distinct().sorted()
    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=10.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){categories.forEach{c->FilterChip(selected=category==c,onClick={category=c},label={Text(c,fontSize=9.sp)})}}
-   LazyVerticalGrid(columns=GridCells.Adaptive(104.dp),modifier=Modifier.weight(1f),contentPadding=PaddingValues(10.dp),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){items(filtered,key={it.id}){MediaCard(it,{if(it.type=="live")onPlay(it)else onOpen(it)},grid=true)}}
+   LazyVerticalGrid(columns=GridCells.Adaptive(104.dp),modifier=Modifier.weight(1f),contentPadding=PaddingValues(10.dp),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){items(filtered,key={it.id}){MediaCard(it,grid=true){if(it.type=="live")onPlay(it)else onOpen(it)}}}
   }
  }
  @Composable private fun StudioView(franchiseEntries:List<Media>,onOpen:(Media)->Unit,onPlay:(Media)->Unit){
@@ -470,7 +470,7 @@ class MainActivity:ComponentActivity(){
   val filtered=remember(collection.id,entries,query){entries.filter{query.isBlank()||it.title.contains(query,true)||it.description.contains(query,true)||it.category.contains(query,true)}}
   val collectionLabel=when(collection.type){"franchise"->"STUDIO & FRANCHISE COLLECTION";"sequel"->"SEQUEL COLLECTION";else->if(collection.category=="animation-studios")"ANIMATION STUDIO COLLECTION" else "CURATED WORLD"}
   LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=26.dp)){
-   item{Row(Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically){Text("‹",color=cyan,fontSize=27.sp);Text("BACK TO DISCOVERY",Modifier.clickable{back()}.padding(start=7.dp,vertical=8.dp),color=cyan,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)}}
+   item{Row(Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically){Text("‹",color=cyan,fontSize=27.sp);Text("BACK TO DISCOVERY",Modifier.clickable{back()}.padding(start=7.dp,top=8.dp,bottom=8.dp),color=cyan,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)}}
    item{
     Box(Modifier.fillMaxWidth().padding(horizontal=12.dp).height(190.dp).clip(RoundedCornerShape(23.dp)).background(Brush.linearGradient(listOf(Color(0xFF173B55),Color(0xFF33245B),Color(0xFF111827))))){
      if(collection.image.isNotBlank())AsyncImage(collection.image,collection.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
@@ -569,7 +569,7 @@ class MainActivity:ComponentActivity(){
  @Composable private fun WorldShelf(title:String,entries:List<Media>,onOpen:(Media)->Unit){
   if(entries.isNotEmpty()){Column{Text(displayTitle(title),Modifier.padding(start=16.dp,top=15.dp,bottom=9.dp),color=cyan,fontSize=12.sp,fontWeight=FontWeight.Bold);LazyRow(contentPadding=PaddingValues(horizontal=13.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(entries,key={it.id}){m->Column(Modifier.width(150.dp).clickable{onOpen(m)}){AsyncImage(m.image,m.title,Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(12.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop);Text(displayTitle(m.title),Modifier.padding(top=6.dp),color=Color.White,fontSize=11.sp,fontWeight=FontWeight.Bold);Text(m.description,color=Color.Gray,fontSize=9.sp,maxLines=1)}}}}}
  }
- @Composable private fun MediaCard(m:Media,onClick:()->Unit,grid:Boolean=false){
+ @Composable private fun MediaCard(m:Media,grid:Boolean=false,onClick:()->Unit){
   Column(Modifier.then(if(grid)Modifier.fillMaxWidth() else Modifier.width(112.dp)).clickable{onClick()}){
    Box(Modifier.fillMaxWidth().height(158.dp).clip(RoundedCornerShape(12.dp)).background(panel).border(1.dp,Color.White.copy(.08f),RoundedCornerShape(12.dp))){
     if(m.image.isNotBlank())AsyncImage(m.image,m.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
