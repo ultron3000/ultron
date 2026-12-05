@@ -747,13 +747,10 @@ body{display:flex;align-items:center;justify-content:center}
      // WebView does not display that window automatically. Attach it over the player
      // surface instead of silently discarding it or creating an unattached popup.
      override fun onCreateWindow(view:WebView?,isDialog:Boolean,isUserGesture:Boolean,resultMsg:android.os.Message?):Boolean{
-      // TurboEmbed and some MEGA share pages open their actual player in a
-      // same-provider window after the user taps Play. Display that window over
-      // the iframe; WebViewClient above rejects off-site top-level ad redirects.
-      if(moviePlayerSurface && !isUserGesture){
-       android.util.Log.w("CloudTVPlayer","Blocked popup from internal movie wrapper")
-       return false
-      }
+      // Provider pages can open their real playback surface through
+      // window.open/target=_blank, including script-triggered handoffs.
+      // Keep those windows attached to this same player surface instead of
+      // rejecting them and leaving the modal black.
       val host=mainPlayerWebView.parent as? ViewGroup ?: return false
       val popup=WebView(ctx)
       providerPopup?.let{old->(old.parent as? ViewGroup)?.removeView(old);old.destroy()}
