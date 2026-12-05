@@ -1,0 +1,40 @@
+name: Validate Cloud TV notification backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "functions/**"
+      - "admin/**"
+      - "firebase.json"
+      - "firestore.rules"
+      - "FIREBASE_NOTIFICATIONS.md"
+      - ".github/workflows/cloudtv-notifications-ci.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "functions/**"
+      - "admin/**"
+      - "firebase.json"
+      - "firestore.rules"
+      - "FIREBASE_NOTIFICATIONS.md"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install backend dependencies
+        working-directory: functions
+        run: npm install --no-audit --no-fund
+      - name: Check function syntax
+        working-directory: functions
+        run: npm run lint
+      - name: Validate Firebase configuration JSON
+        run: python -m json.tool firebase.json >/dev/null
