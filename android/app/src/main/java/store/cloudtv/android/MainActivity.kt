@@ -396,28 +396,27 @@ class MainActivity:ComponentActivity(){
        revision=catalogueRevision.intValue,
        onOpen={item->open(item);drawerScope.launch{drawerState.close()}}
       )
+      Spacer(Modifier.height(10.dp))
+      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+       DrawerAction("EXPLORE","Browse everything",Icons.Default.Explore,Modifier.weight(1f)){tab="EXPLORE";selected.value=null;selectedCollection.value=null;query="";drawerScope.launch{drawerState.close()}}
+       DrawerAction("WEBSITE","Open cloudtv.store",Icons.Default.Language,Modifier.weight(1f)){startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://cloudtv.store")))}
+      }
+      Spacer(Modifier.height(8.dp))
+      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+       DrawerAction(if(syncing.value)"SYNCING…" else "SYNC NOW","Refresh library",Icons.Default.Sync,Modifier.weight(1f),enabled=!syncing.value){refreshCatalogue(true)}
+       DrawerAction("SHARE APP","Invite friends",Icons.Default.Share,Modifier.weight(1f)){shareCloudTvApp();drawerScope.launch{drawerState.close()}}
+      }
       Spacer(Modifier.height(9.dp))
-      Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF111F31)).padding(10.dp)){
-       Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.Sync,null,tint=cyan,modifier=Modifier.size(15.dp));Spacer(Modifier.width(6.dp));Text("YOUR LIBRARY",color=cyan,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp);Spacer(Modifier.weight(1f));Text(if(syncing.value)"SYNCING" else "CONNECTED",color=if(syncing.value)Color(0xFFFFD166) else Color(0xFF75E6BD),fontSize=8.sp,fontWeight=FontWeight.Bold)}
-       Text(status.value,Modifier.padding(top=4.dp),color=Color.White,fontSize=9.sp,lineHeight=12.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
-       Text("Last sync  ·  "+lastSynced.value,Modifier.padding(top=3.dp),color=Color.Gray,fontSize=8.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-       Button(onClick={refreshCatalogue(true)},enabled=!syncing.value,modifier=Modifier.fillMaxWidth().padding(top=7.dp).height(32.dp),contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp),shape=RoundedCornerShape(9.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){
-        if(syncing.value)CircularProgressIndicator(Modifier.size(13.dp),strokeWidth=2.dp,color=bg) else Icon(Icons.Default.Sync,null,Modifier.size(14.dp))
-        Spacer(Modifier.width(5.dp));Text(if(syncing.value)"SYNCING…" else "SYNC NOW",fontSize=9.sp,fontWeight=FontWeight.Bold)
+      Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Color(0xFF111F31)).padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
+       Column(Modifier.weight(1f)){
+        Text("APP UPDATE",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Bold,letterSpacing=.8.sp)
+        Text(appUpdateStatus.value,color=Color.LightGray,fontSize=8.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
        }
-      }
-      Spacer(Modifier.height(7.dp))
-      NavigationDrawerItem(modifier=Modifier.height(42.dp),label={Text("Explore full library",fontSize=11.sp,fontWeight=FontWeight.SemiBold)},selected=false,onClick={tab="EXPLORE";selected.value=null;selectedCollection.value=null;query="";drawerScope.launch{drawerState.close()}},icon={Icon(Icons.Default.Explore,null,tint=cyan,modifier=Modifier.size(18.dp))},colors=NavigationDrawerItemDefaults.colors(unselectedContainerColor=Color.Transparent,unselectedTextColor=Color.White))
-      HorizontalDivider(color=Color.White.copy(.1f))
-      NavigationDrawerItem(modifier=Modifier.height(44.dp),label={Text("Share Cloud TV",fontSize=11.sp,fontWeight=FontWeight.SemiBold)},selected=false,onClick={shareCloudTvApp();drawerScope.launch{drawerState.close()}},icon={Icon(Icons.Default.Share,null,tint=cyan,modifier=Modifier.size(18.dp))},colors=NavigationDrawerItemDefaults.colors(unselectedContainerColor=Color.Transparent,unselectedTextColor=Color.White))
-      HorizontalDivider(color=Color.White.copy(.1f))
-      Text("APP UPDATES",Modifier.padding(top=9.dp),color=cyan,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.1.sp)
-      Text(appUpdateStatus.value,Modifier.padding(top=3.dp),color=Color.LightGray,fontSize=8.sp,lineHeight=11.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
-      OutlinedButton(onClick={checkForAppUpdate()},modifier=Modifier.fillMaxWidth().padding(top=6.dp).height(32.dp),contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp),shape=RoundedCornerShape(9.dp),border=BorderStroke(1.dp,cyan.copy(.55f))){
-       Icon(Icons.Default.SystemUpdate,null,tint=cyan,modifier=Modifier.size(14.dp));Spacer(Modifier.width(5.dp));Text("CHECK FOR UPDATES",color=Color.White,fontSize=9.sp)
-      }
-      if(appUpdateAvailable.value)Button(onClick={downloadAppUpdate()},modifier=Modifier.fillMaxWidth().padding(top=5.dp).height(32.dp),contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp),shape=RoundedCornerShape(9.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){
-       Icon(Icons.Default.Download,null,Modifier.size(14.dp));Spacer(Modifier.width(5.dp));Text("DOWNLOAD "+appUpdateVersion.value.uppercase(),fontSize=9.sp,fontWeight=FontWeight.Bold)
+       if(appUpdateAvailable.value){
+        Button(onClick={downloadAppUpdate()},modifier=Modifier.height(30.dp),contentPadding=PaddingValues(horizontal=9.dp,vertical=0.dp),shape=RoundedCornerShape(9.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){Icon(Icons.Default.Download,null,Modifier.size(13.dp));Spacer(Modifier.width(4.dp));Text("GET UPDATE",fontSize=8.sp,fontWeight=FontWeight.Bold)}
+       }else{
+        OutlinedButton(onClick={checkForAppUpdate()},modifier=Modifier.height(30.dp),contentPadding=PaddingValues(horizontal=9.dp,vertical=0.dp),shape=RoundedCornerShape(9.dp),border=BorderStroke(1.dp,cyan.copy(.55f))){Icon(Icons.Default.SystemUpdate,null,tint=cyan,modifier=Modifier.size(13.dp));Spacer(Modifier.width(4.dp));Text("CHECK",color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)}
+       }
       }
      }
     }
@@ -539,16 +538,15 @@ class MainActivity:ComponentActivity(){
   Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.radialGradient(listOf(Color(0xFF193C59),Color(0xFF101B35),Color(0xFF050C18)))).border(1.dp,Color(0x5578DDF5),RoundedCornerShape(22.dp)).padding(10.dp)){
    Row(verticalAlignment=Alignment.CenterVertically){
     Column(Modifier.weight(1f)){
-     Text("CLOUD TV  /  DISCOVERY GAME",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Black,letterSpacing=1.2.sp)
-     Text("Enter the movie universe",Modifier.padding(top=4.dp),color=Color.White,fontSize=17.sp,fontWeight=FontWeight.Black)
+     Text("DISCOVER",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Black,letterSpacing=1.2.sp)
+     Text("Pick your next watch",Modifier.padding(top=3.dp),color=Color.White,fontSize=15.sp,fontWeight=FontWeight.Black)
     }
     Column(horizontalAlignment=Alignment.End){
      Text("${pool.size}",color=Color.White,fontSize=19.sp,fontWeight=FontWeight.Black)
      Text("TITLES",color=Color(0xFF9CEFFF),fontSize=7.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
     }
    }
-   Text("Posters drift through the galaxy. Tap one to open its world.",Modifier.padding(top=4.dp,bottom=9.dp),color=Color(0xFFB5C8DA),fontSize=9.sp,lineHeight=13.sp)
-   BoxWithConstraints(Modifier.fillMaxWidth().height(432.dp).clip(RoundedCornerShape(17.dp)).background(Color(0xFF040A15))){
+   BoxWithConstraints(Modifier.fillMaxWidth().height(398.dp).clip(RoundedCornerShape(17.dp)).background(Color(0xFF040A15))){
     val posterWidth=(maxWidth*.255f).coerceAtMost(76.dp)
     Canvas(Modifier.fillMaxSize()){
      val pts=anchors.map{(x,y)->Offset(size.width*x,size.height*y)}
@@ -571,7 +569,7 @@ class MainActivity:ComponentActivity(){
      val driftX=(sin(phase+index*1.43f)*7f).dp
      val driftY=(cos(phase*1.13f+index*1.17f)*8f).dp
      val tilt=sin(phase*.8f+index)*2.2f
-     Column(Modifier.offset(x=maxWidth*anchor.first-posterWidth/2+driftX,y=432.dp*anchor.second-49.dp+driftY).width(posterWidth).graphicsLayer{rotationZ=tilt}.clickable{onOpen(item)}){
+     Column(Modifier.offset(x=maxWidth*anchor.first-posterWidth/2+driftX,y=398.dp*anchor.second-49.dp+driftY).width(posterWidth).graphicsLayer{rotationZ=tilt}.clickable{onOpen(item)}){
       Box(Modifier.fillMaxWidth().aspectRatio(.69f).clip(RoundedCornerShape(9.dp)).background(Color(0xFF142B42)).border(1.dp,Color(0xAA8BEAFF),RoundedCornerShape(9.dp))){
        AsyncImage(item.image,item.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0x99030A16)))))
@@ -582,16 +580,27 @@ class MainActivity:ComponentActivity(){
     }
     if(picks.isEmpty())Box(Modifier.align(Alignment.Center).padding(20.dp),contentAlignment=Alignment.Center){Text("The universe is loading. Sync your library and return.",color=Color.LightGray,fontSize=11.sp)}
     Box(Modifier.align(Alignment.BottomCenter).padding(bottom=7.dp).clip(RoundedCornerShape(50)).background(Color(0xDD071725)).border(1.dp,Color(0x6677DFF7),RoundedCornerShape(50)).padding(horizontal=10.dp,vertical=5.dp)){
-     Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(Color(0xFF65F2C1)));Spacer(Modifier.width(6.dp));Text("LIVE POSTER GALAXY  ·  TAP TO EXPLORE",color=Color(0xFFB8F5FF),fontSize=7.sp,fontWeight=FontWeight.Bold,letterSpacing=.6.sp)}
+     Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(Color(0xFF65F2C1)));Spacer(Modifier.width(6.dp));Text("TAP A POSTER TO EXPLORE",color=Color(0xFFB8F5FF),fontSize=7.sp,fontWeight=FontWeight.Bold,letterSpacing=.6.sp)}
     }
    }
    Row(Modifier.fillMaxWidth().padding(top=9.dp),verticalAlignment=Alignment.CenterVertically){
     Column(Modifier.weight(1f)){
-     Text("FIND YOUR NEXT OBSESSION",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Black,letterSpacing=.8.sp)
-     Text("A fresh set of posters every round",color=Color(0xFF91A8BF),fontSize=8.sp)
+     Text("FRESH PICKS",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Black,letterSpacing=.8.sp)
     }
     OutlinedButton(onClick={seed++},modifier=Modifier.height(34.dp),contentPadding=PaddingValues(horizontal=11.dp,vertical=0.dp),shape=RoundedCornerShape(11.dp),border=BorderStroke(1.dp,cyan.copy(.7f))){
      Icon(Icons.Default.Refresh,null,tint=cyan,modifier=Modifier.size(14.dp));Spacer(Modifier.width(5.dp));Text("RESHUFFLE",color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)
+    }
+   }
+  }
+ }
+ @Composable private fun DrawerAction(title:String,subtitle:String,icon:ImageVector,modifier:Modifier=Modifier,enabled:Boolean=true,onClick:()->Unit){
+  Surface(onClick=onClick,enabled=enabled,modifier=modifier.height(62.dp),shape=RoundedCornerShape(13.dp),color=Color(0xFF14263B),border=BorderStroke(1.dp,Color(0x3378DDF5))){
+   Row(Modifier.fillMaxSize().padding(horizontal=9.dp),verticalAlignment=Alignment.CenterVertically){
+    Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF203D57)),contentAlignment=Alignment.Center){Icon(icon,null,tint=cyan,modifier=Modifier.size(17.dp))}
+    Spacer(Modifier.width(7.dp))
+    Column(Modifier.weight(1f)){
+     Text(title,color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+     Text(subtitle,color=Color(0xFF9CB2C8),fontSize=7.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
     }
    }
   }
