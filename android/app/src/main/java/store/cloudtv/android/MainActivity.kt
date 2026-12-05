@@ -91,6 +91,8 @@ class MainActivity:ComponentActivity(){
  private val live=mutableStateListOf<Media>()
  private val curated=mutableStateListOf<Media>()
  private val sequels=mutableStateListOf<Media>()
+ private val studioFranchises=mutableStateListOf<Media>()
+ private val collectionDetails=mutableStateMapOf<String,List<Media>>()
  private val studioCollections=mutableStateListOf<Pair<String,List<String>>>()
  private val catalogueRevision=mutableIntStateOf(0)
  private val loading=mutableStateOf(true)
@@ -175,6 +177,10 @@ class MainActivity:ComponentActivity(){
    for(i in 0 until worldArr.length())worldArr.optJSONObject(i)?.let{curated.add(toMedia(it,"world",i))}
    sequels.clear();val sequelArr=j.optJSONArray("sequels")?:JSONArray()
    for(i in 0 until sequelArr.length())sequelArr.optJSONObject(i)?.let{sequels.add(toMedia(it,"sequel",i))}
+   studioFranchises.clear();val franchiseArr=j.optJSONArray("studioFranchises")?:JSONArray()
+   for(i in 0 until franchiseArr.length())franchiseArr.optJSONObject(i)?.let{studioFranchises.add(toMedia(it,"franchise",i))}
+   collectionDetails.clear();val detailRoot=j.optJSONObject("collectionDetails")
+   if(detailRoot!=null){val keys=detailRoot.keys();while(keys.hasNext()){val key=keys.next();val detail=detailRoot.optJSONObject(key)?:continue;val arr=detail.optJSONArray("items")?:JSONArray();val entries=mutableListOf<Media>();for(i in 0 until arr.length()){val item=arr.optJSONObject(i)?:continue;val itemType=item.optString("_appType","movie");val media=toMedia(item,itemType,i).copy(id=key+"-"+i+"-"+item.optString("title").hashCode());entries.add(media)};collectionDetails[key]=entries}}
    studioCollections.clear();val collections=j.optJSONArray("collections")?:JSONArray()
    for(i in 0 until collections.length())collections.optJSONObject(i)?.let{o->
     val names=o.optJSONArray("items")?:JSONArray()
@@ -196,7 +202,7 @@ class MainActivity:ComponentActivity(){
    o.optString("trailerId",""),o)
  }
  private fun open(m:Media){
-  if(m.type=="world"||m.type=="sequel"){selectedCollection.value=m;selected.value=null;episodes.clear();return}
+  if(m.type=="world"||m.type=="sequel"||m.type=="franchise"){selectedCollection.value=m;selected.value=null;episodes.clear();return}
   selected.value=m;episodes.clear()
   if(m.type=="series"){
    val url=m.raw.optString("url",m.raw.optString("href"))
@@ -380,11 +386,11 @@ class MainActivity:ComponentActivity(){
      Box(Modifier.weight(1f).fillMaxWidth()){
       when{
        selected.value!=null->DetailView(selected.value!!,episodes,{selected.value=null},{play(it)},{trailerPlaying.value=it})
-       selectedCollection.value!=null->CollectionView(selectedCollection.value!!,movies+shows,{selectedCollection.value=null},{open(it)},{play(it)})
-       tab=="HOME"->HomeView(hero,heroIndex,{heroIndex=shuffleHero(heroPool.size,heroIndex)},{open(it)},{play(it)},{trailerPlaying.value=it},query)
+       selectedCollection.value!=null->CollectionView(selectedCollection.value!!,collectionDetails[collectionKey(selectedCollection.value!!)]?:emptyList(),{selectedCollection.value=null},{open(it)})
+       tab=="HOME"->HomeView(hero,heroIndex,{heroIndex=shuffleHero(heroPool.size,heroIndex)},{open(it)},{play(it)},{trailerPlaying.value=it},curated,sequels,studioFranchises,query)
        tab=="MOVIES"->CatalogueView("MOVIES",movies,query,{open(it)},{play(it)})
        tab=="SERIES"->CatalogueView("SERIES",shows,query,{open(it)},{play(it)})
-       tab=="STUDIOS"->StudioView({open(it)},{play(it)})
+       tab=="STUDIOS"->StudioView(studioFranchises,{open(it)},{play(it)})
        tab=="LIVE"->CatalogueView("LIVE TV",live,query,{open(it)},{play(it)})
        else->CatalogueView("SEARCH",movies+shows+live,query,{open(it)},{play(it)})
       }
@@ -397,9 +403,10 @@ class MainActivity:ComponentActivity(){
    }
   }
  }
+ private fun collectionKey(m:Media):String=m.raw.optString("collectionKey",m.raw.optString("id",m.title.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"),"-").trim('-')))
  private fun displayTitle(value:String):String=value.trim().split(Regex("\\s+")).joinToString(" "){word->val upper=word.uppercase();if(upper in setOf("BBC","HBO","DC","TV","TV+","MCU","USA","UK","IPL","WWE","UFC","NASA","FBI","IMAX","4K","3D")||word.any{it.isDigit()}||upper.matches(Regex("[IVXLCDM]+")))upper else word.lowercase().replaceFirstChar{it.titlecase()}}
  private fun shuffleHero(poolSize:Int,current:Int):Int{if(poolSize<2)return current;var n=current;while(n==current)n=(0 until poolSize).random();return n}
- @Composable private fun HomeView(hero:Media?,heroIndex:Int,onShuffle:()->Unit,onOpen:(Media)->Unit,onPlay:(Media)->Unit,onTrailer:(String)->Unit,query:String){
+ @Composable private fun HomeView(hero:Media?,heroIndex:Int,onShuffle:()->Unit,onOpen:(Media)->Unit,onPlay:(Media)->Unit,onTrailer:(String)->Unit,curatedEntries:List<Media>,sequelEntries:List<Media>,franchiseEntries:List<Media>,query:String){
   val trendingMovies=remember(catalogueRevision.intValue){movies.sortedByDescending{it.year.toIntOrNull()?:0}.take(35)}
   val trendingSeries=remember(catalogueRevision.intValue){shows.sortedWith(compareByDescending<Media>{it.raw.has("_releaseSignal")}.thenByDescending{it.year.toIntOrNull()?:0}).take(35)}
   LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=18.dp)){
@@ -407,9 +414,10 @@ class MainActivity:ComponentActivity(){
    item(key="status"){Text(if(loading.value)"Syncing library…" else status.value,Modifier.padding(start=17.dp,top=7.dp),color=Color.Gray,fontSize=9.sp)}
    item(key="new-movies"){Shelf("New & Trending Movies",trendingMovies,onOpen)}
    item(key="series"){Shelf("Series to Discover",trendingSeries,onOpen)}
-   item(key="animation-studios"){WorldShelf("Animation Studios",curated.filter{it.category=="animation-studios"},onOpen)}
-   item(key="curated-worlds"){WorldShelf("Curated Worlds",curated.filter{it.category!="animation-studios"},onOpen)}
-   item(key="sequels"){Shelf("Sequel Universe",sequels,onOpen)}
+   item(key="studios-franchises"){WorldShelf("Studios & Franchises",franchiseEntries,onOpen)}
+   item(key="animation-studios"){WorldShelf("Animation Studios",curatedEntries.filter{it.category=="animation-studios"},onOpen)}
+   item(key="curated-worlds"){WorldShelf("Curated Worlds",curatedEntries.filter{it.category!="animation-studios"},onOpen)}
+   item(key="sequels"){WorldShelf("Sequel Universe",sequelEntries,onOpen)}
    item(key="live-tv"){Shelf("Live TV · Channels",live.take(45),onPlay)}
    item(key="studios"){studioCollections.forEach{(name,names)->val entries=names.mapNotNull{title->shows.firstOrNull{it.title.equals(title,true)}};if(entries.isNotEmpty())Shelf(name,entries,onOpen)}}
   }
@@ -453,71 +461,54 @@ class MainActivity:ComponentActivity(){
    LazyVerticalGrid(columns=GridCells.Adaptive(104.dp),modifier=Modifier.weight(1f),contentPadding=PaddingValues(10.dp),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){items(filtered,key={it.id}){MediaCard(it){if(it.type=="live")onPlay(it)else onOpen(it)}}}
   }
  }
- @Composable private fun StudioView(onOpen:(Media)->Unit,onPlay:(Media)->Unit){
+ @Composable private fun StudioView(franchiseEntries:List<Media>,onOpen:(Media)->Unit,onPlay:(Media)->Unit){
   LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=18.dp)){
-   item{Text("Studios & Sequels",Modifier.padding(16.dp),color=cyan,fontSize=17.sp,fontWeight=FontWeight.Black)}
+   item{Text("Studios & Collections",Modifier.padding(16.dp),color=cyan,fontSize=17.sp,fontWeight=FontWeight.Black)}
+   item{WorldShelf("STUDIOS & FRANCHISES",franchiseEntries,onOpen)}
    studioCollections.forEach{(name,names)->val entries=names.mapNotNull{title->shows.firstOrNull{it.title.equals(title,true)}};if(entries.isNotEmpty())item{Shelf(name,entries,onOpen)}}
-   item{Shelf("SEQUEL UNIVERSE",sequels,onOpen)}
    item{WorldShelf("ANIMATION STUDIOS",curated.filter{it.category=="animation-studios"},onOpen)}
    item{WorldShelf("CURATED WORLDS",curated.filter{it.category!="animation-studios"},onOpen)}
+   item{WorldShelf("SEQUEL UNIVERSE",sequels,onOpen)}
   }
  }
- @Composable private fun CollectionView(collection:Media,allMedia:List<Media>,back:()->Unit,onOpen:(Media)->Unit,onPlay:(Media)->Unit){
-  val entries=remember(collection.id,catalogueRevision.intValue,allMedia.size){
-   val key=collection.title.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+")," ").trim()
-   val studioAliases=when(key){
-    "pixar"->listOf("toy story","cars","finding nemo","finding dory","monsters inc","monsters university","the incredibles","inside out","coco","up","wall e","ratatouille","brave","elemental","soul","luca","onward","turning red","the good dinosaur","lightyear","elio","a bugs life")
-    "dreamworks"->listOf("shrek","kung fu panda","madagascar","how to train your dragon","the bad guys","the croods","trolls","boss baby","spirit","abominable","monsters vs aliens","over the hedge","bee movie","ruby gillman","puss in boots")
-    "disney animation"->listOf("frozen","moana","the lion king","aladdin","mulan","tangled","wreck it ralph","zootopia","big hero 6","lilo","beauty and the beast","the little mermaid","encanto","wish","raya","bolt","meet the robinsons","princess and the frog","hercules","tarzan","pocahontas","bambi","dumbo","pinocchio","snow white","cinderella","sleeping beauty","101 dalmatians","aristocats","robin hood")
-    "sony animation"->listOf("spider man into the spider verse","spider man across the spider verse","hotel transylvania","cloudy with a chance of meatballs","surfs up","the emoji movie","wish dragon","vivo","mitchells vs the machines","k pop demon hunters")
-    "illumination"->listOf("despicable me","minions","the super mario bros","the secret life of pets","sing","migration","hop","the grinch")
-    else->emptyList()
-   }
-   val aliases=when(key){
-    "planet of apes"->listOf("planet of the apes","rise of the planet","dawn of the planet","war for the planet")
-    "marathi movies"->listOf("marathi")
-    else->listOf(key)
-   }
-   fun norm(v:String)=v.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+")," ").trim()
-   allMedia.filter{item->
-    val title=norm(item.title)
-    val matches=if(studioAliases.isNotEmpty())studioAliases.any{title.startsWith(it)||it.startsWith(title)}
-     else aliases.any{it.isNotBlank()&&(title.startsWith(it)||title.contains(" "+it+" "))}
-    val languageMatch=key=="marathi movies"&&(item.category.contains("marathi",true)||item.title.contains("marathi",true))
-    val otherAnimation=key=="other studios"&&item.category.equals("Animation",true)&&!listOf("toy story","cars","finding nemo","finding dory","monsters inc","monsters university","the incredibles","inside out","coco","up","wall e","ratatouille","brave","elemental","soul","luca","onward","turning red","the good dinosaur","lightyear","elio","a bugs life","shrek","kung fu panda","madagascar","how to train your dragon","the bad guys","the croods","trolls","boss baby","frozen","moana","the lion king","aladdin","mulan","tangled","wreck it ralph","zootopia","big hero 6","despicable me","minions","the super mario bros").any{title.startsWith(it)}
-    (matches||languageMatch||otherAnimation)&&item.type in setOf("movie","series")
-   }.distinctBy{it.id}.sortedWith(compareBy<Media>{if(it.type=="series")0 else 1}.thenByDescending{it.year.toIntOrNull()?:0}.thenBy{it.title})
-  }
-  val available=entries.filter{it.type=="series"||resolveSource(it.raw).isNotBlank()}
+ @Composable private fun CollectionView(collection:Media,entries:List<Media>,back:()->Unit,onOpen:(Media)->Unit){
+  var query by remember(collection.id){mutableStateOf("")}
+  val filtered=remember(collection.id,entries,query){entries.filter{query.isBlank()||it.title.contains(query,true)||it.description.contains(query,true)||it.category.contains(query,true)}}
+  val collectionLabel=when(collection.type){"franchise"->"STUDIO & FRANCHISE COLLECTION";"sequel"->"SEQUEL COLLECTION";else->if(collection.category=="animation-studios")"ANIMATION STUDIO COLLECTION" else "CURATED WORLD"}
   LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=24.dp)){
    item{Text("‹  BACK TO DISCOVERY",Modifier.clickable{back()}.padding(horizontal=16.dp,vertical=13.dp),color=cyan,fontSize=11.sp,fontWeight=FontWeight.Bold)}
    item{
     Box(Modifier.fillMaxWidth().padding(horizontal=13.dp).height(178.dp).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(Color(0xFF173B55),Color(0xFF33245B),Color(0xFF111827))))){
      if(collection.image.isNotBlank())AsyncImage(collection.image,collection.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
-     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.45f)))
+     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.48f)))
      Column(Modifier.align(Alignment.BottomStart).padding(17.dp)){
-      Text(if(collection.category=="animation-studios")"STUDIO COLLECTION" else if(collection.type=="sequel")"FRANCHISE COLLECTION" else "CURATED COLLECTION",color=cyan,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)
+      Text(collectionLabel,color=cyan,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)
       Text(displayTitle(collection.title),color=Color.White,fontSize=25.sp,fontWeight=FontWeight.Black)
-      Text("${available.size} titles · Movies & series",color=Color.White.copy(.8f),fontSize=11.sp)
+      Text("\${entries.size} titles · Official collection list",color=Color.White.copy(.85f),fontSize=11.sp)
      }
     }
    }
-   item{Text("EXPLORE THE COLLECTION",Modifier.padding(start=16.dp,top=19.dp,bottom=9.dp),color=cyan,fontSize=11.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)}
-   if(available.isEmpty())item{Text("No matching playable titles are currently listed in the app catalogue. Try syncing the latest library.",Modifier.padding(18.dp),color=Color.LightGray,fontSize=12.sp,lineHeight=18.sp)}
-   items(available,key={it.id}){entry->
+   item{Text("EXPLORE THIS COLLECTION",Modifier.padding(start=16.dp,top=18.dp,bottom=9.dp),color=cyan,fontSize=11.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)}
+   item{
+    BasicTextField(query,{query=it},Modifier.fillMaxWidth().padding(horizontal=14.dp).clip(RoundedCornerShape(11.dp)).background(panel).padding(horizontal=13.dp,vertical=12.dp),singleLine=true,textStyle=androidx.compose.ui.text.TextStyle(color=Color.White,fontSize=12.sp),decorationBox={inner->if(query.isBlank())Text("Search this collection",color=Color.Gray,fontSize=12.sp);inner()})
+   }
+   if(entries.isEmpty())item{Text("This collection has no indexed titles yet. The app will show titles here when its source-page list is available.",Modifier.padding(18.dp),color=Color.LightGray,fontSize=12.sp,lineHeight=18.sp)}
+   else if(filtered.isEmpty())item{Text("No titles match your search.",Modifier.padding(18.dp),color=Color.Gray,fontSize=12.sp)}
+   items(filtered,key={it.id}){entry->
+    val playable=resolveSource(entry.raw).isNotBlank()&&!entry.raw.optBoolean("upcoming",false)
     Row(Modifier.fillMaxWidth().clickable{onOpen(entry)}.padding(horizontal=15.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically){
      Box(Modifier.size(82.dp,112.dp).clip(RoundedCornerShape(11.dp)).background(panel)){if(entry.image.isNotBlank())AsyncImage(entry.image,entry.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)}
      Column(Modifier.weight(1f).padding(start=12.dp,end=8.dp)){
       Text(displayTitle(entry.title),color=Color.White,fontSize=13.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
       Text(listOf(entry.year,displayTitle(entry.category),if(entry.type=="series")"Series" else "Movie").filter{it.isNotBlank()}.joinToString(" · "),Modifier.padding(top=5.dp),color=cyan,fontSize=9.sp)
-      Text(entry.description,Modifier.padding(top=5.dp),color=Color.Gray,fontSize=10.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
+      Text(if(entry.raw.optBoolean("upcoming",false))"Coming soon" else entry.description,Modifier.padding(top=5.dp),color=Color.Gray,fontSize=10.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
      }
-     Icon(if(entry.type=="series")Icons.Default.ChevronRight else Icons.Default.PlayCircle,null,tint=cyan)
+     Icon(if(playable)Icons.Default.PlayCircle else Icons.Default.ChevronRight,null,tint=cyan)
     }
    }
   }
  }
- @Composable private fun DetailView(m:Media,eps:List<Media>,back:()->Unit,onPlay:(Media)->Unit,onTrailer:(String)->Unit){
+@Composable private fun DetailView(m:Media,eps:List<Media>,back:()->Unit,onPlay:(Media)->Unit,onTrailer:(String)->Unit){
   val seasons=remember(m.id,eps.size){eps.map{it.raw.optInt("season",1)}.distinct().sorted()}
   var selectedSeason by remember(m.id){mutableIntStateOf(seasons.firstOrNull()?:1)}
   var seasonMenu by remember(m.id){mutableStateOf(false)}
