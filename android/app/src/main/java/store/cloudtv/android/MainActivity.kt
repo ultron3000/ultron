@@ -123,6 +123,7 @@ class MainActivity:ComponentActivity(){
 
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState)
+  requestCloudTvNotificationPermission()
   window.statusBarColor=android.graphics.Color.rgb(7,11,20)
   window.navigationBarColor=android.graphics.Color.rgb(7,11,20)
   getSharedPreferences("cloudtv_sync",MODE_PRIVATE).let{prefs->lastSynced.value=prefs.getString("last_synced","Not synced yet")?: "Not synced yet";repoGeneratedAt.value=prefs.getString("catalogue_generated_at","")?: ""}
@@ -131,6 +132,18 @@ class MainActivity:ComponentActivity(){
   loadCacheThenRefresh()
   registerUpdateReceiver()
   checkForAppUpdate()
+ }
+
+ private fun requestCloudTvNotificationPermission(){
+  if(Build.VERSION.SDK_INT>=33){
+   val prefs=getSharedPreferences("cloudtv_notifications",MODE_PRIVATE)
+   if(!prefs.getBoolean("permission_prompted",false)){
+    prefs.edit().putBoolean("permission_prompted",true).apply()
+    if(checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+     requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),7101)
+    }
+   }
+  }
  }
  private fun scheduleCatalogueRefresh(){
   val request=PeriodicWorkRequestBuilder<CatalogueRefreshWorker>(15,TimeUnit.MINUTES).build()
