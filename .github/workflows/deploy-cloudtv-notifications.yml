@@ -1,0 +1,52 @@
+name: Deploy Cloud TV notification backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "functions/**"
+      - "admin/**"
+      - "firebase.json"
+      - "firestore.rules"
+      - ".github/workflows/deploy-cloudtv-notifications.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudtv-notifications-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Configure Firebase service identity
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::error::Add FIREBASE_SERVICE_ACCOUNT_JSON after creating the Cloud TV Firebase project."
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/firebase-service-account.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-service-account.json" >> "$GITHUB_ENV"
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools
+      - name: Install Functions dependencies
+        working-directory: functions
+        run: npm install --no-audit --no-fund
+      - name: Deploy Hosting, Firestore rules and Functions
+        env:
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: |
+          if [ -z "$FIREBASE_PROJECT_ID" ]; then
+            echo "::error::Add repository variable FIREBASE_PROJECT_ID after creating the Cloud TV Firebase project."
+            exit 1
+          fi
+          firebase deploy --project "$FIREBASE_PROJECT_ID" --only functions,firestore:rules,hosting --non-interactive
