@@ -538,9 +538,9 @@ class MainActivity:ComponentActivity(){
     JSONObject().put("mode","movie").put("item",raw).put("index",0).put("list",JSONArray().put(raw)).toString()
    }
   }
-  // Preserve the app's original in-app player surface.
-  // Do not navigate through the standalone tv.html website for live playback.
-  AppPlayerSurface(payload,Modifier.fillMaxSize(),close,"player.html")
+  // Keep live channels on their dedicated, low-latency player. Movies and episodes use player.html.
+  // Both surfaces remain inside the Android app; live playback does not load tv.html.
+  AppPlayerSurface(payload,Modifier.fillMaxSize(),close,if(liveMode)"live-player.html" else "player.html")
  }
  private fun providerEmbedHtml(value:String):String{
   val safe=value.replace("&","&amp;").replace("\"","&quot;").replace("<","&lt;").replace(">","&gt;")
