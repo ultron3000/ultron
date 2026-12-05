@@ -360,12 +360,9 @@ class MainActivity:ComponentActivity(){
   var tab by remember{mutableStateOf("HOME")}
   var query by remember{mutableStateOf("")}
   var heroIndex by remember{mutableIntStateOf(0)}
-  var wanderSeed by remember{mutableIntStateOf(0)}
   var showExitDialog by remember{mutableStateOf(false)}
   val drawerState= rememberDrawerState(DrawerValue.Closed)
   val drawerScope= rememberCoroutineScope()
-  val wanderPool=remember(catalogueRevision.intValue){(movies+shows+live+curated+sequels+studioFranchises).distinctBy{it.id}}
-  val wanderPicks=remember(wanderSeed,catalogueRevision.intValue){wanderPool.shuffled().take(2)}
 
   BackHandler(enabled=true){
    when{
@@ -399,35 +396,6 @@ class MainActivity:ComponentActivity(){
        revision=catalogueRevision.intValue,
        onOpen={item->open(item);drawerScope.launch{drawerState.close()}}
       )
-      Spacer(Modifier.height(8.dp))
-      Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(Color(0xFF18364D),Color(0xFF171D3B),Color(0xFF101827)))).padding(9.dp)){
-       Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.Explore,null,tint=cyan,modifier=Modifier.size(16.dp));Spacer(Modifier.width(6.dp));Text("EXPLORE WITHOUT A PLAN",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Black,letterSpacing=1.1.sp)}
-       Text("Wander the movie universe.",Modifier.padding(top=5.dp),color=Color.White,fontSize=15.sp,fontWeight=FontWeight.Black,lineHeight=18.sp)
-       Text("No list. No rules. Follow a poster.",Modifier.padding(top=2.dp,bottom=9.dp),color=Color(0xFFB8C8DA),fontSize=9.sp)
-       if(wanderPicks.isNotEmpty()){
-        Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
-         wanderPicks.forEach{pick->
-          Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable{
-           if(pick.type=="live")play(pick) else open(pick)
-           drawerScope.launch{drawerState.close()}
-          }){
-           Box(Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF26384D))){
-            if(pick.image.isNotBlank())AsyncImage(pick.image,pick.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
-            else Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text(displayTitle(pick.title).take(2),color=cyan,fontSize=18.sp,fontWeight=FontWeight.Black)}
-            Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(19.dp).clip(RoundedCornerShape(50)).background(Color(0xD9081424)),contentAlignment=Alignment.Center){Icon(if(pick.type=="live")Icons.Default.PlayArrow else Icons.Default.OpenInNew,null,tint=cyan,modifier=Modifier.size(12.dp))}
-           }
-           Text(displayTitle(pick.title),Modifier.fillMaxWidth().padding(top=5.dp,start=2.dp,end=2.dp),color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold,maxLines=2,minLines=2,overflow=TextOverflow.Ellipsis,lineHeight=10.sp)
-           Text(when(pick.type){"live"->"LIVE TV";"series"->"SERIES";"world"->"CURATED";"sequel"->"SEQUELS";"franchise"->"STUDIO";else->"MOVIE"},Modifier.padding(start=2.dp,top=2.dp,bottom=2.dp),color=cyan,fontSize=7.sp,fontWeight=FontWeight.Bold,maxLines=1)
-          }
-         }
-        }
-       }else{
-        Text("Your universe is syncing. Try again in a moment.",color=Color.LightGray,fontSize=9.sp)
-       }
-       OutlinedButton(onClick={wanderSeed++},modifier=Modifier.fillMaxWidth().padding(top=7.dp).height(31.dp),contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp),shape=RoundedCornerShape(9.dp),border=BorderStroke(1.dp,cyan.copy(.55f))){
-        Icon(Icons.Default.Shuffle,null,tint=cyan,modifier=Modifier.size(14.dp));Spacer(Modifier.width(5.dp));Text("SURPRISE ME  ·  ${wanderPool.size} PICKS",color=Color.White,fontSize=9.sp,fontWeight=FontWeight.Bold)
-       }
-      }
       Spacer(Modifier.height(9.dp))
       Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF111F31)).padding(10.dp)){
        Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.Sync,null,tint=cyan,modifier=Modifier.size(15.dp));Spacer(Modifier.width(6.dp));Text("YOUR LIBRARY",color=cyan,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp);Spacer(Modifier.weight(1f));Text(if(syncing.value)"SYNCING" else "CONNECTED",color=if(syncing.value)Color(0xFFFFD166) else Color(0xFF75E6BD),fontSize=8.sp,fontWeight=FontWeight.Bold)}
@@ -564,64 +532,66 @@ class MainActivity:ComponentActivity(){
  }
  @Composable private fun UniverseGame(pool:List<Media>,revision:Int,onOpen:(Media)->Unit){
   var seed by remember{mutableIntStateOf(0)}
-  val picks=remember(seed,revision,pool.size){pool.filter{it.type=="movie"||it.type=="series"}.shuffled().take(8)}
-  val transition= rememberInfiniteTransition(label="universe-motion")
-  val phase by transition.animateFloat(initialValue=0f,targetValue=(Math.PI*2).toFloat(),animationSpec=infiniteRepeatable(animation=tween(11000,easing=LinearEasing),repeatMode=RepeatMode.Restart),label="universe-phase")
-  Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp)).background(Brush.linearGradient(listOf(Color(0xFF0B2035),Color(0xFF171A38),Color(0xFF081321)))).padding(9.dp)){
+  val picks=remember(seed,revision,pool.size){pool.filter{it.type=="movie"||it.type=="series"}.shuffled().take(10)}
+  val transition=rememberInfiniteTransition(label="poster-galaxy")
+  val phase by transition.animateFloat(initialValue=0f,targetValue=(Math.PI*2).toFloat(),animationSpec=infiniteRepeatable(animation=tween(14500,easing=LinearEasing),repeatMode=RepeatMode.Restart),label="galaxy-drift")
+  val anchors=listOf(.15f to .14f,.50f to .10f,.84f to .16f,.16f to .43f,.50f to .40f,.84f to .46f,.15f to .73f,.50f to .70f,.84f to .76f,.50f to .91f)
+  Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.radialGradient(listOf(Color(0xFF193C59),Color(0xFF101B35),Color(0xFF050C18)))).border(1.dp,Color(0x5578DDF5),RoundedCornerShape(22.dp)).padding(10.dp)){
    Row(verticalAlignment=Alignment.CenterVertically){
     Column(Modifier.weight(1f)){
-     Text("THE MOVIE UNIVERSE",color=cyan,fontSize=9.sp,fontWeight=FontWeight.Black,letterSpacing=1.4.sp)
-     Text("Wander. Discover. Play.",Modifier.padding(top=3.dp),color=Color.White,fontSize=15.sp,fontWeight=FontWeight.Black)
+     Text("CLOUD TV  /  DISCOVERY GAME",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Black,letterSpacing=1.2.sp)
+     Text("Enter the movie universe",Modifier.padding(top=4.dp),color=Color.White,fontSize=17.sp,fontWeight=FontWeight.Black)
     }
-    Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF102C3C)).padding(horizontal=8.dp,vertical=5.dp)){
-     Text("${pool.size} TITLES",color=Color(0xFF9CEFFF),fontSize=8.sp,fontWeight=FontWeight.Bold)
+    Column(horizontalAlignment=Alignment.End){
+     Text("${pool.size}",color=Color.White,fontSize=19.sp,fontWeight=FontWeight.Black)
+     Text("TITLES",color=Color(0xFF9CEFFF),fontSize=7.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
     }
    }
-   Text("Touch a drifting poster and see where it takes you.",Modifier.padding(top=3.dp,bottom=7.dp),color=Color(0xFF9CB3C9),fontSize=9.sp)
-   BoxWithConstraints(Modifier.fillMaxWidth().height(326.dp).clip(RoundedCornerShape(15.dp)).background(Color(0xFF050D19))){
-    val positions=listOf(.04f to .04f,.37f to .02f,.70f to .08f,.17f to .34f,.51f to .32f,.79f to .39f,.04f to .68f,.42f to .69f)
+   Text("Posters drift through the galaxy. Tap one to open its world.",Modifier.padding(top=4.dp,bottom=9.dp),color=Color(0xFFB5C8DA),fontSize=9.sp,lineHeight=13.sp)
+   BoxWithConstraints(Modifier.fillMaxWidth().height(432.dp).clip(RoundedCornerShape(17.dp)).background(Color(0xFF040A15))){
+    val posterWidth=(maxWidth*.255f).coerceAtMost(76.dp)
     Canvas(Modifier.fillMaxSize()){
-     val pts=positions.map{(x,y)->Offset(size.width*x,size.height*y)}
-     for(i in pts.indices){
-      val next=(i+1)%pts.size
-      drawLine(Color(0x5574DDF5),pts[i],pts[next],strokeWidth=1.dp.toPx())
-      if(i+3<pts.size)drawLine(Color(0x334F9FC8),pts[i],pts[i+3],strokeWidth=1.dp.toPx())
+     val pts=anchors.map{(x,y)->Offset(size.width*x,size.height*y)}
+     for(i in pts.indices)for(j in i+1 until pts.size){
+      val dx=pts[i].x-pts[j].x;val dy=pts[i].y-pts[j].y
+      if(dx*dx+dy*dy<size.width*size.width*.20f)drawLine(Color(0x3376DFF8),pts[i],pts[j],strokeWidth=1.dp.toPx())
      }
-     for(i in 0 until 26){
-      val x=((i*73)%997)/997f*size.width
-      val y=((i*137)%991)/991f*size.height
-      val pulse=(.45f+.35f*sin(phase*1.4f+i)).coerceIn(.12f,.9f)
-      drawCircle(Color(0xFF75E8FF).copy(alpha=pulse),radius=if(i%4==0)2.1.dp.toPx() else 1.dp.toPx(),center=Offset(x,y))
+     for(i in 0 until 58){
+      val x=((i*83)%991)/991f*size.width
+      val y=((i*149)%997)/997f*size.height
+      val pulse=(.25f+.55f*sin(phase*1.15f+i*.73f)).coerceIn(.08f,.85f)
+      drawCircle(Color(0xFF8BEAFF).copy(alpha=pulse),radius=if(i%7==0)2.dp.toPx() else 1.dp.toPx(),center=Offset(x,y))
      }
-     pts.forEachIndexed{index,point->
-      val glow=(.45f+.35f*sin(phase+index)).coerceIn(.15f,.9f)
-      drawCircle(Color(0xFF55DFFF).copy(alpha=glow),radius=8.dp.toPx(),center=point,style=Stroke(width=1.dp.toPx()))
-     }
+     val center=Offset(size.width*.5f,size.height*.5f)
+     drawCircle(Color(0x2255E9FF),radius=(72+sin(phase)*7).dp.toPx(),center=center,style=Stroke(width=1.dp.toPx()))
+     drawCircle(Color(0x1855E9FF),radius=112.dp.toPx(),center=center,style=Stroke(width=1.dp.toPx()))
     }
     picks.forEachIndexed{index,item->
-     val pos=positions[index]
-     val driftX=(sin(phase+index*1.7f)*5f).dp
-     val driftY=(cos(phase*1.1f+index*1.3f)*5f).dp
-     Column(Modifier.offset(x=maxWidth*pos.first+driftX,y=326.dp*pos.second+driftY).width(61.dp).clickable{onOpen(item)}){
-      Box(Modifier.size(61.dp,84.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF18324A)).border(1.dp,Color(0xAA8BEAFF),RoundedCornerShape(8.dp))){
+     val anchor=anchors[index]
+     val driftX=(sin(phase+index*1.43f)*7f).dp
+     val driftY=(cos(phase*1.13f+index*1.17f)*8f).dp
+     val tilt=sin(phase*.8f+index)*2.2f
+     Column(Modifier.offset(x=maxWidth*anchor.first-posterWidth/2+driftX,y=432.dp*anchor.second-49.dp+driftY).width(posterWidth).graphicsLayer{rotationZ=tilt}.clickable{onOpen(item)}){
+      Box(Modifier.fillMaxWidth().aspectRatio(.69f).clip(RoundedCornerShape(9.dp)).background(Color(0xFF142B42)).border(1.dp,Color(0xAA8BEAFF),RoundedCornerShape(9.dp))){
        AsyncImage(item.image,item.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
-       Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(25.dp).background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xEE030A15)))))
-       Icon(Icons.Default.PlayCircle,null,Modifier.align(Alignment.BottomEnd).padding(4.dp).size(15.dp),tint=Color.White)
+       Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0x99030A16)))))
+       Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(19.dp).clip(RoundedCornerShape(50)).background(Color(0xD9081424)),contentAlignment=Alignment.Center){Icon(Icons.Default.PlayArrow,null,tint=cyan,modifier=Modifier.size(13.dp))}
       }
-      Text(displayTitle(item.title),Modifier.fillMaxWidth().padding(top=3.dp),color=Color.White,fontSize=7.sp,fontWeight=FontWeight.Bold,maxLines=2,minLines=2,overflow=TextOverflow.Ellipsis,lineHeight=8.sp)
+      Text(displayTitle(item.title),Modifier.fillMaxWidth().padding(top=4.dp,start=1.dp,end=1.dp),color=Color.White,fontSize=7.sp,fontWeight=FontWeight.Bold,maxLines=2,minLines=2,overflow=TextOverflow.Ellipsis,lineHeight=8.sp)
      }
     }
-    Box(Modifier.align(Alignment.BottomCenter).padding(bottom=7.dp).clip(RoundedCornerShape(50)).background(Color(0xCC071725)).border(1.dp,Color(0x6677DFF7),RoundedCornerShape(50)).padding(horizontal=9.dp,vertical=4.dp)){
-     Text("✦  LIVE DISCOVERY FIELD  ✦",color=Color(0xFF9BEFFF),fontSize=7.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
+    if(picks.isEmpty())Box(Modifier.align(Alignment.Center).padding(20.dp),contentAlignment=Alignment.Center){Text("The universe is loading. Sync your library and return.",color=Color.LightGray,fontSize=11.sp)}
+    Box(Modifier.align(Alignment.BottomCenter).padding(bottom=7.dp).clip(RoundedCornerShape(50)).background(Color(0xDD071725)).border(1.dp,Color(0x6677DFF7),RoundedCornerShape(50)).padding(horizontal=10.dp,vertical=5.dp)){
+     Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(Color(0xFF65F2C1)));Spacer(Modifier.width(6.dp));Text("LIVE POSTER GALAXY  ·  TAP TO EXPLORE",color=Color(0xFFB8F5FF),fontSize=7.sp,fontWeight=FontWeight.Bold,letterSpacing=.6.sp)}
     }
    }
-   Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically){
+   Row(Modifier.fillMaxWidth().padding(top=9.dp),verticalAlignment=Alignment.CenterVertically){
     Column(Modifier.weight(1f)){
-     Text("FOLLOW A POSTER",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Black,letterSpacing=1.sp)
-     Text("Every shuffle opens a new corner of the catalogue",color=Color(0xFF91A8BF),fontSize=7.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+     Text("FIND YOUR NEXT OBSESSION",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Black,letterSpacing=.8.sp)
+     Text("A fresh set of posters every round",color=Color(0xFF91A8BF),fontSize=8.sp)
     }
-    OutlinedButton(onClick={seed++},modifier=Modifier.height(32.dp),contentPadding=PaddingValues(horizontal=10.dp,vertical=0.dp),shape=RoundedCornerShape(10.dp),border=BorderStroke(1.dp,cyan.copy(.65f))){
-     Icon(Icons.Default.Shuffle,null,tint=cyan,modifier=Modifier.size(13.dp));Spacer(Modifier.width(5.dp));Text("DISCOVER",color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)
+    OutlinedButton(onClick={seed++},modifier=Modifier.height(34.dp),contentPadding=PaddingValues(horizontal=11.dp,vertical=0.dp),shape=RoundedCornerShape(11.dp),border=BorderStroke(1.dp,cyan.copy(.7f))){
+     Icon(Icons.Default.Refresh,null,tint=cyan,modifier=Modifier.size(14.dp));Spacer(Modifier.width(5.dp));Text("RESHUFFLE",color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)
     }
    }
   }
