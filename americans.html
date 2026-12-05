@@ -582,13 +582,15 @@
     const seasonFilter = document.getElementById('seasonFilter');
     function applyEpisodeFilters() {
       const season = seasonFilter.value;
-      const query = searchInput.value.toLowerCase().trim();
+      const query = (inlineSearchInput.value || searchInput.value).toLowerCase().trim();
       const seasonEpisodes = season === 'all' ? episodes : episodes.filter(ep => String(ep.season) === season);
       filteredList = seasonEpisodes.filter(ep =>
         ep.title.toLowerCase().includes(query) ||
         ep.description.toLowerCase().includes(query)
       );
       renderCards(filteredList);
+      const resultCount = document.getElementById('episode-result-count');
+      if(resultCount) resultCount.textContent = filteredList.length + (filteredList.length === 1 ? ' episode' : ' episodes');
     }
     seasonFilter.addEventListener('change', applyEpisodeFilters);
 
@@ -596,13 +598,15 @@
     const searchBtn = document.getElementById('search-btn');
     const searchBar = document.getElementById('search-bar');
     const searchInput = document.getElementById('global-search');
+    const inlineSearchInput = document.getElementById('episode-search-inline');
 
     searchBtn.addEventListener('click', () => {
       searchBar.classList.toggle('hidden');
       if(!searchBar.classList.contains('hidden')) searchInput.focus();
     });
 
-    searchInput.addEventListener('input', applyEpisodeFilters);
+    searchInput.addEventListener('input', () => { inlineSearchInput.value = searchInput.value; applyEpisodeFilters(); });
+    inlineSearchInput.addEventListener('input', () => { searchInput.value = inlineSearchInput.value; applyEpisodeFilters(); });
 
     // Watchlist Dropdown Toggle
     const watchlistBtn = document.getElementById('watchlist-btn');
