@@ -500,7 +500,7 @@ class MainActivity:ComponentActivity(){
      Box(Modifier.size(82.dp,112.dp).clip(RoundedCornerShape(11.dp)).background(panel)){if(entry.image.isNotBlank())AsyncImage(entry.image,entry.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)}
      Column(Modifier.weight(1f).padding(start=12.dp,end=8.dp)){
       Text(displayTitle(entry.title),color=Color.White,fontSize=13.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
-      Text(listOf(entry.year,displayTitle(entry.category),if(entry.type=="series")"Series" else "Movie").filter{it.isNotBlank()}.joinToString(" · "),Modifier.padding(top=5.dp),color=cyan,fontSize=9.sp)
+      Text(listOf(entry.year,displayTitle(entry.category),if(entry.type=="series"||entry.raw.optString("_collectionArray")=="tvShows")"Series" else "Movie").filter{it.isNotBlank()}.joinToString(" · "),Modifier.padding(top=5.dp),color=cyan,fontSize=9.sp)
       Text(if(entry.raw.optBoolean("upcoming",false))"Coming soon" else entry.description,Modifier.padding(top=5.dp),color=Color.Gray,fontSize=10.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
      }
      Icon(if(playable)Icons.Default.PlayCircle else Icons.Default.ChevronRight,null,tint=cyan)
