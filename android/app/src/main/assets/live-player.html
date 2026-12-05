@@ -1,13 +1,9 @@
 <!DOCTYPE html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Cloud TV Live Player</title>
-<script src="https://cdn.tailwindcss.com"></script>
-<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.1/dist/hls.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.7.11/shaka-player.compiled.js"></script>
 <style>
 
-    @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
+    /* Use system fonts: avoid blocking player startup on a remote font request. */
     
     :root {
       --primary: #ffcc00;
@@ -17,7 +13,7 @@
     }
     
     body {
-      font-family: 'Poppins', sans-serif;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
       background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
       color: white;
       min-height: 100vh;
@@ -27,18 +23,18 @@
     }
     
     .movie-card {
-      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      transition: transform 0.18s ease;
       transform-origin: center;
       box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
     }
     
     .movie-card:hover {
-      transform: translateY(-8px) scale(1.03);
-      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.1);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 16px rgba(0, 0, 0, 0.16);
     }
     
     .search-input {
-      transition: all 0.3s ease;
+      transition: background-color 0.18s ease;
       backdrop-filter: blur(10px);
     }
     
@@ -49,15 +45,15 @@
     .movie-poster {
       aspect-ratio: 16/9;
       object-fit: cover;
-      transition: transform 0.5s ease;
+      transition: none;
     }
     
     .movie-card:hover .movie-poster {
-      transform: scale(1.05);
+      transform: none;
     }
     
     .category-tab {
-      transition: all 0.3s ease;
+      transition: background-color 0.18s ease;
       white-space: nowrap;
     }
     
@@ -112,7 +108,7 @@
       align-items:center; 
       justify-content:center; 
       z-index:9999; 
-      backdrop-filter: blur(8px);
+      /* Avoid expensive full-screen blur on lower-end Android devices. */
     }
     .modal-backdrop.active { display:flex; }
     
@@ -160,7 +156,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: all 0.2s ease;
+      transition: background-color 0.15s ease;
     }
     
     #topCloseBtn:hover {
@@ -251,6 +247,11 @@
       .btn { padding: 10px 12px; }
     }
     
+    .meta-left { max-width: 100%; min-width: 0; }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .text-sm { font-size: 0.875rem; }
+    .text-gray-400 { color: #9ca3af; }
+    .mt-1 { margin-top: 0.25rem; }
     video:fullscreen, video:-webkit-full-screen {
       object-fit: contain !important;
       background-color: black;
@@ -278,7 +279,7 @@
       <div class="player-wrapper" id="playerWrapper">
         <video id="modalVideo" controls playsinline style="width:100%;height:100%;background:#000"></video>
         <button id="topCloseBtn">
-          <i class="fas fa-times"></i>
+          ×
         </button>
       </div>
 
@@ -288,12 +289,12 @@
           <p id="modalDesc" class="text-sm text-gray-400 truncate mt-1"></p>
         </div>
         <div class="controls-row">
-          <button id="prevBtn" class="btn"><i class="fas fa-step-backward"></i><span>Prev</span></button>
-          <button id="playPauseBtn" class="btn"><i class="fas fa-play"></i><span>Play</span></button>
-          <button id="nextBtn" class="btn"><span>Next</span><i class="fas fa-step-forward"></i></button>
-          <button id="fullscreenBtn" class="btn"><i class="fas fa-expand"></i></button>
-          <button id="muteBtn" class="btn"><i class="fas fa-volume-up"></i></button>
-          <button id="closeBtn" class="btn !bg-red-600/20 !border-red-500/40 hover:!bg-red-600 text-white"><i class="fas fa-times"></i></button>
+          <button id="prevBtn" class="btn">‹<span>Prev</span></button>
+          <button id="playPauseBtn" class="btn">▶<span>Play</span></button>
+          <button id="nextBtn" class="btn"><span>Next</span>›</button>
+          <button id="fullscreenBtn" class="btn">⛶</button>
+          <button id="muteBtn" class="btn">🔊</button>
+          <button id="closeBtn" class="btn !bg-red-600/20 !border-red-500/40 hover:!bg-red-600 text-white">×</button>
         </div>
       </div>
     </div>
@@ -328,6 +329,21 @@ const playbackModal = document.getElementById('playbackModal');
       return url.includes('youtube.com') || url.includes('youtu.be') || url.includes('youtube-nocookie.com') || url.includes('/embed/');
     }
 
+    // Load heavy playback engines only for the stream type that needs them.
+    const playerScripts = {};
+    function ensurePlayerScript(url) {
+      if (playerScripts[url]) return playerScripts[url];
+      playerScripts[url] = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = url;
+        script.async = true;
+        script.onload = resolve;
+        script.onerror = () => { delete playerScripts[url]; reject(new Error('Could not load playback engine')); };
+        document.head.appendChild(script);
+      });
+      return playerScripts[url];
+    }
+
     function resetPlayerContainer() {
       if (currentHls) {
         try { currentHls.destroy(); } catch(e) {}
@@ -337,7 +353,7 @@ const playbackModal = document.getElementById('playbackModal');
         try { window.shakaPlayer.destroy(); } catch(e) {}
         window.shakaPlayer = null;
       }
-      playerWrapper.innerHTML = `<video id="${modalVideoId}" controls playsinline style="width:100%;height:100%;background:#000"></video><button id="topCloseBtn" onclick="closeModalHandler()" title="Close Player"><i class="fas fa-times"></i></button>`;
+      playerWrapper.innerHTML = `<video id="${modalVideoId}" controls playsinline style="width:100%;height:100%;background:#000"></video><button id="topCloseBtn" onclick="closeModalHandler()" title="Close Player">×</button>`;
     }
 
     function triggerExternalFallback(movie, src) {
@@ -402,6 +418,7 @@ const playbackModal = document.getElementById('playbackModal');
       if (typeof movie.video === 'object' && movie.video.mpd) {
         const v = document.getElementById(modalVideoId);
         try {
+          if (!window.shaka || !window.shaka.Player) await ensurePlayerScript('https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.7.11/shaka-player.compiled.js');
           window.shakaPlayer = new shaka.Player(v);
           window.shakaPlayer.addEventListener('error', () => triggerExternalFallback(movie, src));
           if (movie.video.key) {
@@ -410,7 +427,7 @@ const playbackModal = document.getElementById('playbackModal');
           }
           await window.shakaPlayer.load(movie.video.mpd);
           v.play().catch(()=>{});
-          playPauseBtn.innerHTML = '<i class="fas fa-pause"></i><span>Pause</span>';
+          playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
           return;
         } catch (e) { 
           triggerExternalFallback(movie, src);
@@ -423,8 +440,8 @@ const playbackModal = document.getElementById('playbackModal');
           lc.includes('livesportz.cfd') || lc.includes('tvwap.pages.dev') || lc.includes('sonucdn-v3.pages.dev') || lc.includes('live4wab.pages.dev') ||
           lc.includes('joplay.lrl45.workers.dev') || lc.includes('jiogo.pages.dev') || lc.includes('tvgotk.wapka.site') || 
           lc.includes('dood') || lc.includes('vidcdn') || lc.includes('ok.ru') || lc.includes('livecricketsl.cc.nf') || lc.includes('mega.nz') || lc.includes('mega.co.nz') || lc.includes('turboembed.com') || lc.includes('lizer123.site') || lc.includes('/embed/')) {
-        playerWrapper.innerHTML = `<iframe src="${src}" width="100%" height="100%" frameborder="0" allowfullscreen allow="autoplay; encrypted-media" style="background:#000"></iframe><button id="topCloseBtn" onclick="closeModalHandler()" title="Close Player" style="position:absolute;top:12px;right:12px;z-index:20"><i class="fas fa-times"></i></button>`;
-        playPauseBtn.innerHTML = '<i class="fas fa-pause"></i><span>Pause</span>';
+        playerWrapper.innerHTML = `<iframe src="${src}" width="100%" height="100%" frameborder="0" allowfullscreen allow="autoplay; encrypted-media" style="background:#000"></iframe><button id="topCloseBtn" onclick="closeModalHandler()" title="Close Player" style="position:absolute;top:12px;right:12px;z-index:20">×</button>`;
+        playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
         return;
       }
 
@@ -435,24 +452,29 @@ const playbackModal = document.getElementById('playbackModal');
           const v = new URLSearchParams(src.split('?')[1]).get('v');
           if (v) embed = `https://www.youtube.com/embed/${v}`;
         }
-        playerWrapper.innerHTML = `<iframe src="${embed}?autoplay=1&modestbranding=1" width="100%" height="100%" frameborder="0" allowfullscreen allow="autoplay; encrypted-media"></iframe><button id="topCloseBtn" onclick="closeModalHandler()" title="Close Player" style="position:absolute;top:12px;right:12px;z-index:20"><i class="fas fa-times"></i></button>`;
-        playPauseBtn.innerHTML = '<i class="fas fa-pause"></i><span>Pause</span>';
+        playerWrapper.innerHTML = `<iframe src="${embed}?autoplay=1&modestbranding=1" width="100%" height="100%" frameborder="0" allowfullscreen allow="autoplay; encrypted-media"></iframe><button id="topCloseBtn" onclick="closeModalHandler()" title="Close Player" style="position:absolute;top:12px;right:12px;z-index:20">×</button>`;
+        playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
         return;
       }
 
       // Optimized Lag-Fixing HLS Stream Engine Implementation with advanced configuration tuning
       if (isHls(src)) {
         const v = document.getElementById(modalVideoId);
+        try { if (!window.Hls) await ensurePlayerScript('https://cdn.jsdelivr.net/npm/hls.js@1.5.1/dist/hls.min.js'); } catch (e) { console.warn('HLS engine unavailable', e); }
         if (window.Hls && Hls.isSupported()) {
           currentHls = new Hls({
-            maxBufferLength: 30,             // Maximizes local timeline segment downloads
-            maxMaxBufferLength: 60,          // Prevents memory loops while keeping stream solid
-            liveSyncDurationCount: 3,        // Targets ideal safe distance from target edge 
-            liveMaxLatencyDurationCount: 6,  // Smart adaptive boundary to handle fast/slow nets
-            enableWorker: true,              // Moves data demux tasks to webworker to fix UI stuttering
-            lowLatencyMode: true,            // Processes chunked transfer streams instantly
-            abrEwmaDefaultEstimate: 5000000, // Starts off requesting high-grade stream variants
-            backBufferLength: 30             // Retains past segments safely for short backward checks
+            // Smaller live buffers reduce memory pressure and speed up channel startup.
+            maxBufferLength: 12,
+            maxMaxBufferLength: 20,
+            maxBufferSize: 24 * 1000 * 1000,
+            maxBufferHole: 0.5,
+            liveSyncDurationCount: 3,
+            liveMaxLatencyDurationCount: 6,
+            enableWorker: true,
+            lowLatencyMode: false,
+            abrEwmaDefaultEstimate: 1800000,
+            capLevelToPlayerSize: true,
+            backBufferLength: 10
           });
           currentHls.loadSource(src);
           currentHls.attachMedia(v);
@@ -483,18 +505,13 @@ const playbackModal = document.getElementById('playbackModal');
     console.log("Waiting for playback permission");
   });
 
-  playPauseBtn.innerHTML = '<i class="fas fa-pause"></i><span>Pause</span>';
+  playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
 });
 
-currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
-  if (v.paused) {
-    v.play().catch(() => {});
-  }
-});
         } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
           v.src = src;
           v.play().catch(()=>{});
-          playPauseBtn.innerHTML = '<i class="fas fa-pause"></i><span>Pause</span>';
+          playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
         } else {
           triggerExternalFallback(movie, src);
         }
@@ -506,18 +523,19 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
         const v = document.getElementById(modalVideoId);
         v.src = src;
         v.play().catch(()=>{});
-        playPauseBtn.innerHTML = '<i class="fas fa-pause"></i><span>Pause</span>';
+        playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
         return;
       }
 
       // Direct MPD URLs, in addition to the original ClearKey object form.
-      if (/\.mpd(?:$|\?)/i.test(src) && window.shaka && window.shaka.Player) {
+      if (/\.mpd(?:$|\?)/i.test(src)) {
         const v = document.getElementById(modalVideoId);
         try {
+          if (!window.shaka || !window.shaka.Player) await ensurePlayerScript('https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.7.11/shaka-player.compiled.js');
           window.shakaPlayer = new shaka.Player(v);
           await window.shakaPlayer.load(src);
           v.play().catch(()=>{});
-          playPauseBtn.innerHTML = '<i class="fas fa-pause"></i><span>Pause</span>';
+          playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
           return;
         } catch (e) { console.error("DASH playback failed", e); }
       }
@@ -527,7 +545,7 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
       if (directVideo && /^https?:\/\//i.test(src)) {
         directVideo.src = src;
         directVideo.play().catch(()=>{});
-        playPauseBtn.innerHTML = '<i class="fas fa-pause"></i><span>Pause</span>';
+        playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
       }
     }
 
@@ -536,10 +554,10 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
       if (!v) return;
       if (v.paused) {
         v.play().catch(()=>{});
-        playPauseBtn.innerHTML = '<i class="fas fa-pause"></i><span>Pause</span>';
+        playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
       } else {
         v.pause();
-        playPauseBtn.innerHTML = '<i class="fas fa-play"></i><span>Play</span>';
+        playPauseBtn.innerHTML = '▶<span>Play</span>';
       }
     }
 
@@ -564,7 +582,7 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
       const v = document.getElementById(modalVideoId);
       if (!v) return;
       v.muted = !v.muted;
-      muteBtn.innerHTML = v.muted ? '<i class="fas fa-volume-mute"></i>' : '<i class="fas fa-volume-up"></i>';
+      muteBtn.innerHTML = v.muted ? '🔇' : '🔊';
     }
 
     function closeModalHandler() {
@@ -573,7 +591,7 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
       if (v) { v.pause(); v.removeAttribute('src'); v.load(); }
       resetPlayerContainer();
       hideModal();
-      playPauseBtn.innerHTML = '<i class="fas fa-play"></i><span>Play</span>';
+      playPauseBtn.innerHTML = '▶<span>Play</span>';
       if (window.CloudTvNative && window.CloudTvNative.closePlayer) window.CloudTvNative.closePlayer();
     }
 
