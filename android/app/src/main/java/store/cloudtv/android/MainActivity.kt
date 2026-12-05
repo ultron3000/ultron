@@ -304,6 +304,15 @@ class MainActivity:ComponentActivity(){
    }.onFailure{appUpdateStatus.value="Could not check app updates. Try again when online."}
   }
  }
+ private fun shareCloudTvApp(){
+  val message="Discover movies, series and live TV on Cloud TV. Explore the universe and watch what you love.\n\nGet Cloud TV: https://cloudtv.store/app.html"
+  val send=Intent(Intent.ACTION_SEND).apply{
+   type="text/plain"
+   putExtra(Intent.EXTRA_SUBJECT,"Discover Cloud TV")
+   putExtra(Intent.EXTRA_TEXT,message)
+  }
+  startActivity(Intent.createChooser(send,"Share Cloud TV"))
+ }
  private fun downloadAppUpdate(){
   val url=appUpdateUrl.value
   if(!url.startsWith("https://")){appUpdateStatus.value="No verified update download is available.";return}
@@ -420,6 +429,8 @@ class MainActivity:ComponentActivity(){
       }
       Spacer(Modifier.height(7.dp))
       NavigationDrawerItem(modifier=Modifier.height(42.dp),label={Text("Explore full library",fontSize=11.sp,fontWeight=FontWeight.SemiBold)},selected=false,onClick={tab="EXPLORE";selected.value=null;selectedCollection.value=null;query="";drawerScope.launch{drawerState.close()}},icon={Icon(Icons.Default.Explore,null,tint=cyan,modifier=Modifier.size(18.dp))},colors=NavigationDrawerItemDefaults.colors(unselectedContainerColor=Color.Transparent,unselectedTextColor=Color.White))
+      HorizontalDivider(color=Color.White.copy(.1f))
+      NavigationDrawerItem(modifier=Modifier.height(44.dp),label={Text("Share Cloud TV",fontSize=11.sp,fontWeight=FontWeight.SemiBold)},selected=false,onClick={shareCloudTvApp();drawerScope.launch{drawerState.close()}},icon={Icon(Icons.Default.Share,null,tint=cyan,modifier=Modifier.size(18.dp))},colors=NavigationDrawerItemDefaults.colors(unselectedContainerColor=Color.Transparent,unselectedTextColor=Color.White))
       HorizontalDivider(color=Color.White.copy(.1f))
       Text("APP UPDATES",Modifier.padding(top=9.dp),color=cyan,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.1.sp)
       Text(appUpdateStatus.value,Modifier.padding(top=3.dp),color=Color.LightGray,fontSize=8.sp,lineHeight=11.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
