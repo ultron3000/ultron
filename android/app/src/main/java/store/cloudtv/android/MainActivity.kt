@@ -657,12 +657,31 @@ body{display:flex;align-items:center;justify-content:center}
  @Composable private fun AppPlayerSurface(payload:String,modifier:Modifier,close:()->Unit,assetName:String="player.html",directUrl:String?=null){
   val encoded=remember(payload){android.util.Base64.encodeToString(payload.toByteArray(Charsets.UTF_8),android.util.Base64.NO_WRAP)}
   AndroidView(modifier=modifier,factory={ctx->
-   // One-shot payload delivery: provider iframe navigations must not reopen the modal.
+   // Deliver only after the page's player API is actually ready. Do not mark
+   // the handoff complete until JavaScript confirms that CloudPlayer.open ran.
+   // This prevents a transient WebView timing failure from leaving a blank player.
    var playerPayloadDelivered=false
+   var playerPayloadInFlight=false
+   var playerPayloadAttempts=0
    fun deliverPlayerPayload(target:WebView?){
-    if(playerPayloadDelivered||directUrl!=null)return
-    playerPayloadDelivered=true
-    target?.evaluateJavascript("(function(){try{var bin=atob('$encoded');var pct='';for(var i=0;i<bin.length;i++){pct+='%'+('0'+bin.charCodeAt(i).toString(16)).slice(-2)}var payload=JSON.parse(decodeURIComponent(pct));window.__CLOUD_TV_PENDING_PAYLOAD=payload;var attempts=0;function deliver(){if(window.CloudPlayer&&typeof window.CloudPlayer.open==='function'){var pending=window.__CLOUD_TV_PENDING_PAYLOAD;window.__CLOUD_TV_PENDING_PAYLOAD=null;window.CloudPlayer.open(pending);return}if(++attempts<100){setTimeout(deliver,100)}else{if(window.__CLOUD_TV_SHOW_ERROR)window.__CLOUD_TV_SHOW_ERROR('Player script did not initialise after page commit.');}}deliver()}catch(e){if(window.__CLOUD_TV_SHOW_ERROR)window.__CLOUD_TV_SHOW_ERROR('Payload handoff failed: '+String(e));}})()",null)
+    if(playerPayloadDelivered||playerPayloadInFlight||directUrl!=null||target==null)return
+    playerPayloadInFlight=true
+    val script="(function(){try{if(!window.CloudPlayer||typeof window.CloudPlayer.open!=='function')return false;var bin=atob('$encoded');var pct='';for(var i=0;i<bin.length;i++){pct+='%'+('0'+bin.charCodeAt(i).toString(16)).slice(-2)}var payload=JSON.parse(decodeURIComponent(pct));window.CloudPlayer.open(payload);return true;}catch(e){if(window.__CLOUD_TV_SHOW_ERROR)window.__CLOUD_TV_SHOW_ERROR('Native player handoff failed: '+String(e));return false;}})()"
+    target.evaluateJavascript(script){result->
+     playerPayloadInFlight=false
+     if(result=="true"){
+      playerPayloadDelivered=true
+      android.util.Log.i("CloudTVPlayer","Native payload delivered to CloudPlayer successfully")
+     }else{
+      playerPayloadAttempts++
+      if(playerPayloadAttempts<80){
+       target.postDelayed({deliverPlayerPayload(target)},250)
+      }else{
+       android.util.Log.e("CloudTVPlayer","CloudPlayer API did not become ready; attempts="+playerPayloadAttempts)
+       target.evaluateJavascript("if(window.__CLOUD_TV_SHOW_ERROR)window.__CLOUD_TV_SHOW_ERROR('Cloud TV could not initialise its player after waiting for the page scripts.');",null)
+      }
+     }
+    }
    }
    WebView(ctx).apply{
     setBackgroundColor(android.graphics.Color.BLACK)
