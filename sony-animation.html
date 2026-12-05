@@ -804,6 +804,10 @@ body.sony-light #movies>.movie-card{background:#fff;border-color:#dbe1ef}
     sonyHeroPoster.src=movie.image||'';sonyHeroPoster.alt=(movie.title||'Movie')+' poster';
     sonyHeroBackdrop.style.backgroundImage=movie.image?'url("'+String(movie.image).replace(/"/g,'%22')+'")':'none';
     sonyHeroCount.textContent=String(sonyHeroIndex+1).padStart(2,'0')+' / '+String(sonyHeroOrder.length).padStart(2,'0');
+    document.querySelectorAll('.sony-carousel-item').forEach(item=>{
+      const selected=item.querySelector('strong')?.textContent===movie.title;
+      if(selected)item.setAttribute('aria-current','true');else item.removeAttribute('aria-current');
+    });
     sonyHeroProgress.style.transition='none';sonyHeroProgress.style.width='0%';
     requestAnimationFrame(()=>{sonyHeroProgress.style.transition='width 5s linear';sonyHeroProgress.style.width='100%';});
   }
@@ -851,6 +855,29 @@ body.sony-light #movies>.movie-card{background:#fff;border-color:#dbe1ef}
   const sonyCarouselTrack=document.getElementById('sonyCarouselTrack');
   document.getElementById('sonyCarouselPrev').addEventListener('click',()=>sonyCarouselTrack.scrollBy({left:-sonyCarouselTrack.clientWidth*.75,behavior:'smooth'}));
   document.getElementById('sonyCarouselNext').addEventListener('click',()=>sonyCarouselTrack.scrollBy({left:sonyCarouselTrack.clientWidth*.75,behavior:'smooth'}));
+  // Mouse drag on desktop; native horizontal touch scrolling remains enabled on phones.
+  let sonyDragStartX=0,sonyDragStartScroll=0,sonyDragMoved=false,sonyDragging=false;
+  sonyCarouselTrack.addEventListener('mousedown',event=>{
+    if(event.button!==0)return;
+    sonyDragging=true;sonyDragMoved=false;sonyDragStartX=event.pageX;sonyDragStartScroll=sonyCarouselTrack.scrollLeft;
+    sonyCarouselTrack.style.cursor='grabbing';
+  });
+  document.addEventListener('mousemove',event=>{
+    if(!sonyDragging)return;
+    const delta=event.pageX-sonyDragStartX;
+    if(Math.abs(delta)>5)sonyDragMoved=true;
+    if(sonyDragMoved){sonyCarouselTrack.scrollLeft=sonyDragStartScroll-delta;event.preventDefault();}
+  });
+  document.addEventListener('mouseup',()=>{
+    if(!sonyDragging)return;
+    sonyDragging=false;sonyCarouselTrack.style.cursor='';
+    if(sonyDragMoved)sonyCarouselTrack.dataset.dragged='true';
+  });
+  sonyCarouselTrack.addEventListener('click',event=>{
+    if(sonyCarouselTrack.dataset.dragged==='true'){
+      event.preventDefault();event.stopPropagation();delete sonyCarouselTrack.dataset.dragged;
+    }
+  },true);
   document.getElementById('sonyHeroPrev').addEventListener('click',()=>{sonyShowHero(sonyHeroIndex-1);sonyResetHeroTimer();});
   document.getElementById('sonyHeroNext').addEventListener('click',()=>{sonyShowHero(sonyHeroIndex+1);sonyResetHeroTimer();});
   document.getElementById('sonyHeroShuffle').addEventListener('click',sonyShuffleHero);
