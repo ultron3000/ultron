@@ -17,7 +17,25 @@ function extractArray(src, name) {
     if(c==="/"&&n==="/"){line=true;i++;continue;} if(c==="/"&&n==="*"){block=true;i++;continue;}
     if(c==="'"||c==='"'||c==="\x60"){q=c;continue;}
     if(c==="[")depth++; else if(c==="]"&&--depth===0){
-      try { const v=vm.runInNewContext("("+src.slice(start,i+1)+")",Object.create(null),{timeout:2000}); return Array.isArray(v)?v:null; } catch(e){return null;}
+      try { const v=vm.runInNewContext("("+src.slice(start,i+1)+")",Object.create(null),{timeout:2000}); return Array.isArray(v)?v:null; } catch(e){
+        // Some catalogue pages contain one malformed legacy object literal. Recover
+        // valid top-level records individually instead of dropping the entire page.
+        const rows=[];let objectStart=-1,braceDepth=0,quote="",escaped=false,lineComment=false,blockComment=false;
+        for(let j=start+1;j<i;j++){const ch=src[j],next=src[j+1];
+          if(lineComment){if(ch==="\\n")lineComment=false;continue;}
+          if(blockComment){if(ch==="*"&&next==="/"){blockComment=false;j++;}continue;}
+          if(quote){if(escaped)escaped=false;else if(ch==="\\\\")escaped=true;else if(ch===quote)quote="";continue;}
+          if(ch==="/"&&next==="/"){lineComment=true;j++;continue;}if(ch==="/"&&next==="*"){blockComment=true;j++;continue;}
+          if(ch==="'"||ch==='"'||ch==="\\x60"){quote=ch;continue;}
+          if(ch==="{" ){if(braceDepth===0)objectStart=j;braceDepth++;}
+          else if(ch==="}"&&braceDepth>0){braceDepth--;if(braceDepth===0&&objectStart>=0){
+            try{const row=vm.runInNewContext("("+src.slice(objectStart,j+1)+")",Object.create(null),{timeout:500});if(row&&typeof row==="object"&&!Array.isArray(row))rows.push(row);}catch{}
+            objectStart=-1;
+          }}
+        }
+        if(rows.length)return rows;
+        console.warn("Could not parse array "+name+": "+e.message);return null;
+      }
     }
   } return null;
 }
