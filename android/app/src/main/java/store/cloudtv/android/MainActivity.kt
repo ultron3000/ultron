@@ -135,7 +135,8 @@ class MainActivity:ComponentActivity(){
  }
 
  private fun requestCloudTvNotificationPermission(){
-  if(Build.VERSION.SDK_INT>=33){
+  // Do not ask for notification permission until the dedicated Firebase project is configured.
+  if(Build.VERSION.SDK_INT>=33 && com.google.firebase.FirebaseApp.getApps(this).isNotEmpty()){
    val prefs=getSharedPreferences("cloudtv_notifications",MODE_PRIVATE)
    if(!prefs.getBoolean("permission_prompted",false)){
     prefs.edit().putBoolean("permission_prompted",true).apply()
