@@ -715,17 +715,31 @@ body{display:flex;align-items:center;justify-content:center}
     CookieManager.getInstance().setAcceptCookie(true)
     CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
     addJavascriptInterface(object{ @JavascriptInterface fun closePlayer(){runOnUiThread{close()}} },"CloudTvNative")
+    val providerMainWebView=this
     webViewClient=object:WebViewClient(){
      override fun onPageCommitVisible(view:WebView?,pageUrl:String?){deliverPlayerPayload(view)}
      override fun onPageFinished(view:WebView?,pageUrl:String?){deliverPlayerPayload(view)}
      override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest?):Boolean{
       val target=request?.url
       val scheme=target?.scheme?.lowercase(Locale.ROOT).orEmpty()
+      val targetHost=target?.host?.lowercase(Locale.ROOT).orEmpty()
+      val providerHost=runCatching{Uri.parse(directUrl.orEmpty()).host?.lowercase(Locale.ROOT).orEmpty()}.getOrDefault("")
+      val sameProviderHost=providerHost.isNotBlank()&&(targetHost==providerHost||targetHost.endsWith("."+providerHost))
       val blockedScheme=scheme.isNotBlank()&&scheme !in setOf("http","https","about","blob","data","javascript")
-      if(blockedScheme)android.util.Log.w("CloudTVPlayer","Blocked unsupported player scheme: "+target)
-      // Do not filter provider HTTP(S) navigation. The iframe owns its playback
-      // flow; filtering its redirects was capable of leaving only a black surface.
-      return blockedScheme
+      // Provider playback may navigate its popup to a same-provider player page.
+      // Reject off-site top-level redirects (commonly ad redirects), not playback.
+      val blockedProviderRedirect=providerSurface&&request?.isForMainFrame==true&&
+       scheme in setOf("http","https")&&targetHost!="cloudtv.store"&&!sameProviderHost
+      if(blockedScheme||blockedProviderRedirect)android.util.Log.w("CloudTVPlayer","Blocked player navigation: "+target)
+      if(blockedProviderRedirect&&view!==providerMainWebView){
+       view?.post{
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.stopLoading()
+        view.destroy()
+        providerMainWebView.visibility=View.VISIBLE
+       }
+      }
+      return blockedScheme||blockedProviderRedirect
      }
      override fun onReceivedError(view:WebView?,request:WebResourceRequest?,error:WebResourceError?){
       if(request?.isForMainFrame==true)android.util.Log.e("CloudTVPlayer","Main-frame load failed: "+request.url+" code="+error?.errorCode+" description="+error?.description)
@@ -753,13 +767,9 @@ body{display:flex;align-items:center;justify-content:center}
      // WebView does not display that window automatically. Attach it over the player
      // surface instead of silently discarding it or creating an unattached popup.
      override fun onCreateWindow(view:WebView?,isDialog:Boolean,isUserGesture:Boolean,resultMsg:android.os.Message?):Boolean{
-      // Provider iframe remains the only visible surface, matching spiderman.html.
-      // Ignore target=_blank ad windows instead of covering the video with another WebView.
-      if(providerSurface){
-       android.util.Log.i("CloudTVPlayer","Ignored provider popup; keeping iframe visible")
-       return false
-      }
-      // Keep the existing movie.html popup behavior unchanged.
+      // TurboEmbed and some MEGA share pages open their actual player in a
+      // same-provider window after the user taps Play. Display that window over
+      // the iframe; WebViewClient above rejects off-site top-level ad redirects.
       if(moviePlayerSurface && !isUserGesture){
        android.util.Log.w("CloudTVPlayer","Blocked popup from internal movie wrapper")
        return false
