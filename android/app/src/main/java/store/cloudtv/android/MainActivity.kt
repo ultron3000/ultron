@@ -763,7 +763,7 @@ body{display:flex;align-items:center;justify-content:center}
          android.widget.Toast.makeText(this@MainActivity,"Could not open the pop-up. Your Cloud TV player is still open.",android.widget.Toast.LENGTH_LONG).show()
         }
        }
-       popup.post{runCatching{popup.stopLoading();popup.loadUrl("about:blank")}}
+       popup.post{runCatching{popup.stopLoading();popup.destroy()}}
        return true
       }
       popup.setBackgroundColor(android.graphics.Color.BLACK)
