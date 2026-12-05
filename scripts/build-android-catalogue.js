@@ -71,7 +71,7 @@ for(const section of curatedHtml.matchAll(/<section class="world-section"[^>]*id
   }
 }
 const sequelRows=extractArray(read("sequels.html"),"sequelData")||[];
-const sequels=sequelRows.filter(x=>x&&typeof x==="object"&&x.title).map(x=>{const url=x.href||x.url||"";return {...x,id:slug(x.title),collectionKey:slug(url.split("?")[0].split("/").pop()),title:String(x.title),image:x.img||x.image||"",url,image:x.img||x.image||"",description:x.desc||"",category:x.category||"sequel"};});
+const sequels=sequelRows.filter(x=>x&&typeof x==="object"&&x.title).map(x=>{const url=x.href||x.url||"";return {...x,id:slug(x.title),collectionKey:slug(url.split("?")[0].split("/").pop()),title:String(x.title),image:x.img||x.image||"",url,description:x.desc||"",category:x.category||"sequel"};});
 
 const studioFranchises=[];
 const studioHtml=read("studios-franchise.html");
