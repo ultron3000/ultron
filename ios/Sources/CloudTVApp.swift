@@ -248,16 +248,27 @@ struct PosterCard: View {
 
 struct ItemDetailView: View {
     let item: CloudItem
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\\.dismiss) private var dismiss
+    @EnvironmentObject private var store: CatalogueStore
     @State private var showPlayer = false
+    @State private var showSeriesPage = false
+    @State private var selectedCollectionItem: CloudItem?
+
+    private var collectionItems: [CloudItem] {
+        store.items(for: item)
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
                 Color(red: 0.025, green: 0.035, blue: 0.065).ignoresSafeArea()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        AsyncImage(url: URL(string: item.image)) { $0.resizable().scaledToFit() } placeholder: { Color.white.opacity(0.08).frame(height: 280) }
-                            .frame(maxWidth: .infinity).frame(maxHeight: 340).clipShape(RoundedRectangle(cornerRadius: 16))
+                        if !item.image.isEmpty {
+                            AsyncImage(url: URL(string: item.image)) { $0.resizable().scaledToFit() }
+                                placeholder: { Color.white.opacity(0.08).frame(height: 280) }
+                                .frame(maxWidth: .infinity).frame(maxHeight: 340).clipShape(RoundedRectangle(cornerRadius: 16))
+                        }
                         Text(item.title).font(.system(size: 25, weight: .bold, design: .rounded))
                         HStack(spacing: 8) {
                             if !item.year.isEmpty { Text(item.year) }
@@ -265,9 +276,31 @@ struct ItemDetailView: View {
                             Text(item.kind.uppercased())
                         }.font(.system(size: 11, weight: .semibold)).foregroundStyle(.cyan)
                         if !item.description.isEmpty { Text(item.description).font(.system(size: 14)).foregroundStyle(.white.opacity(0.75)) }
-                        if !item.playback.isEmpty {
+
+                        if item.kind == "collection" {
+                            if collectionItems.isEmpty {
+                                Text("This collection is available on Cloud TV. Open its collection page to view the latest contents.")
+                                    .font(.system(size: 13)).foregroundStyle(.white.opacity(0.65))
+                                if let url = URL(string: item.pageURL) {
+                                    Link("Open collection page", destination: url).foregroundStyle(.cyan)
+                                }
+                            } else {
+                                Text("IN THIS COLLECTION").font(.system(size: 11, weight: .bold)).tracking(1.4).foregroundStyle(.cyan)
+                                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
+                                    ForEach(collectionItems) { entry in
+                                        PosterCard(item: entry) { selectedCollectionItem = entry }
+                                    }
+                                }
+                            }
+                        } else if !item.playback.isEmpty {
                             Button { showPlayer = true } label: {
                                 Label(item.kind == "live" ? "Watch Live" : "Play", systemImage: "play.fill")
+                                    .font(.system(size: 15, weight: .bold)).frame(maxWidth: .infinity).padding(15)
+                                    .background(LinearGradient(colors: [.cyan, .purple], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 13)).foregroundStyle(.black)
+                            }
+                        } else if item.kind == "series", !item.pageURL.isEmpty {
+                            Button { showSeriesPage = true } label: {
+                                Label("Open Series & Episodes", systemImage: "play.rectangle")
                                     .font(.system(size: 15, weight: .bold)).frame(maxWidth: .infinity).padding(15)
                                     .background(LinearGradient(colors: [.cyan, .purple], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 13)).foregroundStyle(.black)
                             }
@@ -277,8 +310,25 @@ struct ItemDetailView: View {
             }
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close") { dismiss() } } }
             .fullScreenCover(isPresented: $showPlayer) { CloudPlayerView(urlString: item.playback, title: item.title) }
+            .fullScreenCover(isPresented: $showSeriesPage) {
+                if let url = URL(string: item.pageURL) { SeriesPageView(url: url, title: item.title) }
+            }
+            .sheet(item: $selectedCollectionItem) { entry in ItemDetailView(item: entry) }
         }
         .preferredColorScheme(.dark)
+    }
+}
+
+struct SeriesPageView: View {
+    let url: URL
+    let title: String
+    @Environment(\\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            ProviderWebView(url: url).background(.black)
+                .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Done") { dismiss() } } }
+        }.preferredColorScheme(.dark)
     }
 }
 
