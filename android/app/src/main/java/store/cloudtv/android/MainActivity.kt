@@ -408,7 +408,7 @@ class MainActivity:ComponentActivity(){
       )
       Spacer(Modifier.height(10.dp))
       Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-       DrawerAction("EXPLORE","Enter poster drift",Icons.Default.Explore,Modifier.weight(1f)){selected.value=null;selectedCollection.value=null;query="";tab="EXPLORE";drawerScope.launch{drawerState.close()}}
+       DrawerAction("EXPLORE","Browse everything",Icons.Default.Explore,Modifier.weight(1f)){selected.value=null;selectedCollection.value=null;query="";tab="EXPLORE";drawerScope.launch{drawerState.close()}}
        DrawerAction("WEBSITE","Open cloudtv.store",Icons.Default.Language,Modifier.weight(1f)){startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://cloudtv.store")))}
       }
       Spacer(Modifier.height(8.dp))
@@ -545,16 +545,64 @@ class MainActivity:ComponentActivity(){
   }
  }
  @Composable private fun ExploreDriftScreen(pool:List<Media>,revision:Int,onBack:()->Unit,onSelect:(Media)->Unit){
-   var shuffleSeed by remember{mutableIntStateOf(0)}
-   Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF10243A),bg,Color(0xFF050A13)))).padding(horizontal=6.dp,vertical=4.dp)){
-    Row(Modifier.fillMaxWidth().height(38.dp),verticalAlignment=Alignment.CenterVertically){
-     IconButton(onClick=onBack,modifier=Modifier.size(36.dp)){Icon(Icons.Default.ArrowBack,"Back",tint=cyan)}
-     Text("EXPLORE",Modifier.weight(1f).padding(start=4.dp),color=Color.White,fontSize=14.sp,fontWeight=FontWeight.Black,letterSpacing=1.1.sp)
-     IconButton(onClick={shuffleSeed++},modifier=Modifier.size(36.dp)){Icon(Icons.Default.Shuffle,"Discover more posters",tint=cyan)}
-    }
-    UniverseGame(pool=pool,revision=revision+shuffleSeed,enabled=true,onOpen=onSelect,modifier=Modifier.fillMaxWidth().weight(1f))
+  val latestPool by rememberUpdatedState(pool)
+  val latestSelect by rememberUpdatedState(onSelect)
+  Column(Modifier.fillMaxSize().background(Color(0xFF050914))){
+   Row(Modifier.fillMaxWidth().height(42.dp).background(Color(0xFF080F1D)).padding(horizontal=7.dp),verticalAlignment=Alignment.CenterVertically){
+    IconButton(onClick=onBack,modifier=Modifier.size(38.dp)){Icon(Icons.Default.ArrowBack,"Back",tint=cyan)}
+    Text("EXPLORE",Modifier.weight(1f).padding(start=5.dp),color=Color.White,fontSize=13.sp,fontWeight=FontWeight.Black,letterSpacing=1.1.sp)
+    Text("LIVE POSTER UNIVERSE",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Bold,letterSpacing=.6.sp)
    }
+   AndroidView(
+    modifier=Modifier.fillMaxSize(),
+    factory={ctx->
+     WebView(ctx).apply{
+      setBackgroundColor(android.graphics.Color.rgb(5,9,20))
+      setLayerType(View.LAYER_TYPE_HARDWARE,null)
+      settings.javaScriptEnabled=true
+      settings.domStorageEnabled=true
+      settings.loadsImagesAutomatically=true
+      settings.mediaPlaybackRequiresUserGesture=true
+      settings.cacheMode=WebSettings.LOAD_DEFAULT
+      settings.userAgentString=settings.userAgentString.replace("; wv","").replace("Version/4.0 ","")
+      webChromeClient=WebChromeClient()
+      webViewClient=object:WebViewClient(){
+       override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest?):Boolean{
+        val target=request?.url?.toString()?:return true
+        val selected=latestPool.firstOrNull{item->
+         val raw=item.raw.optString("url",item.raw.optString("href"))
+         raw.isNotBlank()&&runCatching{Uri.parse(raw).buildUpon().clearQuery().build().toString().trimEnd('/')==Uri.parse(target).buildUpon().clearQuery().build().toString().trimEnd('/')}.getOrDefault(false)
+        }
+        if(selected!=null){latestSelect(selected);return true}
+        return Uri.parse(target).host?.lowercase(Locale.ROOT) !in setOf("cloudtv.store","www.cloudtv.store")
+       }
+       override fun onPageFinished(view:WebView?,url:String?){
+        super.onPageFinished(view,url)
+        view?.evaluateJavascript("""(function(){
+          document.querySelector('header')?.remove();
+          document.querySelector('.hero-copy')?.remove();
+          document.querySelectorAll('main>.section,footer').forEach(e=>e.remove());
+          const hero=document.querySelector('.hero'),shell=document.querySelector('.shell'),preview=document.querySelector('.preview'),frame=document.querySelector('.universe-frame'),canvas=document.querySelector('.universe-canvas');
+          if(hero){hero.style.cssText='display:block!important;min-height:0!important;height:100%!important;padding:0!important;margin:0!important;'}
+          if(shell){shell.style.cssText='width:100%!important;max-width:none!important;margin:0!important;'}
+          if(preview){preview.style.cssText='display:block!important;width:100%!important;max-width:none!important;height:100%!important;margin:0!important;'}
+          if(frame){frame.style.cssText='height:100%!important;min-height:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;'}
+          if(canvas){canvas.style.cssText='width:100%!important;height:calc(100dvh - 42px)!important;min-height:0!important;'}
+          document.body.style.cssText='margin:0!important;min-height:100dvh!important;overflow:hidden!important;background:#050914!important;';
+          document.documentElement.style.cssText='height:100%!important;overflow:hidden!important;';
+          const overlay=document.querySelector('.universe-overlay');if(overlay){overlay.style.left='12px';overlay.style.right='12px';overlay.style.bottom='12px';}
+          window.dispatchEvent(new Event('resize'));
+        })();""",null)
+       }
+      }
+      loadUrl("https://cloudtv.store/app.html")
+     }
+    },
+    update={it.evaluateJavascript("window.dispatchEvent(new Event('resize'));",null)},
+    onRelease={it.stopLoading();it.loadUrl("about:blank");it.destroy()}
+   )
   }
+ }
   @Composable private fun UniverseGame(pool:List<Media>,revision:Int,enabled:Boolean,onOpen:(Media)->Unit,modifier:Modifier=Modifier){
    val picks=remember(revision,pool.size){pool.filter{it.type=="movie"||it.type=="series"||it.type=="live"}.shuffled().take(16)}
    var phase by remember{mutableFloatStateOf(0f)}
