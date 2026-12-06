@@ -28,7 +28,7 @@ struct CloudItem: Identifiable, Hashable {
         description = (value["description"] as? String) ?? (value["desc"] as? String) ?? (value["overview"] as? String) ?? ""
         category = (value["category"] as? String) ?? (value["genre"] as? String) ?? (value["language"] as? String) ?? ""
         let rawURL = (value["url"] as? String) ?? (value["href"] as? String) ?? ""
-        let directPlayback = Self.resolvePlayback(value)
+        let directPlayback = (kind == "series" || kind == "collection") ? "" : Self.resolvePlayback(value)
         playback = directPlayback.isEmpty && kind == "collection-item" ? rawURL : directPlayback
         pageURL = (kind == "series" || kind == "collection") ? rawURL : ""
         year = value["year"].map { String(describing: $0) } ?? (value["releaseYear"].map { String(describing: $0) } ?? "")
@@ -68,7 +68,12 @@ struct CloudItem: Identifiable, Hashable {
             }
             return ""
         }
-        return find(value)
+        let containers = ["video", "stream", "playback", "source", "streamUrl", "playbackUrl", "stream_url", "playback_url", "src", "url", "href", "link", "embed", "iframe", "file", "fileUrl", "mpd"]
+        for key in containers {
+            let found = find(value[key])
+            if !found.isEmpty { return found }
+        }
+        return ""
     }
 
     static func == (lhs: CloudItem, rhs: CloudItem) -> Bool { lhs.id == rhs.id }
@@ -101,9 +106,13 @@ final class CatalogueStore: ObservableObject {
             try apply(catalogueData: catalogueResponse.0, channelData: channelsResponse.0)
         } catch {
             if let savedCatalogue = UserDefaults.standard.data(forKey: "cloudtv.catalogue.cache"),
-               let savedChannels = UserDefaults.standard.data(forKey: "cloudtv.channels.cache"),
-               (try? apply(catalogueData: savedCatalogue, channelData: savedChannels)) != nil {
-                errorMessage = "Offline mode — showing your last saved Cloud TV library."
+               let savedChannels = UserDefaults.standard.data(forKey: "cloudtv.channels.cache") {
+                do {
+                    try apply(catalogueData: savedCatalogue, channelData: savedChannels)
+                    errorMessage = "Offline mode — showing your last saved Cloud TV library."
+                } catch {
+                    errorMessage = "Couldn't load Cloud TV. Check your connection and try again."
+                }
             } else {
                 errorMessage = "Couldn't load Cloud TV. Check your connection and try again."
             }
