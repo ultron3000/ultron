@@ -231,6 +231,14 @@ struct CloudHomeView: View {
                 catalogueContent.frame(maxHeight: .infinity)
                 bottomNavigation
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
+                if !Task.isCancelled && selectedTab == "For You" { heroIndex += 1 }
+            }
         }
         .sheet(item: $selectedItem) { item in
             ItemDetailView(item: item)
@@ -389,10 +397,11 @@ struct CloudHomeView: View {
                 Image(systemName: "line.3.horizontal").font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.cyan).frame(width: 34, height: 36)
             }
-            ZStack {
-                RoundedRectangle(cornerRadius: 11).fill(LinearGradient(colors: [.cyan, .purple], startPoint: .topLeading, endPoint: .bottomTrailing))
-                Image(systemName: "play.fill").font(.system(size: 17, weight: .black)).foregroundStyle(.black)
-            }.frame(width: 36, height: 36)
+            AsyncImage(url: URL(string: "https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png")) { phase in
+                if let image = phase.image { image.resizable().scaledToFill() }
+                else { RoundedRectangle(cornerRadius: 11).fill(LinearGradient(colors: [.cyan, .purple], startPoint: .topLeading, endPoint: .bottomTrailing)).overlay(Image(systemName: "play.fill").foregroundStyle(.black)) }
+            }
+            .frame(width: 38, height: 38).clipShape(Circle())
             VStack(alignment: .leading, spacing: 1) {
                 Text("CLOUD TV").font(.system(size: 17, weight: .black, design: .rounded)).tracking(1.3)
                 Text("YOUR ENTERTAINMENT UNIVERSE").font(.system(size: 8, weight: .bold)).tracking(1.1).foregroundStyle(.cyan)
