@@ -124,7 +124,9 @@ jobs:
           VERSION_NAME=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' android/app/build.gradle.kts | head -1)
           APK=android/app/build/outputs/apk/debug/CloudTV-App.apk
           gh release view cloudtv-android-latest >/dev/null 2>&1 || gh release create cloudtv-android-latest --title "Cloud TV Android Updates" --notes "Official Cloud TV Android app updates."
-          gh release upload cloudtv-android-latest "$APK#CloudTV-App.apk" "android/app/build/outputs/apk/debug/app-debug.apk#app-debug.apk" --clobber
+          VERSIONED_APK="CloudTV-App-${VERSION_NAME}.apk"
+          cp "$APK" "android/app/build/outputs/apk/debug/$VERSIONED_APK"
+          gh release upload cloudtv-android-latest "$APK#CloudTV-App.apk" "android/app/build/outputs/apk/debug/app-debug.apk#app-debug.apk" "android/app/build/outputs/apk/debug/$VERSIONED_APK#$VERSIONED_APK" --clobber
           # Publishing is main-only; PR builds only upload their APK artifact.
           git fetch origin main
           git checkout main
@@ -136,7 +138,7 @@ jobs:
             INSTALL_MODE=reinstall
           fi
           if [ "$STABLE_SIGNING" = "true" ]; then STABLE_FLAG=true; else STABLE_FLAG=false; fi
-          printf '{\n  "versionCode": %s,\n  "versionName": "%s",\n  "apkUrl": "https://github.com/ultron3000/ultron/releases/download/cloudtv-android-latest/CloudTV-App.apk",\n  "installMode": "%s",\n  "stableSigning": %s,\n  "commit": "%s",\n  "publishedAt": "%s"\n}\n' "$VERSION_CODE" "$VERSION_NAME" "$INSTALL_MODE" "$STABLE_FLAG" "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > android-update.json
+          printf '{\n  "versionCode": %s,\n  "versionName": "%s",\n  "apkUrl": "https://github.com/ultron3000/ultron/releases/download/cloudtv-android-latest/CloudTV-App-%s.apk",\n  "installMode": "%s",\n  "stableSigning": %s,\n  "commit": "%s",\n  "publishedAt": "%s"\n}\n' "$VERSION_CODE" "$VERSION_NAME" "$VERSION_NAME" "$INSTALL_MODE" "$STABLE_FLAG" "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > android-update.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add android-update.json
