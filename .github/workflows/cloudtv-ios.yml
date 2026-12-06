@@ -1,13 +1,13 @@
-name: Build Cloud TV iOS (simulator + unsigned iPhone IPA)
+name: Build and test Cloud TV iOS Simulator
 on:
   workflow_dispatch:
-  pull_request:
-    branches: [main]
+  push:
+    branches: [cloudtv-ios-app]
     paths:
       - "ios/**"
       - ".github/workflows/cloudtv-ios.yml"
-  push:
-    branches: [cloudtv-ios-app]
+  pull_request:
+    branches: [main]
     paths:
       - "ios/**"
       - ".github/workflows/cloudtv-ios.yml"
@@ -16,40 +16,59 @@ permissions:
   contents: read
 
 concurrency:
-  group: cloudtv-ios-build-${{ github.ref }}
+  group: cloudtv-ios-simulator-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  build-ios:
-    runs-on: macos-14
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+
       - name: Install XcodeGen
         run: brew install xcodegen
+
       - name: Generate Xcode project
         working-directory: ios
         run: xcodegen generate
-      - name: Build for iOS Simulator
-        run: xcodebuild -project ios/CloudTV.xcodeproj -scheme CloudTV -destination 'generic/platform=iOS Simulator' -configuration Debug -derivedDataPath build/ios-simulator build CODE_SIGNING_ALLOWED=NO
-      - name: Package simulator app
+
+      - name: Build iOS Simulator app
         run: |
+          xcodebuild \
+            -project ios/CloudTV.xcodeproj \
+            -scheme CloudTV \
+            -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug \
+            -derivedDataPath build/ios-simulator \
+            build CODE_SIGNING_ALLOWED=NO
+
+      - name: Boot an iPhone simulator and launch Cloud TV
+        run: |
+          DEVICE_ID=$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ {print $2; exit}')
+          if [ -z "$DEVICE_ID" ]; then
+            echo "No available iPhone simulator found"
+            xcrun simctl list devices available
+            exit 1
+          fi
+          echo "Using simulator $DEVICE_ID"
+          xcrun simctl boot "$DEVICE_ID" || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
           APP="build/ios-simulator/Build/Products/Debug-iphonesimulator/CloudTV.app"
           test -d "$APP"
-          ditto -c -k --sequesterRsrc --keepParent "$APP" CloudTV-iOS-Simulator.zip
-      - name: Build unsigned iPhone app
-        run: xcodebuild -project ios/CloudTV.xcodeproj -scheme CloudTV -destination 'generic/platform=iOS' -configuration Release -derivedDataPath build/ios-device build CODE_SIGNING_ALLOWED=NO
-      - name: Package unsigned IPA for free sideload signing
-        run: |
-          APP="build/ios-device/Build/Products/Release-iphoneos/CloudTV.app"
-          test -d "$APP"
-          mkdir -p Payload
-          cp -R "$APP" Payload/CloudTV.app
-          /usr/bin/zip -qry CloudTV-iOS-Unsigned.ipa Payload
-      - uses: actions/upload-artifact@v4
+          xcrun simctl install "$DEVICE_ID" "$APP"
+          xcrun simctl launch "$DEVICE_ID" store.cloudtv.ios
+          sleep 18
+          mkdir -p simulator-output
+          xcrun simctl io "$DEVICE_ID" screenshot simulator-output/cloudtv-home.png
+          xcrun simctl list devices | grep "$DEVICE_ID" > simulator-output/device.txt
+
+      - name: Upload simulator screenshot and app
+        uses: actions/upload-artifact@v4
         with:
-          name: CloudTV-iOS-Builds
+          name: CloudTV-iOS-Simulator-Preview
           path: |
-            CloudTV-iOS-Simulator.zip
-            CloudTV-iOS-Unsigned.ipa
+            simulator-output/
+            build/ios-simulator/Build/Products/Debug-iphonesimulator/CloudTV.app
           if-no-files-found: error
           retention-days: 14
