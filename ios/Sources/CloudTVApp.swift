@@ -1,0 +1,318 @@
+import SwiftUI
+import AVKit
+import WebKit
+
+private let catalogueURL = URL(string: "https://raw.githubusercontent.com/ultron3000/ultron/main/cloudtv-app-catalogue.json")!
+private let channelsURL = URL(string: "https://raw.githubusercontent.com/ultron3000/ultron/main/channels2.json")!
+
+struct CloudItem: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let image: String
+    let description: String
+    let category: String
+    let playback: String
+    let kind: String
+    let year: String
+
+    init(_ value: [String: Any], kind: String) {
+        title = (value["title"] as? String) ?? (value["name"] as? String) ?? "Untitled"
+        image = (value["image"] as? String) ?? (value["poster"] as? String) ?? (value["img"] as? String) ?? ""
+        description = (value["description"] as? String) ?? (value["desc"] as? String) ?? ""
+        category = (value["category"] as? String) ?? ""
+        playback = (value["video"] as? String) ?? (value["src"] as? String) ?? (value["stream"] as? String) ?? (value["url"] as? String) ?? ""
+        year = String(describing: value["year"] ?? "")
+        self.kind = kind
+        id = "\(kind)-\(title.lowercased())-\(playback)"
+    }
+}
+
+@MainActor
+final class CatalogueStore: ObservableObject {
+    @Published var movies: [CloudItem] = []
+    @Published var series: [CloudItem] = []
+    @Published var animation: [CloudItem] = []
+    @Published var channels: [CloudItem] = []
+    @Published var curated: [CloudItem] = []
+    @Published var sequels: [CloudItem] = []
+    @Published var studios: [CloudItem] = []
+    @Published var isLoading = true
+    @Published var errorMessage: String?
+
+    func refresh() async {
+        isLoading = true
+        errorMessage = nil
+        do {
+            async let catalogueData = URLSession.shared.data(from: catalogueURL).0
+            async let channelData = URLSession.shared.data(from: channelsURL).0
+            let (catalogue, channels) = try await (catalogueData, channelData)
+            let root = try JSONSerialization.jsonObject(with: catalogue) as? [String: Any] ?? [:]
+            movies = Self.items(root["movies"], kind: "movie")
+            series = Self.items(root["series"], kind: "series")
+            animation = Self.items(root["animations"], kind: "animation")
+            curated = Self.items(root["curatedWorlds"], kind: "collection")
+            sequels = Self.items(root["sequels"], kind: "collection")
+            studios = Self.items(root["studioFranchises"], kind: "collection")
+            let channelRoot = (try? JSONSerialization.jsonObject(with: channels)) 
+            let channelRows = (channelRoot as? [[String: Any]]) ?? ((channelRoot as? [String: Any])?["channels"] as? [[String: Any]]) ?? []
+            self.channels = channelRows.map { CloudItem($0, kind: "live") }
+            if movies.isEmpty && series.isEmpty { throw URLError(.cannotParseResponse) }
+        } catch {
+            errorMessage = "Couldn't refresh the catalogue. Check your connection and try again."
+        }
+        isLoading = false
+    }
+
+    private static func items(_ value: Any?, kind: String) -> [CloudItem] {
+        guard let rows = value as? [[String: Any]] else { return [] }
+        var seen = Set<String>()
+        return rows.map { CloudItem($0, kind: kind) }.filter {
+            !$0.title.isEmpty && seen.insert($0.id).inserted
+        }
+    }
+}
+
+@main
+struct CloudTVApp: App {
+    @StateObject private var store = CatalogueStore()
+    var body: some Scene {
+        WindowGroup {
+            CloudHomeView()
+                .environmentObject(store)
+                .preferredColorScheme(.dark)
+                .task { await store.refresh() }
+        }
+    }
+}
+
+struct CloudHomeView: View {
+    @EnvironmentObject private var store: CatalogueStore
+    @State private var selectedTab = "For You"
+    @State private var searchText = ""
+    @State private var selectedItem: CloudItem?
+    private let tabs = ["For You", "Movies", "Series", "Animation", "Live TV", "Collections"]
+
+    private var currentItems: [CloudItem] {
+        switch selectedTab {
+        case "Movies": return store.movies
+        case "Series": return store.series
+        case "Animation": return store.animation
+        case "Live TV": return store.channels
+        case "Collections": return store.curated + store.sequels + store.studios
+        default: return store.movies + store.series + store.animation
+        }
+    }
+    private var filtered: [CloudItem] {
+        guard !searchText.isEmpty else { return currentItems }
+        return currentItems.filter { $0.title.localizedCaseInsensitiveContains(searchText) || $0.category.localizedCaseInsensitiveContains(searchText) }
+    }
+
+    var body: some View {
+        ZStack {
+            Color(red: 0.025, green: 0.035, blue: 0.065).ignoresSafeArea()
+            VStack(spacing: 0) {
+                header
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 9) {
+                        ForEach(tabs, id: \.self) { tab in
+                            Button(tab) { selectedTab = tab; searchText = "" }
+                                .font(.system(size: 13, weight: .semibold))
+                                .padding(.horizontal, 15).padding(.vertical, 9)
+                                .background(selectedTab == tab ? Color.cyan.opacity(0.22) : Color.white.opacity(0.07))
+                                .overlay(Capsule().stroke(selectedTab == tab ? Color.cyan.opacity(0.65) : Color.white.opacity(0.08)))
+                                .clipShape(Capsule())
+                                .foregroundStyle(selectedTab == tab ? Color.cyan : Color.white.opacity(0.75))
+                        }
+                    }.padding(.horizontal, 16).padding(.vertical, 12)
+                }
+                if store.isLoading {
+                    Spacer(); ProgressView("Loading Cloud TV…").tint(.cyan); Spacer()
+                } else if let error = store.errorMessage, currentItems.isEmpty {
+                    Spacer()
+                    ContentUnavailableView(error, systemImage: "wifi.slash", description: Text("Your saved app remains available. Retry when you're online."))
+                    Button("Try again") { Task { await store.refresh() } }.buttonStyle(.borderedProminent).tint(.cyan)
+                    Spacer()
+                } else {
+                    ScrollView {
+                        if selectedTab == "For You" && searchText.isEmpty {
+                            featured
+                            shelf("Popular Movies", items: Array(store.movies.prefix(18)))
+                            shelf("Series to Explore", items: Array(store.series.prefix(18)))
+                            shelf("Animation", items: Array(store.animation.prefix(18)))
+                            shelf("Live TV", items: Array(store.channels.prefix(18)))
+                            shelf("Curated Worlds", items: Array(store.curated.prefix(18)))
+                        } else {
+                            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
+                                ForEach(filtered) { item in PosterCard(item: item) { selectedItem = item }
+                            }
+                            }.padding(.horizontal, 14).padding(.top, 8)
+                        }
+                    }.refreshable { await store.refresh() }
+                }
+            }
+        }
+        .sheet(item: $selectedItem) { item in ItemDetailView(item: item) }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 11).fill(LinearGradient(colors: [.cyan, .purple], startPoint: .topLeading, endPoint: .bottomTrailing))
+                Image(systemName: "play.fill").font(.system(size: 17, weight: .black)).foregroundStyle(.black)
+            }.frame(width: 36, height: 36)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("CLOUD TV").font(.system(size: 17, weight: .black, design: .rounded)).tracking(1.3)
+                Text("YOUR ENTERTAINMENT UNIVERSE").font(.system(size: 8, weight: .bold)).tracking(1.1).foregroundStyle(.cyan)
+            }
+            Spacer()
+            Button { Task { await store.refresh() } } label: {
+                Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).padding(10).background(.white.opacity(0.08), in: Circle())
+            }
+        }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 7)
+    }
+
+    private var featured: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("DISCOVER").font(.system(size: 11, weight: .bold)).tracking(2).foregroundStyle(.cyan)
+                Spacer()
+                Text("\(store.movies.count + store.series.count) TITLES").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.45))
+            }
+            Text("Find your next\nfavourite story.").font(.system(size: 31, weight: .bold, design: .rounded)).lineSpacing(-2)
+            Text("Movies, series, animation and live channels — all in one place.")
+                .font(.system(size: 13)).foregroundStyle(.white.opacity(0.62))
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(.cyan)
+                TextField("Search the catalogue", text: $searchText).textInputAutocapitalization(.never)
+                    .onChange(of: searchText) { _, value in if !value.isEmpty { selectedTab = "For You" } }
+            }.padding(13).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 13))
+        }.padding(16).background(LinearGradient(colors: [Color(red: 0.10, green: 0.16, blue: 0.27), Color(red: 0.04, green: 0.06, blue: 0.11)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 20)).padding(.horizontal, 14).padding(.top, 8)
+    }
+
+    private func shelf(_ title: String, items: [CloudItem]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack { Text(title).font(.system(size: 17, weight: .bold)); Spacer(); Text("EXPLORE").font(.system(size: 9, weight: .bold)).tracking(1).foregroundStyle(.cyan) }
+                .padding(.horizontal, 15)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 11) {
+                    ForEach(items) { item in PosterCard(item: item, compact: true) { selectedItem = item } }
+                }.padding(.horizontal, 15)
+            }
+        }.padding(.top, 22)
+    }
+}
+
+struct PosterCard: View {
+    let item: CloudItem
+    var compact = false
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                AsyncImage(url: URL(string: item.image)) { phase in
+                    if let image = phase.image { image.resizable().scaledToFill() }
+                    else { ZStack { Color.white.opacity(0.07); Image(systemName: "film").foregroundStyle(.white.opacity(0.25)) } }
+                }
+                .frame(width: compact ? 112 : nil, height: compact ? 158 : 150)
+                .frame(maxWidth: compact ? nil : .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                Text(item.title).font(.system(size: 11, weight: .semibold)).lineLimit(2).multilineTextAlignment(.leading).foregroundStyle(.white)
+                if !item.category.isEmpty { Text(item.category.uppercased()).font(.system(size: 8, weight: .bold)).foregroundStyle(.cyan).lineLimit(1) }
+            }.frame(width: compact ? 112 : nil, alignment: .leading)
+        }.buttonStyle(.plain)
+    }
+}
+
+struct ItemDetailView: View {
+    let item: CloudItem
+    @Environment(\.dismiss) private var dismiss
+    @State private var showPlayer = false
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Color(red: 0.025, green: 0.035, blue: 0.065).ignoresSafeArea()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        AsyncImage(url: URL(string: item.image)) { $0.resizable().scaledToFit() } placeholder: { Color.white.opacity(0.08).frame(height: 280) }
+                            .frame(maxWidth: .infinity).frame(maxHeight: 340).clipShape(RoundedRectangle(cornerRadius: 16))
+                        Text(item.title).font(.system(size: 25, weight: .bold, design: .rounded))
+                        HStack(spacing: 8) {
+                            if !item.year.isEmpty { Text(item.year) }
+                            if !item.category.isEmpty { Text(item.category) }
+                            Text(item.kind.uppercased())
+                        }.font(.system(size: 11, weight: .semibold)).foregroundStyle(.cyan)
+                        if !item.description.isEmpty { Text(item.description).font(.system(size: 14)).foregroundStyle(.white.opacity(0.75)) }
+                        if !item.playback.isEmpty {
+                            Button { showPlayer = true } label: {
+                                Label(item.kind == "live" ? "Watch Live" : "Play", systemImage: "play.fill")
+                                    .font(.system(size: 15, weight: .bold)).frame(maxWidth: .infinity).padding(15)
+                                    .background(LinearGradient(colors: [.cyan, .purple], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 13)).foregroundStyle(.black)
+                            }
+                        }
+                    }.padding(16)
+                }
+            }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close") { dismiss() } } }
+            .fullScreenCover(isPresented: $showPlayer) { CloudPlayerView(urlString: item.playback, title: item.title) }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+struct CloudPlayerView: View {
+    let urlString: String
+    let title: String
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let url = URL(string: urlString), ["m3u8", "mp4", "mov", "m4v"].contains(url.pathExtension.lowercased()) {
+                    VideoPlayer(player: AVPlayer(url: url)).ignoresSafeArea(edges: .bottom)
+                } else if let url = URL(string: urlString), url.scheme == "https" || url.scheme == "http" {
+                    ProviderWebView(url: url).ignoresSafeArea(edges: .bottom)
+                } else {
+                    ContentUnavailableView("Playback unavailable", systemImage: "play.slash", description: Text("This source does not contain a supported playback URL."))
+                }
+            }
+            .background(.black)
+            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Done") { dismiss() } } }
+        }.preferredColorScheme(.dark)
+    }
+}
+
+struct ProviderWebView: UIViewRepresentable {
+    let url: URL
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.allowsInlineMediaPlayback = true
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        view.backgroundColor = .black
+        view.isOpaque = false
+        view.scrollView.isScrollEnabled = false
+        view.navigationDelegate = context.coordinator
+        view.uiDelegate = context.coordinator
+        view.load(URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 25))
+        return view
+    }
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if navigationAction.targetFrame == nil, let url = navigationAction.request.url {
+                UIApplication.shared.open(url)
+            }
+            return nil
+        }
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
+            if navigationAction.targetFrame == nil { UIApplication.shared.open(url); decisionHandler(.cancel); return }
+            if let scheme = url.scheme?.lowercased(), !["http", "https", "about", "blob", "data"].contains(scheme) {
+                UIApplication.shared.open(url); decisionHandler(.cancel); return
+            }
+            decisionHandler(.allow)
+        }
+    }
+}
