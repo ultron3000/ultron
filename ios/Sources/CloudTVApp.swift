@@ -453,7 +453,7 @@ struct ItemDetailView: View {
                     }.padding(16)
                 }
             }
-            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Close") { dismiss() } } }
+            .navigationBarItems(trailing: Button("Close") { dismiss() })
             .fullScreenCover(isPresented: $showPlayer) { CloudPlayerView(urlString: item.playback, title: item.title) }
             .fullScreenCover(isPresented: $showSeriesPage) {
                 if let url = URL(string: item.pageURL) { SeriesPageView(url: url, title: item.title) }
@@ -475,7 +475,7 @@ struct SeriesPageView: View {
         NavigationStack {
             ProviderWebView(url: url).background(.black)
                 .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-                .toolbar(content: { ToolbarItem(placement: .navigationBarLeading) { Button("Done") { dismiss() } } })
+                .navigationBarItems(leading: Button("Done") { dismiss() })
         }.preferredColorScheme(.dark)
     }
 }
@@ -492,12 +492,17 @@ struct CloudPlayerView: View {
                 } else if let url = URL(string: urlString), url.scheme == "https" || url.scheme == "http" {
                     ProviderWebView(url: url).ignoresSafeArea(edges: .bottom)
                 } else {
-                    ContentUnavailableView("Playback unavailable", systemImage: "play.slash", description: Text("This source does not contain a supported playback URL."))
+                    VStack(spacing: 10) {
+                        Image(systemName: "play.slash").font(.system(size: 34)).foregroundStyle(.cyan)
+                        Text("Playback unavailable").font(.headline)
+                        Text("This source does not contain a supported playback URL.")
+                            .font(.caption).foregroundStyle(.white.opacity(0.65))
+                    }.multilineTextAlignment(.center).padding()
                 }
             }
             .background(.black)
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .navigationBarLeading) { Button("Done") { dismiss() } } }
+            .navigationBarItems(leading: Button("Done") { dismiss() })
         }.preferredColorScheme(.dark)
     }
 }
