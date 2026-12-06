@@ -554,7 +554,7 @@ class MainActivity:ComponentActivity(){
     Text("LIVE POSTER UNIVERSE",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Bold,letterSpacing=.6.sp)
    }
    AndroidView(
-    modifier=Modifier.fillMaxSize(),
+    modifier=Modifier.weight(1f).fillMaxWidth(),
     factory={ctx->
      WebView(ctx).apply{
       setBackgroundColor(android.graphics.Color.rgb(5,9,20))
@@ -583,7 +583,7 @@ class MainActivity:ComponentActivity(){
           document.querySelector('.hero-copy')?.remove();
           document.querySelectorAll('main>.section,footer').forEach(e=>e.remove());
           const hero=document.querySelector('.hero'),shell=document.querySelector('.shell'),preview=document.querySelector('.preview'),frame=document.querySelector('.universe-frame'),canvas=document.querySelector('.universe-canvas');
-          if(hero){hero.style.cssText='display:block!important;min-height:0!important;height:100%!important;padding:0!important;margin:0!important;'}
+          if(hero){hero.style.cssText='display:block!important;min-height:0!important;height:calc(100dvh - 42px)!important;padding:0!important;margin:0!important;'}
           if(shell){shell.style.cssText='width:100%!important;max-width:none!important;margin:0!important;'}
           if(preview){preview.style.cssText='display:block!important;width:100%!important;max-width:none!important;height:100%!important;margin:0!important;'}
           if(frame){frame.style.cssText='height:100%!important;min-height:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;'}
