@@ -12,18 +12,20 @@ struct CloudItem: Identifiable, Hashable {
     let description: String
     let category: String
     let playback: String
+    let pageURL: String
     let kind: String
     let year: String
 
     init(_ value: [String: Any], kind: String) {
         title = (value["title"] as? String) ?? (value["name"] as? String) ?? "Untitled"
-        image = (value["image"] as? String) ?? (value["poster"] as? String) ?? (value["img"] as? String) ?? ""
+        image = (value["image"] as? String) ?? (value["img"] as? String) ?? (value["poster"] as? String) ?? ""
         description = (value["description"] as? String) ?? (value["desc"] as? String) ?? ""
         category = (value["category"] as? String) ?? ""
-        playback = (value["video"] as? String) ?? (value["src"] as? String) ?? (value["stream"] as? String) ?? (value["url"] as? String) ?? ""
-        year = String(describing: value["year"] ?? "")
+        playback = (value["video"] as? String) ?? (value["src"] as? String) ?? (value["stream"] as? String) ?? ""
+        pageURL = (value["url"] as? String) ?? (value["href"] as? String) ?? ""
+        year = value["year"].map { String(describing: $0) } ?? ""
         self.kind = kind
-        id = "\(kind)-\(title.lowercased())-\(playback)"
+        id = "\(kind)-\(title.lowercased())-\(playback)-\(pageURL)"
     }
 }
 
@@ -36,6 +38,7 @@ final class CatalogueStore: ObservableObject {
     @Published var curated: [CloudItem] = []
     @Published var sequels: [CloudItem] = []
     @Published var studios: [CloudItem] = []
+    @Published var collectionDetails: [String: [CloudItem]] = [:]
     @Published var isLoading = true
     @Published var errorMessage: String?
 
@@ -43,24 +46,42 @@ final class CatalogueStore: ObservableObject {
         isLoading = true
         errorMessage = nil
         do {
-            async let catalogueData = URLSession.shared.data(from: catalogueURL).0
-            async let channelData = URLSession.shared.data(from: channelsURL).0
-            let (catalogue, channels) = try await (catalogueData, channelData)
-            let root = try JSONSerialization.jsonObject(with: catalogue) as? [String: Any] ?? [:]
+            async let catalogueRequest = URLSession.shared.data(from: catalogueURL)
+            async let channelsRequest = URLSession.shared.data(from: channelsURL)
+            let (catalogueResponse, channelsResponse) = try await (catalogueRequest, channelsRequest)
+            let root = try JSONSerialization.jsonObject(with: catalogueResponse.0) as? [String: Any] ?? [:]
             movies = Self.items(root["movies"], kind: "movie")
             series = Self.items(root["series"], kind: "series")
-            animation = Self.items(root["animations"], kind: "animation")
+            animation = movies.filter { $0.category.localizedCaseInsensitiveContains("animation") }
             curated = Self.items(root["curatedWorlds"], kind: "collection")
             sequels = Self.items(root["sequels"], kind: "collection")
             studios = Self.items(root["studioFranchises"], kind: "collection")
-            let channelRoot = (try? JSONSerialization.jsonObject(with: channels)) 
-            let channelRows = (channelRoot as? [[String: Any]]) ?? ((channelRoot as? [String: Any])?["channels"] as? [[String: Any]]) ?? []
-            self.channels = channelRows.map { CloudItem($0, kind: "live") }
+            let channelRoot = try JSONSerialization.jsonObject(with: channelsResponse.0)
+            self.channels = Self.items(channelRoot, kind: "live")
+            var details: [String: [CloudItem]] = [:]
+            if let rawDetails = root["collectionDetails"] as? [String: Any] {
+                for (key, value) in rawDetails {
+                    if let detail = value as? [String: Any] {
+                        details[key] = Self.items(detail["items"], kind: "collection-item")
+                    }
+                }
+            }
+            collectionDetails = details
             if movies.isEmpty && series.isEmpty { throw URLError(.cannotParseResponse) }
         } catch {
             errorMessage = "Couldn't refresh the catalogue. Check your connection and try again."
         }
         isLoading = false
+    }
+
+    func items(for collection: CloudItem) -> [CloudItem] {
+        let key: String
+        if let url = URL(string: collection.pageURL), let last = url.pathComponents.last, last != "/" {
+            key = last.replacingOccurrences(of: ".html", with: "")
+        } else {
+            key = collection.id
+        }
+        return collectionDetails[key] ?? []
     }
 
     private static func items(_ value: Any?, kind: String) -> [CloudItem] {
@@ -94,7 +115,7 @@ struct CloudHomeView: View {
 
     private var currentItems: [CloudItem] {
         switch selectedTab {
-        case "Movies": return store.movies
+        case "Movies": return store.movies.filter { !$0.category.localizedCaseInsensitiveContains("animation") }
         case "Series": return store.series
         case "Animation": return store.animation
         case "Live TV": return store.channels
@@ -141,6 +162,8 @@ struct CloudHomeView: View {
                             shelf("Animation", items: Array(store.animation.prefix(18)))
                             shelf("Live TV", items: Array(store.channels.prefix(18)))
                             shelf("Curated Worlds", items: Array(store.curated.prefix(18)))
+                            shelf("Sequels", items: Array(store.sequels.prefix(18)))
+                            shelf("Studios & Franchises", items: Array(store.studios.prefix(18)))
                         } else {
                             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
                                 ForEach(filtered) { item in PosterCard(item: item) { selectedItem = item }
