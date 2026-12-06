@@ -1,4 +1,4 @@
-name: Build and test Cloud TV iOS Simulator
+name: Build and test Cloud TV iOS
 on:
   workflow_dispatch:
   push:
@@ -11,13 +11,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: cloudtv-ios-simulator-${{ github.ref }}
+  group: cloudtv-ios-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   simulator:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -28,50 +28,66 @@ jobs:
         working-directory: ios
         run: xcodegen generate
 
-      - name: Build iOS Simulator app
+      - name: Build iPhone simulator app
         run: |
           xcodebuild \
             -project ios/CloudTV.xcodeproj \
             -scheme CloudTV \
-            -destination 'generic/platform=iOS Simulator' \
+            -destination 'platform=iOS Simulator,name=iPhone 16 Pro' \
             -configuration Debug \
             -derivedDataPath build/ios-simulator \
             build CODE_SIGNING_ALLOWED=NO
 
-      - name: Boot an iPhone simulator and launch Cloud TV
+      - name: Install and verify on iPhone 16 Pro simulator
         run: |
-          DEVICE_ID=$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ {print $2; exit}')
-          if [ -z "$DEVICE_ID" ]; then
-            echo "No available iPhone simulator found"
-            xcrun simctl list devices available
-            exit 1
-          fi
-          echo "Using simulator $DEVICE_ID"
+          DEVICE_ID=$(xcrun simctl list devices available | awk -F '[()]' '/iPhone 16 Pro \(/ {print $2; exit}')
+          if [ -z "$DEVICE_ID" ]; then xcrun simctl list devices available; exit 1; fi
+          echo "Using iPhone 16 Pro simulator UDID: $DEVICE_ID"
           xcrun simctl boot "$DEVICE_ID" || true
           xcrun simctl bootstatus "$DEVICE_ID" -b
           APP="build/ios-simulator/Build/Products/Debug-iphonesimulator/CloudTV.app"
           test -d "$APP"
-          # Keep the Android player HTML as read-only source assets and copy
-          # the iOS-branch copies into this simulator bundle explicitly.
           install -m 0644 ios/Resources/player.html "$APP/player.html"
           install -m 0644 ios/Resources/live-player.html "$APP/live-player.html"
-          test -s "$APP/player.html"
-          test -s "$APP/live-player.html"
-          echo "Verified bundled player assets:"
-          ls -lh "$APP/player.html" "$APP/live-player.html"
+          /usr/libexec/PlistBuddy -c 'Print :UIDeviceFamily' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :UIRequiresFullScreen' "$APP/Info.plist"
+          test -s "$APP/player.html" && test -s "$APP/live-player.html"
+          xcrun simctl status_bar "$DEVICE_ID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
           xcrun simctl install "$DEVICE_ID" "$APP"
+          xcrun simctl terminate "$DEVICE_ID" store.cloudtv.ios || true
           xcrun simctl launch "$DEVICE_ID" store.cloudtv.ios
-          sleep 18
+          sleep 20
           mkdir -p simulator-output
           xcrun simctl io "$DEVICE_ID" screenshot simulator-output/cloudtv-home.png
           xcrun simctl list devices | grep "$DEVICE_ID" > simulator-output/device.txt
+          cp "$APP/Info.plist" simulator-output/app-Info.plist
+          test -s simulator-output/cloudtv-home.png
 
-      - name: Upload simulator screenshot and app
+      - name: Build unsigned iPhone device IPA for signing
+        run: |
+          xcodebuild \
+            -project ios/CloudTV.xcodeproj \
+            -scheme CloudTV \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build/ios-device \
+            build CODE_SIGNING_ALLOWED=NO
+          APP="build/ios-device/Build/Products/Release-iphoneos/CloudTV.app"
+          test -d "$APP"
+          install -m 0644 ios/Resources/player.html "$APP/player.html"
+          install -m 0644 ios/Resources/live-player.html "$APP/live-player.html"
+          mkdir -p build/ipa/Payload
+          cp -R "$APP" build/ipa/Payload/CloudTV.app
+          (cd build/ipa && zip -qry ../../CloudTV-iOS-unsigned.ipa Payload)
+          test -s CloudTV-iOS-unsigned.ipa
+
+      - name: Upload iOS build, IPA and simulator screenshot
         uses: actions/upload-artifact@v4
         with:
-          name: CloudTV-iOS-Simulator-Preview
+          name: CloudTV-iOS-Test-Package
           path: |
             simulator-output/
             build/ios-simulator/Build/Products/Debug-iphonesimulator/CloudTV.app
+            CloudTV-iOS-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
