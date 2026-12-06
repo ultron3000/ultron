@@ -21,8 +21,10 @@ struct CloudItem: Identifiable, Hashable {
         image = (value["image"] as? String) ?? (value["img"] as? String) ?? (value["poster"] as? String) ?? ""
         description = (value["description"] as? String) ?? (value["desc"] as? String) ?? ""
         category = (value["category"] as? String) ?? ""
-        playback = (value["video"] as? String) ?? (value["src"] as? String) ?? (value["stream"] as? String) ?? ""
-        pageURL = (value["url"] as? String) ?? (value["href"] as? String) ?? ""
+        let rawURL = (value["url"] as? String) ?? (value["href"] as? String) ?? ""
+        let directPlayback = (value["video"] as? String) ?? (value["src"] as? String) ?? (value["stream"] as? String) ?? ""
+        playback = directPlayback.isEmpty && kind == "collection-item" ? rawURL : directPlayback
+        pageURL = (kind == "series" || kind == "collection") ? rawURL : ""
         year = value["year"].map { String(describing: $0) } ?? ""
         self.kind = kind
         id = "\(kind)-\(title.lowercased())-\(playback)-\(pageURL)"
