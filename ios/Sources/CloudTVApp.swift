@@ -20,6 +20,7 @@ struct CloudItem: Identifiable, Hashable {
     let episodeNumber: Int
     let releaseDate: String
     let runtime: String
+    let source: [String: Any]
 
     init(_ value: [String: Any], kind: String) {
         title = (value["title"] as? String) ?? (value["name"] as? String) ?? "Untitled"
@@ -27,7 +28,7 @@ struct CloudItem: Identifiable, Hashable {
         description = (value["description"] as? String) ?? (value["desc"] as? String) ?? (value["overview"] as? String) ?? ""
         category = (value["category"] as? String) ?? (value["genre"] as? String) ?? (value["language"] as? String) ?? ""
         let rawURL = (value["url"] as? String) ?? (value["href"] as? String) ?? ""
-        let directPlayback = (value["video"] as? String) ?? (value["src"] as? String) ?? (value["stream"] as? String) ?? (value["playback"] as? String) ?? ""
+        let directPlayback = Self.resolvePlayback(value)
         playback = directPlayback.isEmpty && kind == "collection-item" ? rawURL : directPlayback
         pageURL = (kind == "series" || kind == "collection") ? rawURL : ""
         year = value["year"].map { String(describing: $0) } ?? (value["releaseYear"].map { String(describing: $0) } ?? "")
@@ -35,9 +36,43 @@ struct CloudItem: Identifiable, Hashable {
         episodeNumber = (value["episode"] as? Int) ?? 0
         releaseDate = (value["releaseDate"] as? String) ?? ""
         runtime = (value["runtime"] as? String) ?? ""
+        source = value
         self.kind = kind
         id = "\(kind)-\(title.lowercased())-\(playback)-\(pageURL)-\(seasonNumber)-\(episodeNumber)"
     }
+
+    private static func resolvePlayback(_ value: [String: Any]) -> String {
+        let preferred = ["high", "mpd", "manifest", "medium", "low", "m3u8", "hls", "url", "src", "file", "stream", "playback", "embed", "iframe", "link", "streamUrl", "playbackUrl", "video"]
+        func find(_ candidate: Any?, depth: Int = 0) -> String {
+            guard depth < 7 else { return "" }
+            if let string = candidate as? String {
+                let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let url = URL(string: trimmed), ["http", "https"].contains(url.scheme?.lowercased() ?? "") { return trimmed }
+                return ""
+            }
+            if let object = candidate as? [String: Any] {
+                for key in preferred {
+                    let found = find(object[key], depth: depth + 1)
+                    if !found.isEmpty { return found }
+                }
+                for nested in object.values {
+                    let found = find(nested, depth: depth + 1)
+                    if !found.isEmpty { return found }
+                }
+            }
+            if let array = candidate as? [Any] {
+                for nested in array {
+                    let found = find(nested, depth: depth + 1)
+                    if !found.isEmpty { return found }
+                }
+            }
+            return ""
+        }
+        return find(value)
+    }
+
+    static func == (lhs: CloudItem, rhs: CloudItem) -> Bool { lhs.id == rhs.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
 @MainActor
@@ -454,13 +489,13 @@ struct ItemDetailView: View {
                 }
             }
             .navigationBarItems(trailing: Button("Close") { dismiss() })
-            .fullScreenCover(isPresented: $showPlayer) { CloudPlayerView(urlString: item.playback, title: item.title) }
+            .fullScreenCover(isPresented: $showPlayer) { CloudPlayerView(item: item, channels: store.channels) }
             .fullScreenCover(isPresented: $showSeriesPage) {
                 if let url = URL(string: item.pageURL) { SeriesPageView(url: url, title: item.title) }
             }
             .sheet(item: $selectedCollectionItem) { entry in ItemDetailView(item: entry) }
             .fullScreenCover(item: $selectedEpisode) { episode in
-                CloudPlayerView(urlString: episode.playback, title: episode.title)
+                CloudPlayerView(item: episode, channels: store.channels)
             }
         }
         .preferredColorScheme(.dark)
@@ -481,29 +516,157 @@ struct SeriesPageView: View {
 }
 
 struct CloudPlayerView: View {
-    let urlString: String
-    let title: String
+    let item: CloudItem
+    let channels: [CloudItem]
     @Environment(\.dismiss) private var dismiss
+
+    private var isLive: Bool { item.kind == "live" }
+
+    private var payload: String {
+        func enriched(_ entry: CloudItem) -> [String: Any] {
+            var value = entry.source
+            value["title"] = entry.title
+            value["_appResolvedUrl"] = entry.playback
+            return value
+        }
+        let object: [String: Any]
+        if isLive {
+            let index = channels.firstIndex(where: { $0.id == item.id }) ?? 0
+            object = ["mode": "live", "index": index, "list": channels.map(enriched)]
+        } else {
+            let media = enriched(item)
+            object = ["mode": "movie", "item": media, "index": 0, "list": [media]]
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.fragmentsAllowed]),
+              let string = String(data: data, encoding: .utf8) else { return "{}" }
+        return string
+    }
+
     var body: some View {
-        NavigationStack {
-            Group {
-                if let url = URL(string: urlString), ["m3u8", "mp4", "mov", "m4v"].contains(url.pathExtension.lowercased()) {
-                    VideoPlayer(player: AVPlayer(url: url)).ignoresSafeArea(edges: .bottom)
-                } else if let url = URL(string: urlString), url.scheme == "https" || url.scheme == "http" {
-                    ProviderWebView(url: url).ignoresSafeArea(edges: .bottom)
-                } else {
-                    VStack(spacing: 10) {
-                        Image(systemName: "play.slash").font(.system(size: 34)).foregroundStyle(.cyan)
-                        Text("Playback unavailable").font(.headline)
-                        Text("This source does not contain a supported playback URL.")
-                            .font(.caption).foregroundStyle(.white.opacity(0.65))
-                    }.multilineTextAlignment(.center).padding()
+        CloudPlayerWebView(payload: payload, isLive: isLive) {
+            dismiss()
+        }
+        .ignoresSafeArea()
+        .background(.black)
+        .preferredColorScheme(.dark)
+    }
+}
+
+struct CloudPlayerWebView: UIViewRepresentable {
+    let payload: String
+    let isLive: Bool
+    let onClose: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(payload: payload, onClose: onClose)
+    }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let content = WKUserContentController()
+        let bridge = WKUserScript(
+            source: "window.CloudTvNative={closePlayer:function(){window.webkit.messageHandlers.cloudTv.postMessage('close');}};",
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        )
+        content.addUserScript(bridge)
+        content.add(context.coordinator, name: "cloudTv")
+
+        let configuration = WKWebViewConfiguration()
+        configuration.userContentController = content
+        configuration.allowsInlineMediaPlayback = true
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.backgroundColor = .black
+        webView.isOpaque = false
+        webView.scrollView.isScrollEnabled = false
+        webView.navigationDelegate = context.coordinator
+        webView.uiDelegate = context.coordinator
+
+        let assetName = isLive ? "live-player" : "player"
+        if let file = Bundle.main.url(forResource: assetName, withExtension: "html"),
+           let html = try? String(contentsOf: file, encoding: .utf8) {
+            webView.loadHTMLString(html, baseURL: URL(string: "https://cloudtv.store/"))
+        } else {
+            webView.loadHTMLString("<html><body style='background:#000;color:#fff;font:16px sans-serif'>Cloud TV player asset is missing.</body></html>", baseURL: URL(string: "https://cloudtv.store/"))
+        }
+        return webView
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+        private let payload: String
+        private let onClose: () -> Void
+        private var delivered = false
+        private var attempts = 0
+
+        init(payload: String, onClose: @escaping () -> Void) {
+            self.payload = payload
+            self.onClose = onClose
+        }
+
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            if message.name == "cloudTv" { onClose() }
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            deliverPayload(to: webView)
+        }
+
+        private func deliverPayload(to webView: WKWebView) {
+            guard !delivered else { return }
+            let script = "(function(){try{if(!window.CloudPlayer||typeof window.CloudPlayer.open!=='function')return false;window.CloudPlayer.open(\(payload));return true;}catch(e){if(window.__CLOUD_TV_SHOW_ERROR)window.__CLOUD_TV_SHOW_ERROR('iOS player handoff failed: '+String(e));return false;}})()"
+            webView.evaluateJavaScript(script) { [weak self, weak webView] result, _ in
+                guard let self else { return }
+                if let success = result as? Bool, success {
+                    self.delivered = true
+                } else if self.attempts < 80, let webView {
+                    self.attempts += 1
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        self.deliverPayload(to: webView)
+                    }
+                } else if let webView {
+                    webView.evaluateJavaScript("if(window.__CLOUD_TV_SHOW_ERROR)window.__CLOUD_TV_SHOW_ERROR('Cloud TV could not initialise the player. Please retry.');")
                 }
             }
-            .background(.black)
-            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-            .navigationBarItems(leading: Button("Done") { dismiss() })
-        }.preferredColorScheme(.dark)
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard let url = navigationAction.request.url else {
+                decisionHandler(.cancel)
+                return
+            }
+            let scheme = (url.scheme ?? "").lowercased()
+            if ["about", "blob", "data", "javascript"].contains(scheme) {
+                decisionHandler(.allow)
+                return
+            }
+            guard ["http", "https"].contains(scheme) else {
+                UIApplication.shared.open(url)
+                decisionHandler(.cancel)
+                return
+            }
+            if navigationAction.targetFrame == nil {
+                UIApplication.shared.open(url)
+                decisionHandler(.cancel)
+                return
+            }
+            if navigationAction.targetFrame?.isMainFrame == true {
+                let host = (url.host ?? "").lowercased()
+                if host != "cloudtv.store" && !host.hasSuffix(".cloudtv.store") {
+                    UIApplication.shared.open(url)
+                    decisionHandler(.cancel)
+                    return
+                }
+            }
+            decisionHandler(.allow)
+        }
+
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let url = navigationAction.request.url { UIApplication.shared.open(url) }
+            return nil
+        }
     }
 }
 
