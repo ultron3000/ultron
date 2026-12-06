@@ -492,8 +492,7 @@ struct DiscoveryGameView: View {
                 VStack(spacing: 18) {
                     Text("THE CLOUD TV DISCOVERY GAME")
                         .font(.system(size: 10, weight: .bold)).tracking(2).foregroundStyle(.cyan)
-                    Text("Let the universe
-pick your next watch.")
+                    Text("Let the universe\\npick your next watch.")
                         .font(.system(size: 27, weight: .black, design: .rounded))
                         .multilineTextAlignment(.center)
                     if let item = selection {
