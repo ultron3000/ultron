@@ -13,8 +13,8 @@ android {
         minSdk = 23
         targetSdk = 36
         // Native collection navigation uses page-backed lists from cloudtv-app-catalogue.json.
-        versionCode = 57
-        versionName = "3.0.7"
+        versionCode = 58
+        versionName = "3.0.8"
         // Keep the Android app player isolated from the website catalogue/player UI.
     }
 
