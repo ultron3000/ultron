@@ -1,790 +1,244 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>Space Force | Cloud TV</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Marvel:wght@400;700&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
-
-  <!-- HLS.js (from Tukaram for HLS playback support) -->
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.1/dist/hls.min.js"></script>
-
-  <style>
-    /* PRESERVE original Hawkeye CSS and animations but adjust theme to Loki */
-    ::-webkit-scrollbar { width: 8px; height: 8px; }
-    ::-webkit-scrollbar-track { background: #07060b; }
-    ::-webkit-scrollbar-thumb { background: #9ad34d; border-radius: 4px; }
-    ::-webkit-scrollbar-thumb:hover { background: #bfe67a; }
-
-    @keyframes fadeIn { from { opacity: 0; transform: translateY(20px);} to { opacity: 1; transform: translateY(0);} }
-    @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
-    @keyframes arrowBounce { 0%,100% { transform: translateY(0);} 50% { transform: translateY(5px);} }
-
-    .fade-in { animation: fadeIn 0.5s ease-out forwards; }
-    .pulse-hover:hover { animation: pulse 1.5s infinite; }
-    .arrow-bounce { animation: arrowBounce 2s infinite; }
-
-    .delay-1 { animation-delay: 0.1s; } .delay-2 { animation-delay: 0.2s; } .delay-3 { animation-delay: 0.3s; }
-    .delay-4 { animation-delay: 0.4s; } .delay-5 { animation-delay: 0.5s; }
-
-    .glow-effect { position: relative; transition: transform 0.3s ease; }
-    .glow-effect:hover { transform: translateY(-5px); }
-    .glow-effect::after{ content:''; position:absolute; top:0; left:0; right:0; bottom:0; border-radius:12px; box-shadow:0 0 15px rgba(154,211,77,0); transition:box-shadow 0.3s; pointer-events:none;}
-    .glow-effect:hover::after { box-shadow:0 0 20px rgba(154,211,77,0.25); }
-
-    .gradient-text { background: linear-gradient(90deg, #9ad34d, #7f3cff); -webkit-background-clip:text; background-clip:text; color:transparent; }
-    .marvel-font { font-family: 'Marvel', sans-serif; }
-
-    /* Responsive adjustments */
-    @media (max-width: 640px) { .movie-card { width: calc(50% - 1rem); } }
-    @media (max-width: 400px) { .movie-card { width: 100%; } }
-
-    /* Modal player container (Tukaram-style preserved) */
-    #modal-player { position: relative; padding-bottom: 56.25%; height: 0; background: black; }
-    #modal-player video, #modal-player iframe { position:absolute; top:0; left:0; width:100%; height:100%; background:black; }
-
-    /* small Loki tint changes to Hawkeye theme */
-    header { background: linear-gradient(90deg,#081018,#04040a); }
-    .bg-loki { background: linear-gradient(135deg,#7f3cff,#9ad34d); }
-    .loki-accent { color: #9ad34d; }
-    .btn-loki { background: #9ad34d; color: #061217; }
-    .btn-loki:hover { filter: brightness(0.95); }
-    .watchlist-checkbox .checkmark { border: 2px solid #9ad34d; }
-    .progress-bar-fill { background: #9ad34d; }
-
-    /* keep other original Hawkeye styles intact */
-    body { background: #07060b; color: #e6f3e9; font-family: Roboto, system-ui, -apple-system, 'Segoe UI', Arial; }
-
-    /* Illumination modal styles (keeps modal look consistent) */
-    .modal-backdrop { position:fixed; inset:0; background: rgba(0,0,0,0.9); display:none; align-items:center; justify-content:center; z-index:9999; }
-    .modal-backdrop.active { display:flex; }
-    .modal-card { width:92%; max-width:980px; border-radius:12px; overflow:hidden; background:#0b1220; box-shadow:0 30px 80px rgba(0,0,0,0.7); }
-    .player-wrapper { position:relative; padding-bottom:56.25%; height:0; background:#000; }
-    .player-wrapper video, .player-wrapper iframe { position:absolute; inset:0; width:100%; height:100%; }
-
-    .player-meta { display:flex; justify-content:space-between; gap:12px; padding:14px; color:#ddd; align-items:flex-start; }
-    .player-meta .meta-left { max-width:65%; }
-    .player-meta h3 { margin:0; font-size:1.125rem; }
-    .player-meta p { margin:6px 0 0 0; color:#9CA3AF; font-size:0.92rem; }
-
-    .controls-row { display:flex; gap:8px; align-items:center; }
-
-    .btn {
-      background:transparent; border:1px solid #9ad34d; color:#9ad34d;
-      padding:8px 12px; border-radius:8px; cursor:pointer;
-    }
-    .btn:hover { background: rgba(154,211,77,0.06); }
-
-    .hidden { display:none; }
-
-    @media(max-width:640px){
-      .player-meta .meta-left { max-width:55%; }
-      .btn { padding:6px 8px; font-size:0.9rem; }
-    }
-    /* ============================
-   MOBILE FIX — DOES NOT TOUCH DESKTOP
-   ============================ */
-
-@media (max-width: 767px) {
-
-  /* Proper mobile player layout (matches your working version) */
-  .player-wrapper {
-    padding-bottom: 56.25% !important;   /* keep 16:9 on mobile */
-    height: 0 !important;
-    position: relative !important;
-  }
-
-  .player-wrapper video,
-  .player-wrapper iframe {
-    position: absolute !important;
-    inset: 0 !important;
-    width: 100% !important;
-    height: 100% !important;
-  }
-
-  /* Proper stacked mobile controls */
-  .player-meta {
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 12px !important;
-    padding: 12px !important;
-    background: #0b1220 !important;
-    z-index: 20 !important;
-  }
-
-  /* Mobile control row wraps properly */
-  .controls-row {
-    display: flex !important;
-    flex-wrap: wrap !important;
-    justify-content: center !important;
-    gap: 10px !important;
-  }
-
-  /* Mobile buttons use icon-only layout */
-  .btn {
-    padding: 8px !important;
-    font-size: 0 !important;      /* hides text on mobile */
-    min-width: 48px !important;
-    height: 44px !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-  }
-
-  .btn i {
-    font-size: 1.1rem !important;
-    margin: 0 !important;
-  }
-
-  /* Close button always visible on mobile */
-  #topCloseBtn {
-    opacity: 1 !important;
-  }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#09080d">
+<meta name="description" content="Explore Space Force, the Netflix comedy series following General Mark Naird and the team building America’s newest military branch.">
+<title>Space Force | Series Guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.1/dist/hls.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.7.11/shaka-player.compiled.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#09080d;--panel:#14121a;--panel2:#1c1923;--text:#f7f3f4;--muted:#b4a9b2;--line:rgba(255,220,230,.13);--rose:#f87171;--red:#b91c1c;--gold:#d6b36a;--shadow:0 24px 70px rgba(0,0,0,.42)}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:82px}body{margin:0;background:var(--bg);color:var(--text);font-family:"DM Sans",sans-serif;overflow-x:hidden}button,a{font:inherit}button{cursor:pointer}a{color:inherit;text-decoration:none}.ambient{position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 15% 0%,rgba(185,28,28,.18),transparent 34%),radial-gradient(ellipse at 90% 28%,rgba(120,38,38,.14),transparent 35%)}.shell{width:min(1320px,100%);margin:auto;padding:0 clamp(15px,4vw,54px)}
+.topbar{height:68px;position:sticky;top:0;z-index:100;background:rgba(9,8,13,.88);border-bottom:1px solid var(--line);backdrop-filter:blur(18px)}.topbar-inner{height:100%;display:flex;align-items:center;justify-content:space-between;gap:16px}.brand{display:flex;align-items:center;gap:10px;font:700 18px "Space Grotesk",sans-serif;letter-spacing:-.04em}.brand-mark{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(140deg,var(--rose),var(--red));color:#170b10}.top-link{color:var(--muted);font-size:12px;font-weight:700}.top-link:hover{color:var(--rose)}
+/* Exact responsive hero system from series.html */
+.series-hero-shell{max-width:1320px;margin:18px auto 28px;padding:0 18px}
+.series-hero{position:relative;isolation:isolate;overflow:hidden;min-height:clamp(330px,34vw,455px);border:1px solid rgba(148,163,184,.28);border-radius:26px;background:#020617;box-shadow:0 26px 80px rgba(0,0,0,.42);touch-action:pan-y}
+.series-hero-bg{position:absolute;inset:0;z-index:-2;overflow:hidden;background-position:center;background-size:cover}
+.series-hero-bg iframe{position:absolute;top:50%;left:50%;width:177.78vh;height:56.25vw;min-width:100%;min-height:100%;transform:translate(-50%,-50%);border:0;pointer-events:none;opacity:.76}
+.series-hero-bg:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(2,6,23,.66),rgba(2,6,23,.78) 48%,rgba(2,6,23,.9)),linear-gradient(0deg,rgba(2,6,23,.58),rgba(2,6,23,.12))}
+.series-hero-inner{position:relative;z-index:1;min-height:inherit;display:grid;grid-template-columns:minmax(170px,245px) minmax(0,1fr);align-items:center;gap:clamp(24px,4vw,58px);padding:clamp(22px,4vw,48px)}
+.series-hero-art{display:block;width:100%;max-width:245px;aspect-ratio:2/2.85;justify-self:center;transform:perspective(1100px) rotateY(-9deg) rotateX(2deg);transform-style:preserve-3d;filter:drop-shadow(0 24px 30px rgba(0,0,0,.62));transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+.series-hero-art img{display:block;width:100%;height:100%;object-fit:cover;border-radius:15px;border:1px solid rgba(255,255,255,.4);box-shadow:0 0 0 1px rgba(255,255,255,.08),0 18px 45px #0008}
+.series-hero:hover .series-hero-art{transform:perspective(1100px) rotateY(-3deg) rotateX(0) translateY(-5px) scale(1.015)}
+.series-hero-copy{max-width:760px;min-width:0;color:#fff;text-align:left}
+.series-hero-kicker{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border:1px solid rgba(248,113,113,.4);border-radius:999px;background:rgba(69,10,10,.68);color:#fecaca;font-size:10px;font-weight:900;letter-spacing:.15em}
+.series-hero-meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px;color:#fecaca;font-size:11px;font-weight:850;letter-spacing:.07em;text-transform:uppercase}
+.series-hero-title{margin:12px 0 10px;color:#fff;font-size:clamp(2rem,4.6vw,4.2rem);font-weight:950;line-height:1.02;letter-spacing:-.045em;text-wrap:balance;text-shadow:0 5px 25px #0009}
+.series-hero-description{max-width:62ch;margin:0 0 22px;color:#e2e8f0;font-size:clamp(13px,1.25vw,15px);line-height:1.7;text-shadow:0 2px 12px #000}
+.series-hero-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.series-hero-btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:0 18px;border-radius:12px;font-size:12px;font-weight:900;transition:transform .2s,filter .2s,background .2s;border:0;cursor:pointer}
+.series-hero-btn:hover{transform:translateY(-2px);filter:brightness(1.12)}
+.series-hero-primary{color:#fff;background:linear-gradient(110deg,#b91c1c,#7f1d1d);box-shadow:0 9px 26px #b91c1c44}
+.series-hero-secondary{color:#fff;background:rgba(15,23,42,.72);border:1px solid rgba(255,255,255,.28);backdrop-filter:blur(12px)}
+.series-hero-dots{display:flex;gap:5px;margin-top:19px}
+.series-hero-dots span{width:17px;height:3px;border-radius:8px;background:#ffffff55}
+.series-hero-dots span.active{width:32px;background:#f87171}
+@media(max-width:700px){
+ .series-hero-shell{padding:0 12px;margin:13px auto 21px}
+ .series-hero{min-height:310px;border-radius:20px}
+ .series-hero-bg iframe{width:177.78vh;height:56.25vw;opacity:.58}
+ .series-hero-bg:after{background:linear-gradient(90deg,rgba(2,6,23,.78),rgba(2,6,23,.84)),linear-gradient(0deg,rgba(2,6,23,.78),rgba(2,6,23,.24))}
+ .series-hero-inner{grid-template-columns:minmax(88px,27%) minmax(0,1fr);gap:clamp(12px,3vw,20px);padding:20px 15px 62px;min-height:310px}
+ .series-hero-art{width:100%;max-width:150px;transform:perspective(800px) rotateY(-5deg)}
+ .series-hero-art img{border-radius:11px}
+ .series-hero:hover .series-hero-art{transform:perspective(800px) rotateY(-3deg) translateY(-2px)}
+ .series-hero-kicker{font-size:8px;padding:6px 9px;letter-spacing:.1em}
+ .series-hero-meta{font-size:9px;gap:6px;margin-top:10px}
+ .series-hero-title{font-size:clamp(1.35rem,5.5vw,2.25rem);line-height:1.04;margin:9px 0 8px}
+ .series-hero-description{font-size:11px;line-height:1.45;margin-bottom:10px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+ .series-hero-actions{gap:7px;align-items:center}
+ .series-hero-btn{min-height:36px;padding:0 9px;font-size:9px;gap:5px;white-space:nowrap}
+ .series-hero-dots{margin-top:12px}
+}
+@media(max-width:390px){
+ .series-hero{min-height:292px}
+ .series-hero-inner{min-height:292px;grid-template-columns:82px minmax(0,1fr);gap:11px;padding:16px 12px 58px}
+ .series-hero-title{font-size:1.28rem}
+ .series-hero-description{-webkit-line-clamp:2;font-size:10px;line-height:1.4;margin-bottom:8px}
+ .series-hero-actions{gap:6px}
+ .series-hero-btn{min-height:34px;padding:0 7px;font-size:8px;gap:4px}
 }
 
-  /* Body master-series hero layout */
-.series-hero-shell{max-width:1320px;margin:18px auto 28px;padding:0 18px}.series-hero{position:relative;isolation:isolate;overflow:hidden;min-height:clamp(330px,34vw,455px);border:1px solid rgba(148,163,184,.28);border-radius:26px;background:#020617;box-shadow:0 26px 80px rgba(0,0,0,.42);touch-action:pan-y}.series-hero-bg{position:absolute;inset:0;z-index:-2;overflow:hidden;background-position:center;background-size:cover}.series-hero-bg iframe{position:absolute;top:50%;left:50%;width:177.78vh;height:56.25vw;min-width:100%;min-height:100%;transform:translate(-50%,-50%);border:0;pointer-events:none;opacity:.62}.series-hero-bg:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(2,6,23,.68),rgba(2,6,23,.82) 48%,rgba(2,6,23,.92)),linear-gradient(0deg,rgba(2,6,23,.6),rgba(2,6,23,.12))}.series-hero-inner{position:relative;z-index:1;min-height:inherit;display:grid;grid-template-columns:minmax(170px,245px) minmax(0,1fr);align-items:center;gap:clamp(24px,4vw,58px);padding:clamp(22px,4vw,48px)}.series-hero-art{display:block;width:100%;max-width:245px;aspect-ratio:2/2.85;justify-self:center;transform:perspective(1100px) rotateY(-9deg) rotateX(2deg);filter:drop-shadow(0 24px 30px rgba(0,0,0,.62));transition:transform .45s}.series-hero-art img{display:block;width:100%;height:100%;object-fit:cover;border-radius:15px;border:1px solid rgba(255,255,255,.4);box-shadow:0 18px 45px #0008}.series-hero:hover .series-hero-art{transform:perspective(1100px) rotateY(-3deg) translateY(-5px) scale(1.015)}.series-hero-copy{max-width:760px;min-width:0;color:#fff;text-align:left}.series-hero-kicker{display:inline-flex;align-items:center;padding:7px 12px;border:1px solid rgba(103,232,249,.38);border-radius:999px;background:rgba(8,47,73,.62);color:#a5f3fc;font-size:10px;font-weight:900;letter-spacing:.15em}.series-hero-title{margin:12px 0 10px;color:#fff;font-size:clamp(2rem,4.6vw,4.2rem);font-weight:950;line-height:1.02;letter-spacing:-.045em;text-shadow:0 5px 25px #0009}.series-hero-description{max-width:62ch;margin:0 0 22px;color:#e2e8f0;font-size:clamp(13px,1.25vw,15px);line-height:1.7;text-shadow:0 2px 12px #000}.series-hero-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.series-hero-actions button{min-height:44px;border-radius:12px}@media(max-width:700px){.series-hero-shell{padding:0 12px;margin:13px auto 21px}.series-hero{min-height:310px;border-radius:20px}.series-hero-bg iframe{opacity:.48}.series-hero-inner{grid-template-columns:minmax(88px,27%) minmax(0,1fr);gap:clamp(12px,3vw,20px);padding:20px 15px;min-height:310px}.series-hero-art{max-width:150px;transform:perspective(800px) rotateY(-5deg)}.series-hero-art img{border-radius:11px}.series-hero-title{font-size:clamp(1.35rem,5.5vw,2.25rem);line-height:1.04;margin:9px 0 8px}.series-hero-description{font-size:11px;line-height:1.5;margin-bottom:13px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}.series-hero-actions button{min-height:37px}}@media(max-width:390px){.series-hero{min-height:292px}.series-hero-inner{grid-template-columns:82px minmax(0,1fr);gap:11px;padding:16px 12px}.series-hero-title{font-size:1.28rem}.series-hero-description{-webkit-line-clamp:3;font-size:10px}}
+.section{margin:42px 0 48px}.section-head{display:flex;justify-content:space-between;align-items:end;gap:16px;margin-bottom:17px}.overline{font-size:9px;color:var(--rose);font-weight:800;letter-spacing:.2em;text-transform:uppercase}.section-title{font:700 clamp(23px,3vw,32px)/1.1 "Space Grotesk",sans-serif;letter-spacing:-.05em;margin:6px 0 0}.section-desc{font-size:11px;color:var(--muted);margin-top:6px}.episode-tools{display:flex;gap:9px;align-items:center}.search{width:min(230px,38vw);height:39px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);padding:0 12px;outline:none;font-size:11px}.search:focus{border-color:var(--rose)}.season-pill{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:10px 12px;color:var(--text);font-size:11px;font-weight:700}
+.episode-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:17px}.episode-card{min-width:0;border:1px solid var(--line);border-radius:15px;overflow:hidden;background:linear-gradient(155deg,#1b1720,#100e14);transition:transform .22s,border-color .22s,box-shadow .22s;cursor:pointer}.episode-card:hover{transform:translateY(-5px);border-color:rgba(232,160,173,.55);box-shadow:0 14px 34px rgba(0,0,0,.3)}.episode-image-wrap{position:relative;aspect-ratio:16/9;overflow:hidden;background:#211922}.episode-image{width:100%;height:100%;object-fit:cover;display:block;transition:transform .45s}.episode-card:hover .episode-image{transform:scale(1.045)}.episode-number{position:absolute;top:10px;left:10px;background:rgba(8,7,12,.78);border:1px solid rgba(255,255,255,.2);border-radius:7px;padding:5px 8px;font-size:9px;font-weight:800;letter-spacing:.1em}.episode-play{position:absolute;inset:0;display:grid;place-items:center;background:rgba(8,7,12,.12);opacity:0;transition:.2s}.episode-play span{width:43px;height:43px;border-radius:50%;display:grid;place-items:center;background:rgba(232,160,173,.95);color:#1b0c12;box-shadow:0 7px 24px rgba(0,0,0,.4)}.episode-card:hover .episode-play{opacity:1}.episode-info{padding:13px 14px 15px}.episode-kicker{font-size:9px;color:var(--rose);font-weight:800;letter-spacing:.13em;text-transform:uppercase}.episode-title{font:700 15px/1.25 "Space Grotesk",sans-serif;margin:7px 0 6px;min-height:38px}.episode-description{font-size:10px;line-height:1.6;color:#b9adb4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;min-height:48px}.episode-runtime{font-size:9px;color:#8e838b;margin-top:10px}
+.about{display:grid;grid-template-columns:1.2fr .8fr;gap:18px}.about-panel{border:1px solid var(--line);border-radius:17px;padding:23px;background:linear-gradient(145deg,rgba(30,24,34,.94),rgba(17,14,20,.94))}.about-panel h3{font:700 18px "Space Grotesk",sans-serif;margin:0 0 10px}.about-panel p{font-size:12px;line-height:1.8;color:#c3b7be;margin:0}.cast-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}.cast-chip{font-size:10px;color:#e5d8de;border:1px solid var(--line);border-radius:999px;padding:7px 10px}
+.footer{border-top:1px solid var(--line);padding:25px 0 35px;color:#8f858c;font-size:10px}.footer-inner{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.modal-backdrop{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.91);display:none;align-items:center;justify-content:center;padding:18px;backdrop-filter:blur(12px)}.modal-backdrop.active{display:flex}.modal-card{position:relative;width:min(100%,1020px);max-height:95vh;overflow:auto;background:#0d0b11;border:1px solid rgba(232,160,173,.2);border-radius:17px;box-shadow:0 30px 90px rgba(0,0,0,.7)}.player-wrapper{position:relative;width:100%;aspect-ratio:16/9;background:#000}.player-wrapper video,.player-wrapper iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}.player-meta{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 17px;background:#131018;border-top:1px solid var(--line)}.meta-left{min-width:0}.player-meta h3{font:700 16px "Space Grotesk",sans-serif;margin:0}.player-meta p{font-size:10px;color:#a99da5;margin:5px 0 0}.controls-row{display:flex;flex-wrap:wrap;gap:7px;justify-content:flex-end}.player-btn{min-width:40px;height:39px;padding:0 11px;border:1px solid rgba(232,160,173,.35);border-radius:9px;background:#201923;color:#f3c3cd;font-size:11px}.player-btn:hover{background:#38202d}.player-btn.close{color:#fff;background:#652c3b;border-color:#8c4055}#topCloseBtn{position:absolute;top:12px;right:12px;z-index:5;width:39px;height:39px;border:1px solid rgba(255,255,255,.25);border-radius:50%;background:rgba(0,0,0,.7);color:#fff;font-size:16px}
+@media(max-width:900px){.episode-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.hero{min-height:clamp(520px,calc(100svh - 68px),760px)}.hero-inner{grid-template-columns:minmax(175px,28%) minmax(0,1fr);gap:clamp(20px,4vw,38px);padding:28px clamp(22px,5vw,52px)}.about{grid-template-columns:1fr}}
+@media(max-width:620px){.topbar{height:59px}.hero{width:100vw;margin:0 0 30px calc(50% - 50vw);border-radius:0;min-height:calc(100svh - 59px);height:calc(100svh - 59px)}.hero-video{opacity:.31}.hero-video iframe{width:190%;height:190%;left:-45%;top:-45%}.hero-art{background:linear-gradient(90deg,rgba(8,7,12,.42),rgba(8,7,12,.84) 34%,rgba(8,7,12,.96)),linear-gradient(0deg,rgba(8,7,12,.75),transparent 85%)}.hero-inner{height:100%;min-height:0;display:grid;grid-template-columns:minmax(96px,31%) minmax(0,1fr);align-items:center;gap:clamp(10px,3vw,18px);padding:18px clamp(12px,4vw,22px)}.hero-poster{width:100%;max-width:190px;border-radius:10px;align-self:center}.hero-copy{width:100%;min-width:0}.eyebrow{font-size:8px;letter-spacing:.12em;gap:5px}.eyebrow:before{width:13px}h1{font-size:clamp(27px,8vw,43px);line-height:.98;letter-spacing:-.065em;margin:9px 0 10px}.hero-subtitle{font-size:clamp(9px,2.65vw,11px);line-height:1.5;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}.meta{margin:10px 0;font-size:8px;gap:6px 9px}.meta span{gap:4px}.tags{gap:5px;margin:9px 0}.tag{font-size:7px;padding:4px 6px}.actions{margin-top:12px;gap:6px}.primary,.secondary{min-height:36px;padding:0 9px;font-size:9px;border-radius:8px;gap:5px}.trailer-note{font-size:8px;line-height:1.4;margin-top:9px}.section{margin:31px 0 37px}.section-head{align-items:flex-start;flex-direction:column}.episode-tools{width:100%}.search{flex:1;width:auto}.episode-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.episode-card{border-radius:12px}.episode-info{padding:10px}.episode-title{font-size:13px;min-height:34px}.episode-description{font-size:9px;min-height:44px}.episode-runtime{font-size:8px}.episode-play{opacity:1}.episode-play span{width:34px;height:34px;font-size:12px}.about-panel{padding:17px}.modal-backdrop{padding:0;align-items:stretch}.modal-card{width:100%;max-height:100dvh;height:auto;align-self:center;border-radius:0;border-left:0;border-right:0}.player-wrapper{aspect-ratio:16/9;flex:none}.player-meta{flex-direction:column;align-items:stretch;padding:13px;gap:12px}.controls-row{justify-content:center;gap:8px}.player-btn{height:43px;min-width:45px;padding:0 10px}.meta-left{padding-right:45px}.player-meta h3{font-size:14px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Advertisement layout safety: keep fixed-size ad creatives inside the page */
+.ad-slot{display:flex;justify-content:center;align-items:flex-start;width:100%;max-width:100%;min-width:0;overflow:hidden;box-sizing:border-box;margin:20px auto!important;padding:0 12px}
+.ad-slot iframe,.ad-slot ins,.ad-slot img{max-width:100%!important;box-sizing:border-box}
+.ad-slot.ad-banner-728 iframe{display:block;width:min(728px,100%)!important;max-width:100%!important;height:90px!important;margin:0 auto!important}
+.ad-slot.ad-banner-160 iframe{display:block;width:160px!important;max-width:100%!important;height:600px!important;margin:0 auto!important}
+.ad-slot.ad-native>div{max-width:100%;width:100%;overflow:hidden}
+@media(max-width:700px){
+ html,body{max-width:100%;overflow-x:clip}
+ .ad-slot{margin:14px auto!important;padding:0 10px}
+ .ad-slot.ad-banner-160{display:none!important}
+ .ad-slot.ad-banner-728 iframe{width:100%!important;max-width:100%!important;height:90px!important}
+ .ad-slot.ad-native iframe{max-width:100%!important}
+}
 </style>
 <style id="english-hero-trailer-visibility">.series-hero{isolation:isolate;position:relative;overflow:hidden;background:#080a10}.series-hero-bg{position:absolute!important;inset:0!important;z-index:-2!important;overflow:hidden!important;background-position:center!important;background-size:cover!important}.series-hero-bg iframe{position:absolute!important;top:50%!important;left:50%!important;width:max(100vw,177.78vh)!important;height:max(100vh,56.25vw)!important;min-width:100%!important;min-height:100%!important;transform:translate(-50%,-50%)!important;border:0!important;pointer-events:none!important;opacity:1!important;filter:brightness(1.08) saturate(1.08)!important}.series-hero-bg:after{content:""!important;position:absolute!important;inset:0!important;pointer-events:none!important;background:linear-gradient(90deg,rgba(2,6,23,.43),rgba(2,6,23,.48) 43%,rgba(2,6,23,.61)),linear-gradient(0deg,rgba(2,6,23,.34),rgba(2,6,23,.08) 62%,rgba(2,6,23,.14))!important}@media(max-width:700px){.series-hero-bg iframe{width:max(100vw,177.78vh)!important;height:max(100vh,56.25vw)!important;opacity:1!important;filter:brightness(1.12) saturate(1.1)!important}.series-hero-bg:after{background:linear-gradient(90deg,rgba(2,6,23,.48),rgba(2,6,23,.54) 48%,rgba(2,6,23,.64)),linear-gradient(0deg,rgba(2,6,23,.38),rgba(2,6,23,.10) 70%,rgba(2,6,23,.18))!important}}</style>
 <script src="/assets/js/ga4-domain-tracking.js" defer></script>
-<meta name="description" content="Browse Space Force on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.">
 <link rel="canonical" href="https://cloudtv.store/space-force.html">
-<meta property="og:title" content="Space Force | Cloud TV">
-<meta property="og:description" content="Browse Space Force on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.">
+<meta property="og:title" content="Space Force | Series Guide">
+<meta property="og:description" content="Explore Space Force, the Netflix comedy series following General Mark Naird and the team building America’s newest military branch.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://cloudtv.store/space-force.html">
 <meta property="og:site_name" content="Cloud TV">
 <meta property="og:image" content="https://image.tmdb.org/t/p/w500/zgu3p4NvisS8CI68cUfBKbvAvu8.jpg">
-<meta property="og:image:alt" content="Space Force | Cloud TV — Cloud TV">
+<meta property="og:image:alt" content="Space Force | Series Guide — Cloud TV">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Space Force | Cloud TV">
-<meta name="twitter:description" content="Browse Space Force on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.">
+<meta name="twitter:title" content="Space Force | Series Guide">
+<meta name="twitter:description" content="Explore Space Force, the Netflix comedy series following General Mark Naird and the team building America’s newest military branch.">
 <meta name="twitter:image" content="https://image.tmdb.org/t/p/w500/zgu3p4NvisS8CI68cUfBKbvAvu8.jpg">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Space Force | Cloud TV","description":"Explore Space Force on Cloud TV. Browse curated movie and television collections, discover titles, and view related entertainment information.","url":"https://cloudtv.store/space-force.html","inLanguage":"en","isPartOf":{"@type":"WebSite","name":"Cloud TV","url":"https://cloudtv.store/"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://image.tmdb.org/t/p/w500/zgu3p4NvisS8CI68cUfBKbvAvu8.jpg"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Space Force | Series Guide","description":"Explore Space Force, the Paramount+ crime drama following the Space Force team and their fixer General Mark Naird.","url":"https://cloudtv.store/space-force.html","inLanguage":"en","isPartOf":{"@type":"WebSite","name":"Cloud TV","url":"https://cloudtv.store/"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://image.tmdb.org/t/p/w500/zgu3p4NvisS8CI68cUfBKbvAvu8.jpg"}}</script>
 </head>
-<body class="bg-black text-gray-100 min-h-screen font-roboto">
-  <!-- Header -->
-  <header class="sticky top-0 z-50 bg-black bg-opacity-90 backdrop-blur-sm border-b border-yellow-600/20 shadow-lg">
-    <div class="container mx-auto px-4 py-3 flex justify-between items-center">
-      <div class="flex items-center space-x-2 sm:space-x-3">
-        <div class="w-8 h-8 sm:w-10 sm:h-10 bg-gradient-to-br from-[#7f3cff] to-[#9ad34d] rounded-full flex items-center justify-center pulse-hover">
-         <i class="fas fa-rocket text-white text-xl"></i>
+<body>
+<div class="ambient"></div>
+<nav class="topbar"><div class="shell topbar-inner"><a class="brand" href="#top"><span class="brand-mark"><i class="fa-solid fa-crown"></i></span><span>MOBLAND <span style="color:var(--rose)">/ NETFLIX</span></span></a><a class="top-link" href="series.html"><i class="fa-solid fa-arrow-left"></i> Back to series</a></div></nav>
+<main class="shell" id="top">
+<section class="series-hero-shell" aria-label="Space Force featured series">
+  <div class="series-hero" id="space-forceHero">
+    <div class="series-hero-bg" id="space-forceHeroVideo" aria-hidden="true" style="background-image:url('https://image.tmdb.org/t/p/w500/zgu3p4NvisS8CI68cUfBKbvAvu8.jpg')">
+      <iframe id="space-forceHeroTrailer" title="Space Force trailer background" src="https://www.youtube-nocookie.com/embed/bdpYpulGCKc?autoplay=1&amp;mute=1&amp;controls=0&amp;loop=1&amp;playlist=bdpYpulGCKc&amp;playsinline=1&amp;rel=0&amp;modestbranding=1" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe>
+    </div>
+    <div class="series-hero-inner">
+      <div class="series-hero-art"><img src="https://image.tmdb.org/t/p/w500/zgu3p4NvisS8CI68cUfBKbvAvu8.jpg" alt="Space Force official poster" fetchpriority="high"></div>
+      <div class="series-hero-copy">
+        <div class="series-hero-kicker"><i class="fa-solid fa-sparkles"></i><span>NETFLIX ORIGINAL SERIES</span></div>
+        <div class="series-hero-meta"><span>2020–2022</span><span>17 Episodes</span><span>2 Seasons</span><span>TV-MA</span></div>
+        <h1 class="series-hero-title">Space Force</h1>
+        <p class="series-hero-description">A four-star general is tasked with leading the newly created U.S. Space Force, balancing military ambition, scientific reality and the chaos of Washington.</p>
+        <div class="series-hero-actions">
+          <a class="series-hero-btn series-hero-primary" href="#episodes"><i class="fa-solid fa-play"></i> Explore episodes</a>
+          <button class="series-hero-btn series-hero-secondary" id="trailerBtn" type="button"><i class="fa-brands fa-youtube"></i> Watch trailer</button>
         </div>
-        <h1 class="text-xl sm:text-2xl font-bold gradient-text marvel-font tracking-wide">Space Force</h1>
-      </div>
-      
-      <div class="flex items-center space-x-2 sm:space-x-4">
-        <button id="watchlist-btn" class="tooltip p-2 rounded-full hover:bg-gray-800 transition relative">
-          <i class="fas fa-bookmark loki-accent"></i>
-          <span class="tooltip-text">My Watchlist</span>
-        </button>
-        <button id="theme-toggle" class="tooltip p-2 rounded-full hover:bg-gray-800 transition">
-          <i class="fas fa-moon loki-accent"></i>
-          <span class="tooltip-text">Toggle Theme</span>
-        </button>
-        <button id="search-btn" class="tooltip p-2 rounded-full hover:bg-gray-800 transition">
-          <i class="fas fa-search loki-accent"></i>
-          <span class="tooltip-text">Search</span>
-        </button>
+        <div class="series-hero-dots" aria-hidden="true"><span class="active"></span><span></span><span></span></div>
       </div>
     </div>
-    
-    <!-- Search Bar (hidden by default) -->
-    <div id="search-bar" class="hidden px-4 pb-4 bg-black/80">
-      <div class="relative">
-        <input id="global-search" type="text" placeholder="Search episodes..." 
-               class="w-full bg-gray-900 border border-[#9ad34d]/30 rounded-full py-2 px-4 pl-10 text-white focus:outline-none focus:ring-2 focus:ring-[#9ad34d] placeholder-gray-400">
-        <i class="fas fa-search absolute left-3 top-3 text-[#9ad34d]"></i>
-      </div>
-    </div>
-    
-    <!-- Watchlist dropdown (hidden by default) -->
-    <div id="watchlist-dropdown" class="hidden absolute right-4 mt-2 w-64 bg-gray-900 border border-gray-700 rounded-lg shadow-lg z-50 py-2">
-      <div class="px-4 py-2 border-b border-gray-700">
-        <h3 class="font-semibold loki-accent">My Watchlist</h3>
-      </div>
-      <div id="watchlist-items" class="max-h-60 overflow-y-auto">
-        <div class="px-4 py-3 text-center text-gray-400">Your watchlist is empty</div>
-      </div>
-    </div>
-  </header>
-
-  <!-- Main Content -->
-<main class="container mx-auto px-4 py-6">
-  <!-- Hero Section -->
-  <section class="series-hero-shell" aria-label="Space Force featured series"><div class="series-hero"><div class="series-hero-bg" style="background-image:url('https://image.tmdb.org/t/p/w500/zgu3p4NvisS8CI68cUfBKbvAvu8.jpg')"><iframe src="https://www.youtube.com/embed/bdpYpulGCKc?autoplay=1&amp;mute=1&amp;loop=1&amp;playlist=bdpYpulGCKc&amp;controls=0&amp;modestbranding=1" title="Space Force background trailer" allow="autoplay; encrypted-media" loading="lazy"></iframe></div><div class="series-hero-inner"><div class="series-hero-art"><img src="https://image.tmdb.org/t/p/w500/zgu3p4NvisS8CI68cUfBKbvAvu8.jpg" alt="Space Force poster" loading="eager" decoding="async"></div><div class="series-hero-copy"><span class="series-hero-kicker">NETFLIX · FEATURED SERIES</span><h1 class="series-hero-title">Space Force</h1><p class="series-hero-description">A four-star general is tasked with establishing the U.S. Space Force.</p><div class="series-hero-actions"><button id="play-all" class="btn-loki hover:bg-[#8fcf3a] font-semibold py-2 px-6 rounded-full transition flex items-center pulse-hover">
-            <i class="fas fa-play mr-2"></i> Play All
-          </button>
-<button class="bg-gray-800 hover:bg-gray-700 text-white font-semibold py-2 px-6 rounded-full transition flex items-center">
-            <i class="fas fa-info-circle mr-2"></i> Details
-          </button>
-<button id="scroll-down" class="bg-black/50 text-[#9ad34d] rounded-full p-2 border border-[#9ad34d]/30 hover:bg-[#9ad34d] hover:text-black transition">
-          <i class="fas fa-chevron-down arrow-bounce"></i>
-        </button></div></div></div></div></section>
+  </div>
+</section>
+<section class="section" id="episodes">
+  <div class="section-head"><div><div class="overline">SEASONS ONE & TWO · 2020–2022</div><h2 class="section-title">The mission never ends.</h2><div class="section-desc">Two seasons. Seventeen episodes. One mission beyond the ordinary.</div></div>
+    <div class="episode-tools"><input class="search" id="episodeSearch" type="search" placeholder="Search Space Force episodes…" aria-label="Search episodes"><select class="season-pill" id="seasonFilter" aria-label="Filter by season"><option value="all">All seasons</option><option value="1">Season 1</option><option value="2">Season 2</option></select></div>
+  </div>
+  <div class="episode-grid" id="episodeGrid"></div>
+</section>
+<section class="section">
+ <div class="section-head"><div><div class="overline">Inside the mission</div><h2 class="section-title">Ambition. Science. Space.</h2></div></div>
+ <div class="about">
+  <article class="about-panel"><h3>Series overview</h3><p><em>Space Force</em> follows General Mark R. Naird leads the newly formed Space Force while navigating political pressure, scientific challenges and the unpredictable personalities of his team.</p></article>
+  <article class="about-panel"><h3>Production</h3><p><strong>Created by:</strong> Greg Daniels & Steve Carell<br><strong>Network:</strong> Netflix<br><strong>Starring:</strong> Steve Carell, John Malkovich<br><strong>Release:</strong> 2020–2022 · <strong>Format:</strong> 2 seasons, 17 episodes</p><h3 style="margin-top:20px">Starring</h3><div class="cast-list"><span class="cast-chip">Steve Carell</span><span class="cast-chip">John Malkovich</span><span class="cast-chip">Ben Schwartz</span><span class="cast-chip">Diana Silvers</span><span class="cast-chip">Tawny Newsome</span><span class="cast-chip">Jimmy O. Yang</span></div></article>
+ </div>
+</section>
+<footer class="footer"><div class="footer-inner"><span>MOBLAND · NETFLIX</span><a href="https://www.tvmaze.com/shows/40445/space-force/episodes" target="_blank" rel="noopener">Episode guide · TVmaze <i class="fa-solid fa-arrow-up-right-from-square"></i></a></div></footer>
 </main>
-
-    <!-- Season Navigation -->
-    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 sm:mb-8 border-b border-gray-800 pb-4 container mx-auto px-4">
-      <h3 class="text-lg sm:text-xl font-semibold flex items-center mb-2 sm:mb-0">
-        <i class="fas fa-tv loki-accent mr-2"></i>
-        <span class="marvel-font">EPISODES</span>
-      </h3>
-      <div class="w-full sm:w-auto overflow-x-auto pb-2 sm:pb-0">
-        <div class="flex items-center space-x-2 min-w-max">
-          <button class="season-btn active bg-[#c0392b] text-white px-3 py-1 rounded-full text-xs font-medium" data-season="all">All</button>
-          <button class="season-btn px-3 sm:px-4 py-1 sm:py-2 rounded-full text-sm" data-season="1">Season 1</button>
-          <button class="season-btn px-3 sm:px-4 py-1 sm:py-2 rounded-full text-sm" data-season="2">Season 2</button>
-
-        </div>
-      </div>
-    </div>
-
-
-      
-
-
-    <!-- Episodes Grid -->
-    <section class="container mx-auto px-4">
-      <div id="movies" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 md:gap-6">
-        <!-- Movie cards inserted by JS -->
-      </div>
-    </section>
-
-    <!-- Footer / Social -->
-  <div class="border-t border-gray-800 mt-8 pt-6 text-center text-gray-500">
-    <a href="#" class="text-gray-400 hover:text-[#c0392b] transition px-2"><i class="fab fa-facebook-f"></i></a>
-    <a href="#" class="text-gray-400 hover:text-[#c0392b] transition px-2"><i class="fab fa-twitter"></i></a>
-    <a href="https://www.instagram.com/stark_4152/reels" class="text-gray-400 hover:text-[#c0392b] transition px-2"><i class="fab fa-instagram"></i></a>
-    <a href="https://www.youtube.com/channel/UCD9dGWVkAjrdm3D_7gkbi2g" class="text-gray-400 hover:text-[#c0392b] transition px-2"><i class="fab fa-youtube"></i></a>
+<div id="playbackModal" class="modal-backdrop" aria-hidden="true">
+ <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="player-wrapper" id="playerWrapper"><video id="modalVideo" controls playsinline preload="metadata"></video><button id="topCloseBtn" aria-label="Close player"><i class="fa-solid fa-xmark"></i></button></div>
+  <div class="player-meta"><div class="meta-left"><h3 id="modalTitle">Space Force</h3><p id="modalDesc">Season 1</p></div>
+   <div class="controls-row"><button class="player-btn" id="prevBtn" aria-label="Previous episode"><i class="fa-solid fa-backward-step"></i> <span>Prev</span></button><button class="player-btn" id="playPauseBtn" aria-label="Play or pause"><i class="fa-solid fa-play"></i></button><button class="player-btn" id="nextBtn" aria-label="Next episode"><span>Next</span> <i class="fa-solid fa-forward-step"></i></button><button class="player-btn" id="fullscreenBtn" aria-label="Fullscreen"><i class="fa-solid fa-expand"></i></button><button class="player-btn" id="muteBtn" aria-label="Mute"><i class="fa-solid fa-volume-high"></i></button><button class="player-btn close" id="closeBtn" aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div>
   </div>
-
-  <!-- === REPLACED PLAYBACK MODAL: Illumination-style modal inserted === -->
-  <div id="playbackModal" class="modal-backdrop" aria-hidden="true">
-    <div class="modal-card" role="dialog" aria-modal="true">
-      <button id="closeModalBtn" class="absolute top-4 right-4 z-50 text-white hover:text-[#9ad34d] text-2xl bg-black/50 rounded-full p-2">
-        <i class="fas fa-times"></i>
-      </button>
-
-      <div class="player-wrapper" id="playerWrapper">
-        <!-- video or iframe injected here -->
-        <video id="modalVideo" controls playsinline style="width:100%;height:100%;background:#000"></video>
-      </div>
-
-      <div class="player-meta">
-        <div class="meta-left">
-          <h3 id="modalTitle">Episode Title</h3>
-          <p id="modalDesc" class="text-sm">Episode description will appear here.</p>
-        </div>
-        <div class="controls-row">
-          <button id="prevBtn" class="btn"><i class="fas fa-step-backward mr-2"></i>Prev</button>
-          <button id="playPauseBtn" class="btn"><i class="fas fa-play mr-2"></i>Play</button>
-          <button id="nextBtn" class="btn">Next<i class="fas fa-step-forward ml-2"></i></button>
-          <button id="fullscreenBtn" class="btn"><i class="fas fa-expand"></i></button>
-          <button id="muteBtn" class="btn"><i class="fas fa-volume-up"></i></button>>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Loading Spinner -->
-  <div id="loading-spinner" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-80 hidden">
-    <div class="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-[#9ad34d]"></div>
-  </div>
-
-  <script>
-// ========================
-// SEASON SELECTOR + DATA
-// ========================
-
-// Quantum Leap (2022) – Season 1 & 2
-const movies = [
-
-/* -------------------------
-   SEASON 1 (10 Episodes)
-------------------------- */
-{ title:"The Launch", season:1, episode:1, duration:"36 min", image:"https://image.tmdb.org/t/p/w300/t3uAHs5VIimhOQ8VPEyka9or20w.jpg", video:"https://svz.glowhavenmedia.cyou:443/v4/3vi/fnbg9/index-f2-v1-a1.txt" },
-{ title:"Save Epsilon 6!", season:1, episode:2, duration:"33 min", image:"https://image.tmdb.org/t/p/w300/bopQn4e1VpeLZIte8HzvoH9vyzh.jpg", video:"https://sy6.cometri.store:443/v4/3vi/o56zt/index-f2-v1-a1.txt" },
-{ title:"Mark and Mallory Go to Washington", season:1, episode:3, duration:"31 min", image:"https://image.tmdb.org/t/p/w300/56v2xLKe2mAtu0EJ6uftQsJD4aB.jpg", video:"https://sri.oravix.cyou:443/v4/9ow/3gwie/index-f2-v1-a1.txt" },
-{ title:"Lunar Habitat", season:1, episode:4, duration:"33 min", image:"https://image.tmdb.org/t/p/w300/tuvt9HsewYpi3JN5YlpTaCChUQt.jpg", video:"https://sad.bellevianetwork.sbs:443/v4/luy/p3idm/index-f2-v1-a1.txt" },
-{ title:"Space Flag", season:1, episode:5, duration:"34 min", image:"https://image.tmdb.org/t/p/w300/uy6sZTyYQuCFgFVxhB29HdEzQxw.jpg", video:"https://sy6.auronetwork.sbs:443/v4/9ow/apdmq/index-f2-v1-a1.txt" },
-{ title:"The Spy", season:1, episode:6, duration:"32 min", image:"https://image.tmdb.org/t/p/w300/tjMFWMQEbaSdYy5Fvkwcu11mH3O.jpg", video:"https://sad.clarynova.cyou:443/v4/kdv/yrl83/index-f2-v1-a1.txt" },
-{ title:"Edison Jaymes", season:1, episode:7, duration:"32 min", image:"https://image.tmdb.org/t/p/w300/17oGzYrSLFuX6qNkUZCFaDKKhNy.jpg", video:"https://sui.oravix.cyou:443/v4/3vi/p3idc/index-f2-v1-a1.txt" },
-{ title:"Conjugal Visit", season:1, episode:8, duration:"30 min", image:"https://image.tmdb.org/t/p/w300/820uOExhvmRqod1P7XNou9r9EUA.jpg", video:"https://sad.celestiorstudio.cyou:443/v4/onm/l135u/index-f2-v1-a1.txt" },
-{ title:"It's Good to Be Back on the Moon", season:1, episode:9, duration:"37 min", image:"https://image.tmdb.org/t/p/w300/lUdQnRynmVykWqRV5E90zXBL48c.jpg", video:"https://svz.dreamoraresort.sbs:443/v4/3vi/jy8gg/index-f2-v1-a1.txt" },
-{ title:"Proportionate Response", season:1, episode:10, duration:"35 min", image:"https://image.tmdb.org/t/p/w300/5z8Wr8BmJ40i31XsqQQwKRfq9m8.jpg", video:"https://sri.clarynova.cyou:443/v4/9ow/be5jf/index-f2-v1-a1.txt" },
-
-/* -------------------------
-   SEASON 2 (7 Episodes)
-------------------------- */
-{ title:"The Inquiry", season:2, episode:1, duration:"32 min", image:"https://image.tmdb.org/t/p/w300/jvg5UInCzOWT0zKrIBh1TRy3PoQ.jpg", video:"https://sad.velonovaenergy.sbs:443/v4/kdv/ekq5z/index-f2-v1-a1.txt" },
-{ title:"The Chinese Delegation", season:2, episode:2, duration:"30 min", image:"https://image.tmdb.org/t/p/w300/zpxxwTSHVHsPPcl0cuMNtZgYqf0.jpg", video:"https://svz.trovianaworks.online:443/v4/djx/vjctb/index-f2-v1-a1.txt" },
-{ title:"The 13th Floor", season:2, episode:3, duration:"27 min", image:"https://image.tmdb.org/t/p/w300/zjh27TW9UJCwBhuyRFgNXAJ5J54.jpg", video:"https://sri.artanix.sbs:443/v4/x68/iw9rm/index-f1-v1-a1.txt" },
-{ title:"The Europa Project", season:2, episode:4, duration:"27 min", image:"https://image.tmdb.org/t/p/w300/fKgvmtOne3I9Rzts4JLWc0Gopp0.jpg", video:"https://sri.artanix.sbs:443/v4/djx/ksxqm/index-f2-v1-a1.txt" },
-{ title:"The Mooch", season:2, episode:5, duration:"28 min", image:"https://image.tmdb.org/t/p/w300/xas3TDCgK8tVsJWH6olRRG1G5DB.jpg", video:"https://svz.glowhavenmedia.cyou:443/v4/x68/woz9e/index-f2-v1-a1.txt" },
-{ title:"Mad (Buff) Science", season:2, episode:6, duration:"31 min", image:"https://image.tmdb.org/t/p/w300/AoC7uzWXPYZmz4TY1Y1uLiS3jjQ.jpg", video:"https://sui.florenda.online/v4/3vi/nuebt/cf-master.txt?v=1758068233" },
-{ title:"The Hack", season:2, episode:7, duration:"30 min", image:"https://image.tmdb.org/t/p/w300/xw1Jfc0Dxz2aSdMWqWfZs8Lnyh1.jpg", video:"https://sri.artanix.sbs:443/v4/9ow/5qh63/index-f2-v1-a1.txt" }
-
+ </div>
+</div>
+<script>
+const episodes = [
+{ id:101,season:1,episode:1,title:"The Launch",video:"https://svz.glowhavenmedia.cyou:443/v4/3vi/fnbg9/index-f2-v1-a1.txt",image:"https://image.tmdb.org/t/p/w300/t3uAHs5VIimhOQ8VPEyka9or20w.jpg",airDate:"2020-05-29",runtime:"36 min",description:"Four-star general Mark Naird is pressured to launch a satellite despite dire warnings from scientists." },
+{ id:102,season:1,episode:2,title:"Save Epsilon 6!",video:"https://sy6.cometri.store:443/v4/3vi/o56zt/index-f2-v1-a1.txt",image:"https://image.tmdb.org/t/p/w300/bopQn4e1VpeLZIte8HzvoH9vyzh.jpg",airDate:"2020-05-29",runtime:"33 min",description:"With his satellite crippled, Naird must choose between a scientific solution and a chimp-led rescue operation." },
+{ id:103,season:1,episode:3,title:"Mark and Mallory Go to Washington",video:"https://sri.oravix.cyou:443/v4/9ow/3gwie/index-f2-v1-a1.txt",image:"https://image.tmdb.org/t/p/w300/56v2xLKe2mAtu0EJ6uftQsJD4aB.jpg",airDate:"2020-05-29",runtime:"31 min",description:"Naird and Dr. Mallory prepare for a combative hearing on Capitol Hill while Erin gets to know Captain Ali." },
+{ id:104,season:1,episode:4,title:"Lunar Habitat",video:"https://sad.bellevianetwork.sbs:443/v4/luy/p3idm/index-f2-v1-a1.txt",image:"https://image.tmdb.org/t/p/w300/tuvt9HsewYpi3JN5YlpTaCChUQt.jpg",airDate:"2020-05-29",runtime:"33 min",description:"Naird volunteers for Mallory's lunar habitat experiment as the team adjusts to a flashy new look." },
+{ id:105,season:1,episode:5,title:"Space Flag",video:"https://sy6.auronetwork.sbs:443/v4/9ow/apdmq/index-f2-v1-a1.txt",image:"https://image.tmdb.org/t/p/w300/uy6sZTyYQuCFgFVxhB29HdEzQxw.jpg",airDate:"2020-05-29",runtime:"34 min",description:"Space Force soldiers take on their Air Force rivals in a series of war games." },
+{ id:106,season:1,episode:6,title:"The Spy",video:"https://sad.clarynova.cyou:443/v4/kdv/yrl83/index-f2-v1-a1.txt",image:"https://image.tmdb.org/t/p/w300/tjMFWMQEbaSdYy5Fvkwcu11mH3O.jpg",airDate:"2020-05-29",runtime:"32 min",description:"After a war games victory, Naird learns there may be a spy within Space Force." },
+{ id:107,season:1,episode:7,title:"Edison Jaymes",video:"https://sui.oravix.cyou:443/v4/3vi/p3idc/index-f2-v1-a1.txt",image:"https://image.tmdb.org/t/p/w300/17oGzYrSLFuX6qNkUZCFaDKKhNy.jpg",airDate:"2020-05-29",runtime:"32 min",description:"A high-profile entrepreneur offers Space Force a revolutionary rocket fuel deal." },
+{ id:108,season:1,episode:8,title:"Conjugal Visit",video:"https://sad.celestiorstudio.cyou:443/v4/onm/l135u/index-f2-v1-a1.txt",image:"https://image.tmdb.org/t/p/w300/820uOExhvmRqod1P7XNou9r9EUA.jpg",airDate:"2020-05-29",runtime:"30 min",description:"Naird plans a conjugal visit while Chan and Captain Ali grow closer." },
+{ id:109,season:1,episode:9,title:"It's Good to Be Back on the Moon",video:"https://svz.dreamoraresort.sbs:443/v4/3vi/jy8gg/index-f2-v1-a1.txt",image:"https://image.tmdb.org/t/p/w300/lUdQnRynmVykWqRV5E90zXBL48c.jpg",airDate:"2020-05-29",runtime:"37 min",description:"With a launch approaching, Naird copes with an unprepared crew and Erin visits her mother." },
+{ id:110,season:1,episode:10,title:"Proportionate Response",video:"https://sri.clarynova.cyou:443/v4/9ow/be5jf/index-f2-v1-a1.txt",image:"https://image.tmdb.org/t/p/w300/5z8Wr8BmJ40i31XsqQQwKRfq9m8.jpg",airDate:"2020-05-29",runtime:"35 min",description:"Under pressure to retaliate, Naird wrestles with his conscience as the season reaches its finale." },
+{ id:201,season:2,episode:1,title:"The Inquiry",video:"https://sad.velonovaenergy.sbs:443/v4/kdv/ekq5z/index-f2-v1-a1.txt",image:"https://image.tmdb.org/t/p/w300/jvg5UInCzOWT0zKrIBh1TRy3PoQ.jpg",airDate:"2022-02-18",runtime:"32 min",description:"The new Secretary of Defense puts Naird on trial, and the team rallies to save his job." },
+{ id:202,season:2,episode:2,title:"Budget Cuts",video:"https://svz.trovianaworks.online:443/v4/djx/vjctb/index-f2-v1-a1.txt",image:"https://image.tmdb.org/t/p/w300/zpxxwTSHVHsPPcl0cuMNtZgYqf0.jpg",airDate:"2022-02-18",runtime:"30 min",description:"Space Force faces steep budget cuts while Chan tries to understand Ali's distance." },
+{ id:203,season:2,episode:3,title:"The Chinese Delegation",video:"https://sri.artanix.sbs:443/v4/x68/iw9rm/index-f1-v1-a1.txt",image:"https://image.tmdb.org/t/p/w300/zjh27TW9UJCwBhuyRFgNXAJ5J54.jpg",airDate:"2022-02-18",runtime:"27 min",description:"The team works to avoid offending a visiting delegation from China." },
+{ id:204,season:2,episode:4,title:"The Europa Project",video:"https://sri.artanix.sbs:443/v4/djx/ksxqm/index-f2-v1-a1.txt",image:"https://image.tmdb.org/t/p/w300/fKgvmtOne3I9Rzts4JLWc0Gopp0.jpg",airDate:"2022-02-18",runtime:"27 min",description:"A decision about an alien-invasion presentation turns into an office prank war." },
+{ id:205,season:2,episode:5,title:"Mad (Buff) Confidence",video:"https://svz.glowhavenmedia.cyou:443/v4/x68/woz9e/index-f2-v1-a1.txt",image:"https://image.tmdb.org/t/p/w300/xas3TDCgK8tVsJWH6olRRG1G5DB.jpg",airDate:"2022-02-18",runtime:"28 min",description:"Erin gets conflicting college advice while Tony builds a partnership with an energy drink brand." },
+{ id:206,season:2,episode:6,title:"The Doctor's Appointment",video:"https://sui.florenda.online/v4/3vi/nuebt/cf-master.txt?v=1758068233",image:"https://image.tmdb.org/t/p/w300/AoC7uzWXPYZmz4TY1Y1uLiS3jjQ.jpg",airDate:"2022-02-18",runtime:"31 min",description:"Tony spreads a rumor about Naird seeking a new job while Mallory and Chan pursue a lead." },
+{ id:207,season:2,episode:7,title:"The Hack",video:"https://sri.artanix.sbs:443/v4/9ow/5qh63/index-f2-v1-a1.txt",image:"https://image.tmdb.org/t/p/w300/xw1Jfc0Dxz2aSdMWqWfZs8Lnyh1.jpg",airDate:"2022-02-18",runtime:"30 min",description:"With Space Force's future uncertain, the entire base is hit by a major hack." }
 ];
 
-    /* ------------------------
-       Modal / playback implementation (Illumination-style)
-       ------------------------ */
-    const playerWrapper = document.getElementById('playerWrapper');
-    const playbackModal = document.getElementById('playbackModal');
-    const closeModalBtn = document.getElementById('closeModalBtn');
-    const modalTitle = document.getElementById('modalTitle');
-    const modalDesc = document.getElementById('modalDesc');
+const grid=document.getElementById("episodeGrid"),search=document.getElementById("episodeSearch"),seasonFilter=document.getElementById("seasonFilter");
+const playbackModal=document.getElementById("playbackModal"),playerWrapper=document.getElementById("playerWrapper");
+const modalTitle=document.getElementById("modalTitle"),modalDesc=document.getElementById("modalDesc");
+const playPauseBtn=document.getElementById("playPauseBtn"),muteBtn=document.getElementById("muteBtn");
+let currentHls=null,currentShaka=null,currentList=episodes,currentIndex=0,watchlist=new Set();
+function isReleased(ep){return !ep.airDate||new Date(ep.airDate+"T23:59:59")<=new Date()}
+function episodeImage(ep){if(ep.image&&ep.image!=="00")return ep.image;const d=ep.airDate?new Date(ep.airDate).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}):"TBA";return "https://placehold.co/600x340/1a0b12/DC143C?text="+encodeURIComponent(isReleased(ep)?"Space Force S"+ep.season+" E"+ep.episode:"Coming "+d)}
+function renderEpisodes(list){
+ grid.innerHTML="";
+ if(!list.length){grid.innerHTML='<div style="grid-column:1/-1;padding:25px;border:1px dashed var(--line);border-radius:12px;color:var(--muted)">No Space Force episodes match your search.</div>';return}
+ list.forEach(ep=>{
+  const card=document.createElement("article");card.className="episode-card";card.tabIndex=0;card.setAttribute("role","button");
+  const released=isReleased(ep),saved=watchlist.has(ep.id);
+  card.innerHTML='<div class="episode-image-wrap"><img class="episode-image" loading="lazy" src="'+episodeImage(ep)+'" alt="'+ep.title.replace(/"/g,"&quot;")+'" onerror="this.onerror=null;this.src=\'https://placehold.co/600x340/120e17/888888?text=Space Force\'"><span class="episode-number">S'+ep.season+' · EP '+String(ep.episode).padStart(2,"0")+'</span><button class="save-episode" type="button" aria-label="Save episode"><i class="'+(saved?'fa-solid':'fa-regular')+' fa-bookmark"></i></button><span class="episode-play"><span><i class="fa-solid fa-play"></i></span></span></div><div class="episode-info"><div class="episode-kicker">Season '+ep.season+' · Episode '+ep.episode+'</div><h3 class="episode-title">'+ep.title+'</h3><p class="episode-description">'+ep.description+'</p><div class="episode-runtime"><i class="fa-regular fa-clock"></i> '+ep.runtime+' · '+(released?'Available':'Coming soon')+'</div></div>';
+  const play=()=>openPlayer(list,list.indexOf(ep));card.addEventListener("click",play);card.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();play()}});
+  card.querySelector(".save-episode").addEventListener("click",e=>{e.stopPropagation();watchlist.has(ep.id)?watchlist.delete(ep.id):watchlist.add(ep.id);e.currentTarget.innerHTML='<i class="'+(watchlist.has(ep.id)?'fa-solid':'fa-regular')+' fa-bookmark"></i>'});
+  grid.appendChild(card);
+ });
+}
+function filterEpisodes(){const q=search.value.trim().toLowerCase(),s=seasonFilter.value;currentList=episodes.filter(ep=>(s==="all"||String(ep.season)===s)&&(!q||ep.title.toLowerCase().includes(q)||ep.description.toLowerCase().includes(q)));renderEpisodes(currentList)}
+search.addEventListener("input",filterEpisodes);seasonFilter.addEventListener("change",filterEpisodes);
+function isHls(url){return /\.m3u8($|\?)/i.test(url)||/index.*\.txt/i.test(url)||/manifest|master/i.test(url)}
+function isMp4(url){return /\.mp4($|\?)/i.test(url)}
+function resetPlayer(){if(currentHls){try{currentHls.destroy()}catch(e){}currentHls=null}if(currentShaka){try{currentShaka.destroy()}catch(e){}currentShaka=null}playerWrapper.innerHTML='<video id="modalVideo" controls playsinline preload="metadata"></video><button id="topCloseBtn" aria-label="Close player"><i class="fa-solid fa-xmark"></i></button>';document.getElementById("topCloseBtn").addEventListener("click",closePlayer)}
+function showPlayer(){playbackModal.classList.add("active");playbackModal.setAttribute("aria-hidden","false");document.body.style.overflow="hidden"}
+function closePlayer(){const v=document.getElementById("modalVideo");if(v){try{v.pause();v.removeAttribute("src");v.load()}catch(e){}}if(currentHls){try{currentHls.destroy()}catch(e){}currentHls=null}if(currentShaka){try{currentShaka.destroy()}catch(e){}currentShaka=null}playerWrapper.innerHTML='<video id="modalVideo" controls playsinline preload="metadata"></video><button id="topCloseBtn" aria-label="Close player"><i class="fa-solid fa-xmark"></i></button>';document.getElementById("topCloseBtn").addEventListener("click",closePlayer);playbackModal.classList.remove("active");playbackModal.setAttribute("aria-hidden","true");document.body.style.overflow="";playPauseBtn.innerHTML='<i class="fa-solid fa-play"></i>'}
+async function openPlayer(list,index){
+ if(!Array.isArray(list)||index<0||index>=list.length)return;currentList=list;currentIndex=index;const item=list[index];
+ modalTitle.textContent=item.title;modalDesc.textContent="Space Force · Season "+item.season+" · Episode "+item.episode;resetPlayer();showPlayer();
+ if(!item.video||item.video==="00"){modalDesc.textContent+=item.airDate?" · Scheduled "+new Date(item.airDate+"T12:00:00").toLocaleDateString():" · Video source unavailable";return}
+ const src=String(item.video),lower=src.toLowerCase(),video=document.getElementById("modalVideo");
+ const iframeHosts=["mega.nz","turboembed.com","streamtape.com","dood","vidcdn","ok.ru","drive.google.com","voe.sx","filemoon","mixdrop","dailymotion.com"];
+ if(iframeHosts.some(h=>lower.includes(h))&&!isHls(src)&&!isMp4(src)){playerWrapper.innerHTML='<iframe src="'+src.replace(/&/g,"&amp;").replace(/"/g,"&quot;")+'" title="Space Force episode player" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="no-referrer"></iframe><button id="topCloseBtn" aria-label="Close player"><i class="fa-solid fa-xmark"></i></button>';document.getElementById("topCloseBtn").addEventListener("click",closePlayer);playPauseBtn.innerHTML='<i class="fa-solid fa-pause"></i>';return}
+ if(isHls(src)){if(window.Hls&&Hls.isSupported()){currentHls=new Hls({enableWorker:true,maxBufferLength:30,maxMaxBufferLength:60,backBufferLength:30});currentHls.loadSource(src);currentHls.attachMedia(video);currentHls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));currentHls.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal){if(d.type===Hls.ErrorTypes.NETWORK_ERROR)currentHls.startLoad();else if(d.type===Hls.ErrorTypes.MEDIA_ERROR)currentHls.recoverMediaError();else modalDesc.textContent+=" · Playback error"}})}else if(video.canPlayType("application/vnd.apple.mpegurl")){video.src=src;video.play().catch(()=>{})}else modalDesc.textContent+=" · HLS unsupported";return}
+ if(isMp4(src)||/\.webm($|\?)/i.test(src)){video.src=src;video.play().catch(()=>{});return}
+ if(/^https?:\/\//i.test(src)){playerWrapper.innerHTML='<iframe src="'+src.replace(/&/g,"&amp;").replace(/"/g,"&quot;")+'" title="Space Force episode player" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe><button id="topCloseBtn" aria-label="Close player"><i class="fa-solid fa-xmark"></i></button>';document.getElementById("topCloseBtn").addEventListener("click",closePlayer);return}
+ modalDesc.textContent+=" · Unsupported video source";
+}
+function playNext(){if(currentIndex<currentList.length-1)openPlayer(currentList,currentIndex+1)}
+function playPrev(){if(currentIndex>0)openPlayer(currentList,currentIndex-1)}
+function togglePlayPause(){const v=document.getElementById("modalVideo");if(v){if(v.paused){v.play().catch(()=>{});playPauseBtn.innerHTML='<i class="fa-solid fa-pause"></i>'}else{v.pause();playPauseBtn.innerHTML='<i class="fa-solid fa-play"></i>'}}}
+function toggleFullscreen(){const el=document.getElementById("modalVideo")||playerWrapper.querySelector("iframe");if(el){const f=el.requestFullscreen||playerWrapper.requestFullscreen;if(f)Promise.resolve(f.call(el)).catch(()=>{})}}
+function toggleMute(){const v=document.getElementById("modalVideo");if(v){v.muted=!v.muted;muteBtn.innerHTML=v.muted?'<i class="fa-solid fa-volume-xmark"></i>':'<i class="fa-solid fa-volume-high"></i>'}}
+document.getElementById("prevBtn").addEventListener("click",playPrev);document.getElementById("nextBtn").addEventListener("click",playNext);playPauseBtn.addEventListener("click",togglePlayPause);document.getElementById("fullscreenBtn").addEventListener("click",toggleFullscreen);muteBtn.addEventListener("click",toggleMute);document.getElementById("closeBtn").addEventListener("click",closePlayer);document.getElementById("topCloseBtn").addEventListener("click",closePlayer);
+playbackModal.addEventListener("click",e=>{if(e.target===playbackModal)closePlayer()});document.addEventListener("keydown",e=>{if(!playbackModal.classList.contains("active"))return;if(e.key==="Escape")closePlayer();if(e.key==="ArrowRight")playNext();if(e.key==="ArrowLeft")playPrev()});
+document.getElementById("trailerBtn").addEventListener("click",()=>openPlayer([{title:"Space Force — Official Trailer",season:1,episode:0,video:"https://www.youtube.com/embed/bdpYpulGCKc"}],0));
+renderEpisodes(episodes);
+</script>
 
-    const prevBtn = document.getElementById('prevBtn');
-    const nextBtn = document.getElementById('nextBtn');
-    const playPauseBtn = document.getElementById('playPauseBtn');
-    const fullscreenBtn = document.getElementById('fullscreenBtn');
-    const muteBtn = document.getElementById('muteBtn');
-
-    let currentHls = null;
-    let currentFiltered = [];
-    let currentIndex = null;
-
-    function isMP4(u) { return /\.mp4($|\?)/i.test((u||'')); }
-    function isHls(u) {
-      if (!u) return false;
-      return u.includes('.m3u8') || u.includes('index-') || /index.*\.txt/i.test(u) || u.includes('manifest') || u.includes('master');
-    }
-    function isYouTube(u) {
-      if (!u) return false;
-      return u.includes('youtube.com') || u.includes('youtu.be') || u.includes('youtube-nocookie.com') || u.includes('/embed/');
-    }
-
-    function resetPlayerContainer() {
-      if (currentHls) {
-        try { currentHls.destroy(); } catch(e) {}
-        currentHls = null;
-      }
-      playerWrapper.innerHTML = `<video id="modalVideo" controls playsinline style="width:100%;height:100%;background:#000"></video>`;
-    }
-
-    function showModal() {
-      playbackModal.classList.add('active');
-      document.body.style.overflow = 'hidden';
-    }
-    function hideModal() {
-      playbackModal.classList.remove('active');
-      document.body.style.overflow = '';
-    }
-
-    function showError(msg) { console.warn(msg); }
-
-    function openPlayer(list, index) {
-      if (!Array.isArray(list) || list.length === 0 || index == null || index < 0 || index >= list.length) {
-        showError('Invalid playback request');
-        return;
-      }
-      currentFiltered = list;
-      currentIndex = index;
-      const item = list[index];
-      if (!item) { showError('Missing item'); return; }
-
-      modalTitle.textContent = item.title || '';
-      modalDesc.textContent = item.description || '';
-
-      resetPlayerContainer();
-      showModal();
-
-      // pick source
-      let src = '';
-      if (typeof item.video === 'object' && item.video !== null) {
-        src = item.video.high || item.video.medium || item.video.low || Object.values(item.video)[0];
-      } else {
-        src = item.video;
-      }
-      if (!src) {
-        showError('No video url');
-        setTimeout(()=> window.location.href = `player.html?title=${encodeURIComponent(item.title||'')}&video=`, 500);
-        return;
-      }
-
-      const lc = (src||'').toLowerCase();
-
-      // iframe hosts
-      if (lc.includes('streamtape.com') || lc.includes('dood') || lc.includes('vidcdn') || lc.includes('ok.ru') || lc.includes('mega.nz') || lc.includes('openload') || lc.includes('drive.google.com')) {
-        playerWrapper.innerHTML = `<iframe src="${src}" width="100%" height="100%" frameborder="0" allowfullscreen allow="autoplay; encrypted-media"></iframe>`;
-        playPauseBtn.innerHTML = '<i class="fas fa-pause mr-2"></i>Pause';
-        return;
-      }
-
-      // youtube
-      if (isYouTube(src)) {
-        let embed = src;
-        try {
-          if (src.includes('watch') && src.includes('v=')) {
-            const v = new URLSearchParams(src.split('?')[1]).get('v');
-            if (v) embed = `https://www.youtube.com/embed/${v}`;
-          } else if (src.includes('youtu.be/')) {
-            const p = src.split('youtu.be/')[1].split(/[?&]/)[0];
-            if (p) embed = `https://www.youtube.com/embed/${p}`;
-          }
-        } catch(e){}
-        playerWrapper.innerHTML = `<iframe src="${embed}?autoplay=1&modestbranding=1&rel=0" width="100%" height="100%" frameborder="0" allowfullscreen allow="autoplay; encrypted-media"></iframe>`;
-        playPauseBtn.innerHTML = '<i class="fas fa-pause mr-2"></i>Pause';
-        return;
-      }
-
-      // HLS
-      if (isHls(src)) {
-        const v = document.getElementById('modalVideo');
-        if (!v) { showError('Video element missing'); return; }
-        if (window.Hls && Hls.isSupported()) {
-          currentHls = new Hls();
-          try {
-            currentHls.loadSource(src);
-            currentHls.attachMedia(v);
-          } catch (e) { console.warn('HLS attach error', e); }
-          currentHls.on(Hls.Events.MANIFEST_PARSED, function() {
-            v.play().catch(()=>{});
-            playPauseBtn.innerHTML = '<i class="fas fa-pause mr-2"></i>Pause';
-          });
-          currentHls.on(Hls.Events.ERROR, function(event, data) {
-            console.warn('HLS error', data);
-            if (data && data.fatal) {
-              try { currentHls.destroy(); } catch(e){}
-              currentHls = null;
-              showError('HLS fatal error — redirecting to player.html');
-              setTimeout(()=> window.location.href = `player.html?title=${encodeURIComponent(item.title||'')}&video=${encodeURIComponent(src||'')}`, 700);
-            }
-          });
-        } else if (v.canPlayType && v.canPlayType('application/vnd.apple.mpegurl')) {
-          v.src = src;
-          v.play().catch(()=>{});
-          playPauseBtn.innerHTML = '<i class="fas fa-pause mr-2"></i>Pause';
-        } else {
-          showError('HLS not supported — redirecting to player.html');
-          setTimeout(()=> window.location.href = `player.html?title=${encodeURIComponent(item.title||'')}&video=${encodeURIComponent(src||'')}`, 700);
-        }
-        return;
-      }
-
-      // MP4
-      if (isMP4(src)) {
-        const v = document.getElementById('modalVideo');
-        if (!v) { window.location.href = `player.html?title=${encodeURIComponent(item.title||'')}&video=${encodeURIComponent(src||'')}`; return; }
-        v.src = src;
-        v.play().catch(()=>{});
-        playPauseBtn.innerHTML = '<i class="fas fa-pause mr-2"></i>Pause';
-        return;
-      }
-
-      // fallback
-      window.location.href = `player.html?title=${encodeURIComponent(item.title||'')}&video=${encodeURIComponent(src||'')}`;
-    }
-
-    /* Controls */
-    function togglePlayPause() {
-      const v = document.getElementById('modalVideo');
-      if (!v) return;
-      if (v.paused) {
-        v.play().catch(()=>{});
-        playPauseBtn.innerHTML = '<i class="fas fa-pause mr-2"></i>Pause';
-      } else {
-        v.pause();
-        playPauseBtn.innerHTML = '<i class="fas fa-play mr-2"></i>Play';
-      }
-    }
-    function playNext() {
-      if (!currentFiltered || currentFiltered.length === 0) currentFiltered = movies.slice();
-      if (currentIndex == null) return showError('No current video');
-      if (currentIndex < currentFiltered.length - 1) openPlayer(currentFiltered, currentIndex + 1);
-      else showError('No next video');
-    }
-    function playPrev() {
-      if (!currentFiltered || currentFiltered.length === 0) currentFiltered = movies.slice();
-      if (currentIndex == null) return showError('No current video');
-      if (currentIndex > 0) openPlayer(currentFiltered, currentIndex - 1);
-      else showError('No previous video');
-    }
-    function toggleFullscreen() {
-      const el = document.getElementById('modalVideo') || playerWrapper.querySelector('iframe');
-      if (!el) return;
-      if (!document.fullscreenElement) {
-        (el.requestFullscreen || playerWrapper.requestFullscreen).call(el).catch(()=> showError('Fullscreen failed'));
-      } else {
-        document.exitFullscreen();
-      }
-    }
-    function toggleMute() {
-      const v = document.getElementById('modalVideo');
-      if (!v) return;
-      v.muted = !v.muted;
-      muteBtn.innerHTML = v.muted ? '<i class="fas fa-volume-mute"></i>' : '<i class="fas fa-volume-up"></i>';
-    }
-
-    /* Close modal & cleanup */
-    function closeModalHandler() {
-      if (currentHls) {
-        try { currentHls.destroy(); } catch(e) {}
-        currentHls = null;
-      }
-      const v = document.getElementById('modalVideo');
-      if (v) {
-        try { v.pause(); } catch(e){}
-        try { v.removeAttribute('src'); v.load(); } catch(e){}
-      }
-      resetPlayerContainer();
-      hideModal();
-      currentIndex = null;
-      currentFiltered = [];
-      playPauseBtn.innerHTML = '<i class="fas fa-play mr-2"></i>Play';
-    }
-
-    /* Events wiring */
-    playPauseBtn.addEventListener('click', togglePlayPause);
-    nextBtn.addEventListener('click', playNext);
-    prevBtn.addEventListener('click', playPrev);
-    fullscreenBtn.addEventListener('click', toggleFullscreen);
-    muteBtn.addEventListener('click', toggleMute);
-
-    closeModalBtn.addEventListener('click', closeModalHandler);
-    playbackModal.addEventListener('click', function(e){
-      if (e.target === playbackModal) closeModalHandler();
-    });
-
-    // Keyboard shortcuts when modal active
-    document.addEventListener('keydown', (e) => {
-      if (!playbackModal.classList.contains('active')) return;
-      switch (e.key.toLowerCase()) {
-        case 'escape': closeModalHandler(); break;
-        case ' ': e.preventDefault(); togglePlayPause(); break;
-        case 'arrowright': { const v = document.getElementById('modalVideo'); if (v) v.currentTime = Math.max(0, v.currentTime + 10); break; }
-        case 'arrowleft': { const v = document.getElementById('modalVideo'); if (v) v.currentTime = Math.max(0, v.currentTime - 10); break; }
-        case 'f': toggleFullscreen(); break;
-        case 'm': toggleMute(); break;
-        case 'n': playNext(); break;
-        case 'p': playPrev(); break;
-      }
-    });
-
-    /* Attach video timeupdate/ended listeners */
-    function attachVideoListeners() {
-      const v = document.getElementById('modalVideo');
-      if (!v) return;
-      v.removeEventListener('timeupdate', onTimeUpdate);
-      v.addEventListener('timeupdate', onTimeUpdate);
-      v.removeEventListener('ended', onEnded);
-      v.addEventListener('ended', onEnded);
-    }
-    function onTimeUpdate() {
-      // If the original progress bar exists, update it (preserved element)
-      const progressBarFill = document.getElementById('progress-bar-fill');
-      const videoEl = document.getElementById('modalVideo');
-      if (!progressBarFill || !videoEl || !videoEl.duration) return;
-      const p = (videoEl.currentTime / videoEl.duration) * 100;
-      progressBarFill.style.width = p + '%';
-    }
-    function onEnded() {
-      const playBtn = document.getElementById('play-btn') || playPauseBtn;
-      if (playBtn) playBtn.innerHTML = '<i class="fas fa-redo mr-2"></i> Replay';
-    }
-
-    /* Render episodes grid (wired to openPlayer) */
-    const container = document.getElementById('movies');
-    function renderMovies(list) {
-      container.innerHTML = '';
-      list.forEach((movie, index) => {
-        const card = document.createElement('div');
-        card.className = 'movie-card fade-in delay-2 glow-effect rounded-xl overflow-hidden cursor-pointer';
-        card.innerHTML = `
-          <div class="relative group overflow-hidden rounded-xl">
-            <img src="${movie.image}" alt="${movie.title}" class="w-full h-32 sm:h-40 md:h-48 lg:h-56 xl:h-64 object-cover rounded-xl">
-            <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end p-4">
-              <div>
-                <h3 class="text-white font-semibold text-sm sm:text-base md:text-lg">${movie.title}</h3>
-                <p class="text-gray-300 text-xs sm:text-sm">${movie.duration || ''}</p>
-              </div>
-            </div>
-            <div class="absolute top-3 right-3 bg-black bg-opacity-70 text-[#9ad34d] rounded-full w-10 h-10 flex items-center justify-center">
-              <i class="fas fa-play"></i>
-            </div>
-            <div class="absolute top-3 left-3 flex items-center bg-black/70 px-2 py-1 rounded-full">
-              <i class="fas fa-star text-[#9ad34d] text-xs mr-1"></i>
-              <span class="text-white text-xs">${movie.rating || ''}</span>
-            </div>
-          </div>
-          <div class="mt-3">
-            <h3 class="text-white font-medium">${movie.title}</h3>
-            <div class="flex items-center text-gray-400 text-sm mt-1">
-              <span>S${movie.season} • E${movie.episode}</span>
-              <span class="mx-2">•</span>
-              <span>${movie.duration || ''}</span>
-            </div>
-          </div>
-        `;
-        card.addEventListener('click', () => {
-          // show loading spinner while resolving
-          const loadingSpinner = document.getElementById('loading-spinner');
-          if (loadingSpinner) loadingSpinner.classList.remove('hidden');
-          // open with the full current list and index
-          openPlayer(list, index);
-          // attach listeners for the video element (a bit delayed to allow element to exist)
-          setTimeout(()=> attachVideoListeners(), 200);
-          if (loadingSpinner) loadingSpinner.classList.add('hidden');
-        });
-        container.appendChild(card);
-      });
-    }
-
-    /* Init page (season filtering wired up) */
-    function initPage() {
-      renderMovies(movies);
-
-      document.querySelectorAll('.filter-btn').forEach(btn => {
-        btn.addEventListener('click', function() {
-          document.querySelector('.filter-btn.active').classList.remove('active', 'bg-[#9ad34d]', 'text-black');
-          this.classList.add('active', 'bg-[#9ad34d]', 'text-black');
-        });
-      });
-
-      // Season buttons: filter content
-      const seasonBtns = document.querySelectorAll('.season-btn');
-      seasonBtns.forEach(btn => {
-        btn.addEventListener('click', function() {
-          seasonBtns.forEach(b => b.classList.remove('active', 'bg-[#9ad34d]', 'text-black'));
-          this.classList.add('active', 'bg-[#9ad34d]', 'text-black');
-          const season = this.dataset.season;
-          let filtered;
-          if (!season || season === 'all') filtered = movies;
-          else filtered = movies.filter(m => String(m.season) === String(season));
-          renderMovies(filtered);
-        });
-      });
-
-      // Play All behavior (starts at first)
-      const playAllBtn = document.getElementById('play-all');
-      if (playAllBtn) {
-        playAllBtn.addEventListener('click', () => {
-          openPlayer(movies, 0);
-          setTimeout(()=> attachVideoListeners(), 200);
-        });
-      }
-
-      // Global search wiring
-      const globalSearch = document.getElementById('global-search');
-      if (globalSearch) {
-        globalSearch.addEventListener('input', (e) => {
-          const q = e.target.value.trim().toLowerCase();
-          const activeSeasonBtn = document.querySelector('.season-btn.active');
-          const season = activeSeasonBtn ? activeSeasonBtn.dataset.season : 'all';
-          let list = season === 'all' ? movies : movies.filter(m => String(m.season) === String(season));
-          if (q) list = list.filter(m => m.title.toLowerCase().includes(q) || (m.description && m.description.toLowerCase().includes(q)));
-          renderMovies(list);
-        });
-      }
-
-      // Watchlist UI wiring preserved
-      updateWatchlist();
-    }
-
-    /* Watchlist functions (preserved) */
-    const watchlistItems = document.getElementById('watchlist-items');
-    function updateWatchlist() {
-      if (!watchlistItems) return;
-      watchlistItems.innerHTML = '';
-      const watchlistMovies = movies.filter(m => m.inWatchlist);
-      if (watchlistMovies.length === 0) {
-        watchlistItems.innerHTML = '<div class="px-4 py-3 text-center text-gray-400">Your watchlist is empty</div>';
-        return;
-      }
-      watchlistMovies.forEach((movie, idx) => {
-        const index = movies.indexOf(movie);
-        const item = document.createElement('div');
-        item.className = 'px-4 py-3 hover:bg-gray-800 transition cursor-pointer flex items-center justify-between';
-        item.innerHTML = `
-          <div class="flex items-center">
-            <span class="text-[#9ad34d] text-sm mr-2">${idx + 1}.</span>
-            <span class="text-white text-sm truncate">${movie.title}</span>
-          </div>
-          <button class="remove-from-watchlist text-gray-400 hover:text-red-500" data-index="${index}">
-            <i class="fas fa-times"></i>
-          </button>
-        `;
-        item.querySelector('.remove-from-watchlist').addEventListener('click', (e) => {
-          e.stopPropagation();
-          removeFromWatchlist(index);
-        });
-        item.addEventListener('click', () => {
-          openPlayer(movies, index);
-          document.getElementById('watchlist-dropdown').classList.add('hidden');
-        });
-        watchlistItems.appendChild(item);
-      });
-    }
-    function addToWatchlist(index) { movies[index].inWatchlist = true; updateWatchlist(); }
-    function removeFromWatchlist(index) { movies[index].inWatchlist = false; updateWatchlist(); }
-
-    /* preserved UI event wiring (search, theme, watchlist, modal controls) */
-    const containerEl = document.getElementById('movies');
-    const searchBtn = document.getElementById('search-btn');
-    const searchBar = document.getElementById('search-bar');
-    const themeToggle = document.getElementById('theme-toggle');
-    const watchlistBtn = document.getElementById('watchlist-btn');
-    const watchlistDropdown = document.getElementById('watchlist-dropdown');
-    const closeModal = document.getElementById('close-modal');
-
-    searchBtn.addEventListener('click', () => {
-      searchBar.classList.toggle('hidden');
-      watchlistDropdown.classList.add('hidden');
-    });
-
-    watchlistBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      watchlistDropdown.classList.toggle('hidden');
-      searchBar.classList.add('hidden');
-    });
-
-    themeToggle.addEventListener('click', () => {
-      document.body.classList.toggle('bg-gray-100');
-      document.body.classList.toggle('text-gray-900');
-      document.body.classList.toggle('bg-black');
-      document.body.classList.toggle('text-gray-100');
-      const icon = themeToggle.querySelector('i');
-      if (document.body.classList.contains('bg-black')) {
-        icon.classList.remove('fa-sun'); icon.classList.add('fa-moon');
-      } else { icon.classList.remove('fa-moon'); icon.classList.add('fa-sun'); }
-    });
-
-    // close modal by clicking background already wired above via playbackModal click
-
-    // watchlist close on outside click & search close
-    document.addEventListener('click', (e) => {
-      if (!watchlistBtn.contains(e.target) && !watchlistDropdown.contains(e.target)) watchlistDropdown.classList.add('hidden');
-      if (!searchBtn.contains(e.target) && !searchBar.contains(e.target)) searchBar.classList.add('hidden');
-    });
-
-    // attach video listeners placeholder (modal video element created on demand)
-    function safeAttach() { setTimeout(()=> attachVideoListeners(), 200); }
-
-    // init on DOMContentLoaded
-    window.addEventListener('DOMContentLoaded', () => {
-      initPage();
-      // ensure modal close button works
-      document.getElementById('closeModalBtn').addEventListener('click', closeModalHandler);
-    });
-  </script>
- 
 <!-- ========================================================= -->
 <!-- COMPLETE ADSTERRA ADS BLOCK -->
 <!-- FOR ultron3000.infinityfree.me, cloudtv.store, cloudtv.free.je & cloudtv.site.je -->
 <!-- COPY & PASTE BEFORE </body> -->
 <!-- ========================================================= -->
+
 <!-- ===================== -->
 <!-- ultron3000.infinityfree.me -->
 <!-- ===================== -->
+
 <!-- POPUNDER -->
 <script src="https://bendspecimen.com/56/61/c1/5661c15aebfd7d940105d7c42e76b1cc.js"></script>
+
 <!-- SOCIAL BAR -->
 <script data-cfasync="false" src="https://bancadeltempoidea.org/14/565e44d5eee19958a58343407baab82d"></script>
+
+
 <!-- 728x90 BANNER -->
 <script>
   atOptions = {
@@ -796,16 +250,21 @@ const movies = [
   };
 </script>
 <script src="https://bancadeltempoidea.org/22/5a4dc7c6c5524517e3d815b39b121f28"></script>
+
 <!-- NATIVE BANNER -->
 <script async="async" data-cfasync="false" src="https://bancadeltempoidea.org/21/f597ce652736e3bafb711648bd385bc8"></script>
 <div id="container-f597ce652736e3bafb711648bd385bc8"></div>
+
 <!-- ===================== -->
 <!-- cloudtv.store -->
 <!-- ===================== -->
+
 <!-- POPUNDER -->
 <script data-cfasync="false" src="https://capitalhospitals.org/1/110752a01a9d540163da6fbfb98926f4"></script>
+
 <!-- SOCIAL BAR -->
 <script data-cfasync="false" src="https://czernik.org/14/7fed7f6cd54e4aaf8bcebbf9e31d8fc3"></script>
+
 <!-- 160x600 BANNER -->
 <script>
   atOptions = {
@@ -817,19 +276,26 @@ const movies = [
   };
 </script>
 <script src="https://czernik.org/22/32e2eca4a8cbe495b6e046fac6e1e00b"></script>
+
 <!-- NATIVE BANNER -->
 <script async="async" data-cfasync="false" src="https://czernik.org/21/71ffc1cc58abe6b59241de4cd0b8d267"></script>
 <div id="container-71ffc1cc58abe6b59241de4cd0b8d267"></div>
+
+
 <!-- ===================== -->
 <!-- cloudtv.site.je -->
 <!-- ===================== -->
+
 <!-- POPUNDER -->
 <script data-cfasync="false" src="https://aarems.org/1/b860f80f711dcec864b5c9ced969d0cb"></script>
+
 <!-- SOCIAL BAR -->
 <script data-cfasync="false" src="https://bancadeltempoidea.org/14/511bbe5e30110cdc1df906986d26abef"></script>
+
 <!-- NATIVE BANNER -->
 <script async="async" data-cfasync="false" src="https://bancadeltempoidea.org/21/ee55f774c6b8eed6b4287f9ed7923638"></script>
 <div id="container-ee55f774c6b8eed6b4287f9ed7923638"></div>
+
 <!-- 728x90 BANNER -->
 <script>
   atOptions = {
@@ -841,23 +307,46 @@ const movies = [
   };
 </script>
 <script src="https://bancadeltempoidea.org/22/44f6fc8fc8db36beacbc97b0453593a3"></script>
+
 <!-- SMART LINK -->
 <!-- https://directyp.org/4/b4e26d6e3cb4df0655e816b8991eeae3 -->
+
 <!-- ===================== -->
 <!-- cloudtv.free.je -->
 <!-- ===================== -->
+
 <!-- POPUNDER -->
 <script data-cfasync="false" src="https://aarems.org/1/f4119690b9b81a8203a78b7227d27ae3"></script>
+
 <!-- SOCIAL BAR -->
 <script data-cfasync="false" src="https://bancadeltempoidea.org/14/71e6dde572b4578a13305bb9da33a604"></script>
+
 <!-- NATIVE BANNER -->
 <div style="text-align:center; margin:20px 0;">
 <script async="async" data-cfasync="false" src="https://bancadeltempoidea.org/21/16b6f5baac2813accec4e3af6c329594"></script>
 <div id="container-16b6f5baac2813accec4e3af6c329594"></div>
 </div>
+
+
 <!-- ========================================================= -->
-<!-- END OF COMPLETE ADSTERRA ADS BLOCK -->
+<!-- PROFITON ADS -->
 <!-- ========================================================= -->
 
+<!-- SHUFFLE BOX -->
+<script data-cfasync="false" async type="text/javascript" src="//hv.fungatewhalers.com/sJAYTL8HUl2ixGk2/163073"></script>
+
+<!-- SMART LINK -->
+<!-- https://xj.leavycranes.com/iW6MVPvKd5h/163072 -->
+
+<!-- POP UNDER -->
+<script data-cfasync="false" async type="text/javascript" src="//yq.claspedstabber.com/rnZ7tyEOhFs/163066"></script>
+
+
+<!-- ========================================================= -->
+<!-- END OF COMPLETE ADSTERRA + PROFITON ADS BLOCK -->
+<!-- ========================================================= -->
+
+
+ 
 </body>
 </html>
