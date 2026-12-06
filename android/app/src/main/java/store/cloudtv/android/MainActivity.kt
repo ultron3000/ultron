@@ -684,6 +684,8 @@ class MainActivity:ComponentActivity(){
      }
     }
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(19.dp)).background(Brush.radialGradient(listOf(Color(0xFF183B58),Color(0xFF09182A),Color(0xFF030914))))){
+     val regionWidth=maxWidth
+     val regionHeight=maxHeight
      Box(Modifier.fillMaxSize().pointerInput(polygons,picks){detectTapGestures{tap->
       val nx=(tap.x/size.width).coerceIn(0f,1f);val ny=(tap.y/size.height).coerceIn(0f,1f)
       val hit=polygons.indexOfFirst{pointInsidePolygon(nx,ny,it)}
@@ -696,7 +698,7 @@ class MainActivity:ComponentActivity(){
        Box(Modifier.fillMaxSize().clip(shape).border(1.dp,Color(0x887BEAFF),shape)){
         AsyncImage(model=request,contentDescription=item.title,modifier=Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x08030A16),Color(0xAA030A16)))))
-        Text(displayTitle(item.title),Modifier.offset(x=maxWidth*seeds[index].x-62.dp,y=maxHeight*seeds[index].y+18.dp).width(124.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xB8071424)).padding(horizontal=5.dp,vertical=4.dp),color=Color.White,fontSize=9.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis,lineHeight=10.sp)
+        Text(displayTitle(item.title),Modifier.offset(x=regionWidth*seeds[index].x-62.dp,y=regionHeight*seeds[index].y+18.dp).width(124.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xB8071424)).padding(horizontal=5.dp,vertical=4.dp),color=Color.White,fontSize=9.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis,lineHeight=10.sp)
        }
       }
       if(picks.isEmpty())Box(Modifier.align(Alignment.Center).padding(20.dp),contentAlignment=Alignment.Center){Text("Your Cloud TV universe is syncing. Try again shortly.",color=Color.LightGray,fontSize=11.sp)}
