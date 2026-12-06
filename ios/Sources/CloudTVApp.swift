@@ -392,6 +392,11 @@ struct ItemDetailView: View {
     @State private var showSeriesPage = false
     @State private var selectedCollectionItem: CloudItem?
     @State private var selectedEpisode: CloudItem?
+    @State private var selectedSeason = 1
+
+    private var seriesEpisodes: [CloudItem] { store.episodes(for: item) }
+    private var availableSeasons: [Int] { Array(Set(seriesEpisodes.map(\.seasonNumber))).sorted() }
+    private var seasonEpisodes: [CloudItem] { seriesEpisodes.filter { $0.seasonNumber == selectedSeason } }
 
     private var collectionItems: [CloudItem] {
         store.items(for: item)
@@ -432,12 +437,36 @@ struct ItemDetailView: View {
                                 }
                             }
                         } else if item.kind == "series" {
-                            if store.episodes(for: item).isEmpty {
+                            if seriesEpisodes.isEmpty {
                                 Text("Episode information is not available right now.")
                                     .font(.system(size: 13)).foregroundStyle(.white.opacity(0.65))
+                                if !item.pageURL.isEmpty {
+                                    Link("Open series page", destination: URL(string: item.pageURL)!).foregroundStyle(.cyan)
+                                }
                             } else {
-                                Text("SEASONS & EPISODES").font(.system(size: 11, weight: .bold)).tracking(1.4).foregroundStyle(.cyan)
-                                ForEach(store.episodes(for: item)) { episode in
+                                HStack {
+                                    Text("SEASONS & EPISODES").font(.system(size: 11, weight: .bold)).tracking(1.4).foregroundStyle(.cyan)
+                                    Spacer()
+                                    Menu {
+                                        ForEach(availableSeasons, id: \.self) { season in
+                                            Button("Season \(season)") { selectedSeason = season }
+                                        }
+                                    } label: {
+                                        Label("Season \(selectedSeason)", systemImage: "chevron.down")
+                                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(.cyan)
+                                            .padding(.horizontal, 12).padding(.vertical, 8)
+                                            .background(Color.white.opacity(0.08), in: Capsule())
+                                    }
+                                }
+                                if let firstPlayable = seasonEpisodes.first(where: { !$0.playback.isEmpty && $0.playback != "00" }) {
+                                    Button { selectedEpisode = firstPlayable } label: {
+                                        Label("Play Season \(selectedSeason)", systemImage: "play.fill")
+                                            .font(.system(size: 13, weight: .bold)).frame(maxWidth: .infinity).padding(12)
+                                            .background(LinearGradient(colors: [.cyan, .purple], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.black)
+                                    }
+                                }
+                                Text("\(seasonEpisodes.count) EPISODES").font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(0.45))
+                                ForEach(seasonEpisodes) { episode in
                                     Button {
                                         if !episode.playback.isEmpty && episode.playback != "00" {
                                             selectedEpisode = episode
@@ -450,9 +479,11 @@ struct ItemDetailView: View {
                                             }
                                             .frame(width: 88, height: 58).clipShape(RoundedRectangle(cornerRadius: 8))
                                             VStack(alignment: .leading, spacing: 4) {
-                                                Text(episode.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
-                                                Text("Season \(episode.seasonNumber) • Episode \(episode.episodeNumber)\(episode.releaseDate.isEmpty ? "" : " • " + episode.releaseDate)")
-                                                    .font(.system(size: 10)).foregroundStyle(.cyan)
+                                                Text(episode.episodeNumber > 0 ? "Episode \(episode.episodeNumber) · \(episode.title)" : episode.title)
+                                                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                                                if !episode.releaseDate.isEmpty {
+                                                    Text(episode.releaseDate).font(.system(size: 10)).foregroundStyle(.cyan)
+                                                }
                                                 if !episode.description.isEmpty {
                                                     Text(episode.description).font(.system(size: 10)).foregroundStyle(.white.opacity(0.6)).lineLimit(2)
                                                 }
@@ -499,6 +530,9 @@ struct ItemDetailView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .onAppear {
+            if let first = availableSeasons.first { selectedSeason = first }
+        }
     }
 }
 
