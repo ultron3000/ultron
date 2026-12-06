@@ -408,7 +408,7 @@ class MainActivity:ComponentActivity(){
       )
       Spacer(Modifier.height(10.dp))
       Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-       DrawerAction("EXPLORE","Enter poster drift",Icons.Default.Explore,Modifier.weight(1f)){tab="DRIFT";selected.value=null;selectedCollection.value=null;query="";drawerScope.launch{drawerState.close()}}
+       DrawerAction("EXPLORE","Enter poster drift",Icons.Default.Explore,Modifier.weight(1f)){selected.value=null;selectedCollection.value=null;query="";tab="EXPLORE";drawerScope.launch{drawerState.close()}}
        DrawerAction("WEBSITE","Open cloudtv.store",Icons.Default.Language,Modifier.weight(1f)){startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://cloudtv.store")))}
       }
       Spacer(Modifier.height(8.dp))
@@ -451,12 +451,12 @@ class MainActivity:ComponentActivity(){
        selected.value!=null->DetailView(selected.value!!,episodes,{selected.value=null},{play(it)},{trailerPlaying.value=it})
        selectedCollection.value!=null->CollectionView(selectedCollection.value!!,collectionDetails[collectionKey(selectedCollection.value!!)]?:emptyList(),{selectedCollection.value=null},{open(it)})
        tab=="HOME"->HomeView(hero,heroIndex,{heroIndex=shuffleHero(heroPool.size,heroIndex)},{open(it)},{play(it)},{trailerPlaying.value=it},curated,sequels,studioFranchises,query)
-       tab=="DRIFT"->ExploreDriftScreen((movies+shows+live).filter{it.image.isNotBlank()}.distinctBy{it.id},catalogueRevision.intValue,{tab="HOME"},{play(it)})
+       tab=="DRIFT"||tab=="EXPLORE"->ExploreDriftScreen((movies+shows+live).filter{it.image.isNotBlank()}.distinctBy{it.id},catalogueRevision.intValue,{tab="HOME"},{play(it)})
        tab=="MOVIES"->CatalogueView("MOVIES",movies,query,{open(it)},{play(it)})
        tab=="SERIES"->CatalogueView("SERIES",shows,query,{open(it)},{play(it)})
        tab=="STUDIOS"->StudioView(studioFranchises,{open(it)},{play(it)})
        tab=="LIVE"->CatalogueView("LIVE TV",live,query,{open(it)},{play(it)})
-       tab=="EXPLORE"->CatalogueView("EXPLORE · COMPLETE CLOUD TV LIBRARY",movies+shows+live+curated+sequels+studioFranchises,query,{open(it)},{play(it)})
+       
        else->CatalogueView("SEARCH",movies+shows+live+curated+sequels+studioFranchises,query,{open(it)},{play(it)})
       }
      }
