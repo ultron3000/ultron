@@ -94,6 +94,8 @@ jobs:
         run: |
           test -s android/app/build/outputs/apk/debug/app-debug.apk
           cp android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/debug/CloudTV-App.apk
+          # Keep the legacy download filename in sync so older cached links never serve a stale APK.
+          cp android/app/build/outputs/apk/debug/CloudTV-App.apk android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
@@ -122,7 +124,7 @@ jobs:
           VERSION_NAME=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' android/app/build.gradle.kts | head -1)
           APK=android/app/build/outputs/apk/debug/CloudTV-App.apk
           gh release view cloudtv-android-latest >/dev/null 2>&1 || gh release create cloudtv-android-latest --title "Cloud TV Android Updates" --notes "Official Cloud TV Android app updates."
-          gh release upload cloudtv-android-latest "$APK#CloudTV-App.apk" --clobber
+          gh release upload cloudtv-android-latest "$APK#CloudTV-App.apk" "android/app/build/outputs/apk/debug/app-debug.apk#app-debug.apk" --clobber
           # Publishing is main-only; PR builds only upload their APK artifact.
           git fetch origin main
           git checkout main
