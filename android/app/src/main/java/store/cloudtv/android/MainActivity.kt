@@ -427,7 +427,7 @@ class MainActivity:ComponentActivity(){
     Column(Modifier.fillMaxSize().statusBarsPadding()){
      Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
       IconButton(onClick={drawerScope.launch{drawerState.open()}}){Icon(Icons.Default.Menu,"Open menu",tint=cyan)}
-      AsyncImage(CLOUD_TV_LOGO,"Cloud TV logo",Modifier.size(42.dp).clip(androidx.compose.foundation.shape.CircleShape),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+      AsyncImage(CLOUD_TV_LOGO,"Cloud TV logo",Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Fit)
       Column(Modifier.weight(1f).padding(start=8.dp).clickable{tab="HOME"}){Text("CLOUD TV",fontSize=19.sp,fontWeight=FontWeight.Black,color=Color.White,letterSpacing=1.5.sp);Text("NEXUS  /  STREAMING MULTIVERSE",fontSize=7.sp,color=cyan,letterSpacing=1.sp)}
       IconButton(onClick={refreshCatalogue(true)},enabled=!syncing.value){if(syncing.value)CircularProgressIndicator(Modifier.size(19.dp),strokeWidth=2.dp,color=cyan) else Icon(Icons.Default.Sync,"Sync repository",tint=cyan)}
      }
@@ -764,9 +764,14 @@ class MainActivity:ComponentActivity(){
     JSONObject().put("mode","movie").put("item",raw).put("index",0).put("list",JSONArray().put(raw)).toString()
    }
   }
-  // Keep live channels on their dedicated, low-latency player. Movies and episodes use player.html.
-  // Both surfaces remain inside the Android app; live playback does not load tv.html.
-  AppPlayerSurface(payload,Modifier.fillMaxSize(),close,if(liveMode)"live-player.html" else "player.html")
+  // Live channels must use the website's canonical tv.html player and its
+  // channels2.json lookup. The separate app player is the VOD shell and is not
+  // the correct destination for a live-channel catalogue tap.
+  if(liveMode){
+   AppTvSurface(m.title,Modifier.fillMaxSize(),close)
+  }else{
+   AppPlayerSurface(payload,Modifier.fillMaxSize(),close,"player.html")
+  }
  }
  private fun prepareEmbeddedPlayerHtml(ctx:Context,assetName:String):String{
   // The app player does not need website analytics. Its deferred network request
