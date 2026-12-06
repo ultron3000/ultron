@@ -189,6 +189,9 @@ struct CloudHomeView: View {
     @State private var selectedTab = "For You"
     @State private var searchText = ""
     @State private var selectedItem: CloudItem?
+    @State private var selectedCategory = "All"
+    @State private var showDiscovery = false
+    @State private var heroIndex = 0
     private let tabs = ["For You", "Movies", "Series", "Animation", "Live TV", "Collections"]
 
     private var currentItems: [CloudItem] {
@@ -198,12 +201,16 @@ struct CloudHomeView: View {
         case "Animation": return store.animation
         case "Live TV": return store.channels
         case "Collections": return store.curated + store.sequels + store.studios
+        case "For You": return store.movies + store.series + store.channels + store.curated + store.sequels + store.studios
         default: return store.movies + store.series + store.animation
         }
     }
     private var filtered: [CloudItem] {
-        guard !searchText.isEmpty else { return currentItems }
-        return currentItems.filter { $0.title.localizedCaseInsensitiveContains(searchText) || $0.category.localizedCaseInsensitiveContains(searchText) }
+        let categoryItems = selectedTab == "Movies" && selectedCategory != "All"
+            ? currentItems.filter { $0.category.localizedCaseInsensitiveCompare(selectedCategory) == .orderedSame }
+            : currentItems
+        guard !searchText.isEmpty else { return categoryItems }
+        return categoryItems.filter { $0.title.localizedCaseInsensitiveContains(searchText) || $0.category.localizedCaseInsensitiveContains(searchText) }
     }
 
     var body: some View {
@@ -211,36 +218,71 @@ struct CloudHomeView: View {
             Color(red: 0.025, green: 0.035, blue: 0.065).ignoresSafeArea()
             VStack(spacing: 0) {
                 header
-                tabBar
-                catalogueContent
+                searchBar
+                catalogueContent.frame(maxHeight: .infinity)
+                bottomNavigation
             }
         }
         .sheet(item: $selectedItem) { item in
             ItemDetailView(item: item)
         }
+        .sheet(isPresented: $showDiscovery) {
+            DiscoveryGameView(items: store.movies + store.series) { item in
+                selectedItem = item
+                showDiscovery = false
+            }
+        }
     }
 
-    private var tabBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 9) {
-                ForEach(tabs, id: \.self) { tab in
-                    Button(tab) {
-                        selectedTab = tab
-                        searchText = ""
-                    }
-                    .font(.system(size: 13, weight: .semibold))
-                    .padding(.horizontal, 15)
-                    .padding(.vertical, 9)
-                    .background(selectedTab == tab ? Color.cyan.opacity(0.22) : Color.white.opacity(0.07))
-                    .overlay {
-                        Capsule().stroke(selectedTab == tab ? Color.cyan.opacity(0.65) : Color.white.opacity(0.08))
-                    }
-                    .clipShape(Capsule())
-                    .foregroundStyle(selectedTab == tab ? Color.cyan : Color.white.opacity(0.75))
+    private var searchBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.cyan)
+            TextField("Search movies, series, studios…", text: $searchText)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            if !searchText.isEmpty {
+                Button { searchText = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.white.opacity(0.5))
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+        }
+        .padding(.horizontal, 13).padding(.vertical, 11)
+        .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 13))
+        .padding(.horizontal, 14).padding(.bottom, 8)
+    }
+
+    private var bottomNavigation: some View {
+        HStack(spacing: 0) {
+            ForEach(tabs, id: \.self) { tab in
+                Button {
+                    selectedTab = tab
+                    selectedCategory = "All"
+                    searchText = ""
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: tabIcon(tab)).font(.system(size: 16, weight: .semibold))
+                        Text(tab == "For You" ? "HOME" : tab.uppercased())
+                            .font(.system(size: 8, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75)
+                    }
+                    .foregroundStyle(selectedTab == tab ? Color.cyan : Color.white.opacity(0.48))
+                    .frame(maxWidth: .infinity).padding(.top, 9).padding(.bottom, 7)
+                    .background(selectedTab == tab ? Color.cyan.opacity(0.09) : Color.clear)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .background(Color(red: 0.035, green: 0.05, blue: 0.085))
+        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
+    }
+
+    private func tabIcon(_ tab: String) -> String {
+        switch tab {
+        case "Movies": return "film"
+        case "Series": return "tv"
+        case "Animation": return "sparkles.tv"
+        case "Live TV": return "dot.radiowaves.left.and.right"
+        case "Collections": return "square.grid.2x2"
+        default: return "house.fill"
         }
     }
 
@@ -301,22 +343,43 @@ struct CloudHomeView: View {
 
     private var resultsGrid: some View {
         ScrollView {
-            LazyVGrid(
-                columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())],
-                spacing: 16
-            ) {
-                ForEach(filtered) { item in
-                    PosterCard(item: item) { selectedItem = item }
+            VStack(spacing: 12) {
+                if selectedTab == "Movies" {
+                    let categories = ["All", "English", "Hindi", "Marathi"].filter { category in
+                        category == "All" || store.movies.contains { $0.category.localizedCaseInsensitiveCompare(category) == .orderedSame }
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(categories, id: \.self) { category in
+                                Button(category) { selectedCategory = category }
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .padding(.horizontal, 13).padding(.vertical, 8)
+                                    .background(selectedCategory == category ? Color.cyan.opacity(0.22) : Color.white.opacity(0.07), in: Capsule())
+                                    .foregroundStyle(selectedCategory == category ? Color.cyan : Color.white.opacity(0.7))
+                            }
+                        }.padding(.horizontal, 14)
+                    }
                 }
+                LazyVGrid(
+                    columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())],
+                    spacing: 16
+                ) {
+                    ForEach(filtered) { item in
+                        PosterCard(item: item) { selectedItem = item }
+                    }
+                }
+                .padding(.horizontal, 14).padding(.top, 4)
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 8)
         }
         .refreshable { await store.refresh() }
     }
 
     private var header: some View {
         HStack(spacing: 10) {
+            Button { showDiscovery = true } label: {
+                Image(systemName: "line.3.horizontal").font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.cyan).frame(width: 34, height: 36)
+            }
             ZStack {
                 RoundedRectangle(cornerRadius: 11).fill(LinearGradient(colors: [.cyan, .purple], startPoint: .topLeading, endPoint: .bottomTrailing))
                 Image(systemName: "play.fill").font(.system(size: 17, weight: .black)).foregroundStyle(.black)
@@ -326,6 +389,9 @@ struct CloudHomeView: View {
                 Text("YOUR ENTERTAINMENT UNIVERSE").font(.system(size: 8, weight: .bold)).tracking(1.1).foregroundStyle(.cyan)
             }
             Spacer()
+            Button { heroIndex += 1 } label: {
+                Image(systemName: "shuffle").font(.system(size: 15, weight: .semibold)).foregroundStyle(.cyan).padding(10).background(.white.opacity(0.08), in: Circle())
+            }
             Button { Task { await store.refresh() } } label: {
                 Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).padding(10).background(.white.opacity(0.08), in: Circle())
             }
@@ -333,21 +399,53 @@ struct CloudHomeView: View {
     }
 
     private var featured: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("DISCOVER").font(.system(size: 11, weight: .bold)).tracking(2).foregroundStyle(.cyan)
-                Spacer()
-                Text("\(store.movies.count + store.series.count) TITLES").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.45))
+        let heroItems = (store.movies + store.series).filter { !$0.image.isEmpty }
+        if heroItems.isEmpty {
+            return AnyView(
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("CLOUD TV DISCOVER").font(.system(size: 11, weight: .bold)).tracking(2).foregroundStyle(.cyan)
+                    Text("Your entertainment universe").font(.system(size: 27, weight: .bold, design: .rounded))
+                    Text("Movies, series, animation and live channels — all in one place.")
+                        .font(.system(size: 13)).foregroundStyle(.white.opacity(0.62))
+                }
+                .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 20))
+                .padding(.horizontal, 14).padding(.top, 8)
+            )
+        }
+        let hero = heroItems[heroIndex % heroItems.count]
+        return AnyView(
+            ZStack(alignment: .bottomLeading) {
+                AsyncImage(url: URL(string: hero.image)) { phase in
+                    if let image = phase.image { image.resizable().scaledToFill() }
+                    else { Color.white.opacity(0.06) }
+                }
+                .frame(maxWidth: .infinity).frame(height: 235).clipped()
+                LinearGradient(colors: [.clear, Color.black.opacity(0.25), Color.black.opacity(0.92)], startPoint: .center, endPoint: .bottom)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(hero.category.uppercased().isEmpty ? "FEATURED" : hero.category.uppercased())
+                        .font(.system(size: 9, weight: .bold)).tracking(1.6).foregroundStyle(.cyan)
+                    Text(hero.title).font(.system(size: 23, weight: .black, design: .rounded)).lineLimit(2)
+                    if !hero.description.isEmpty {
+                        Text(hero.description).font(.system(size: 11)).foregroundStyle(.white.opacity(0.78)).lineLimit(2)
+                    }
+                    HStack(spacing: 9) {
+                        Button { selectedItem = hero } label: {
+                            Label("Explore", systemImage: "play.fill").font(.system(size: 11, weight: .bold))
+                                .padding(.horizontal, 14).padding(.vertical, 9)
+                                .background(Color.cyan, in: Capsule()).foregroundStyle(.black)
+                        }
+                        Button { heroIndex = (heroIndex + 1) % heroItems.count } label: {
+                            Label("Surprise me", systemImage: "shuffle").font(.system(size: 11, weight: .semibold))
+                                .padding(.horizontal, 13).padding(.vertical, 9)
+                                .background(Color.white.opacity(0.16), in: Capsule()).foregroundStyle(.white)
+                        }
+                    }
+                }.padding(16)
             }
-            Text("Find your next\nfavourite story.").font(.system(size: 31, weight: .bold, design: .rounded)).lineSpacing(-2)
-            Text("Movies, series, animation and live channels — all in one place.")
-                .font(.system(size: 13)).foregroundStyle(.white.opacity(0.62))
-            HStack {
-                Image(systemName: "magnifyingglass").foregroundStyle(.cyan)
-                TextField("Search the catalogue", text: $searchText).textInputAutocapitalization(.never)
-                    .onChange(of: searchText) { value in if !value.isEmpty { selectedTab = "For You" } }
-            }.padding(13).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 13))
-        }.padding(16).background(LinearGradient(colors: [Color(red: 0.10, green: 0.16, blue: 0.27), Color(red: 0.04, green: 0.06, blue: 0.11)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 20)).padding(.horizontal, 14).padding(.top, 8)
+            .frame(height: 235).clipShape(RoundedRectangle(cornerRadius: 20))
+            .padding(.horizontal, 14).padding(.top, 8)
+        )
     }
 
     private func shelf(_ title: String, items: [CloudItem]) -> some View {
