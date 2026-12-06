@@ -461,6 +461,59 @@ struct CloudHomeView: View {
     }
 }
 
+struct DiscoveryGameView: View {
+    let items: [CloudItem]
+    let onOpen: (CloudItem) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var selection: CloudItem?
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Color(red: 0.025, green: 0.035, blue: 0.065).ignoresSafeArea()
+                VStack(spacing: 18) {
+                    Text("THE CLOUD TV DISCOVERY GAME")
+                        .font(.system(size: 10, weight: .bold)).tracking(2).foregroundStyle(.cyan)
+                    Text("Let the universe
+pick your next watch.")
+                        .font(.system(size: 27, weight: .black, design: .rounded))
+                        .multilineTextAlignment(.center)
+                    if let item = selection {
+                        AsyncImage(url: URL(string: item.image)) { phase in
+                            if let image = phase.image { image.resizable().scaledToFill() }
+                            else { Color.white.opacity(0.06) }
+                        }
+                        .frame(width: 190, height: 260).clipShape(RoundedRectangle(cornerRadius: 18))
+                        Text(item.title).font(.system(size: 19, weight: .bold)).multilineTextAlignment(.center)
+                        Text(item.category.uppercased()).font(.system(size: 10, weight: .bold)).foregroundStyle(.cyan)
+                        Button { onOpen(item); dismiss() } label: {
+                            Label("Explore this pick", systemImage: "arrow.right")
+                                .font(.system(size: 13, weight: .bold)).frame(maxWidth: .infinity).padding(14)
+                                .background(Color.cyan, in: RoundedRectangle(cornerRadius: 13)).foregroundStyle(.black)
+                        }
+                    } else {
+                        Image(systemName: "sparkles").font(.system(size: 58)).foregroundStyle(.cyan)
+                        Text("Your next discovery is waiting.")
+                            .font(.system(size: 13)).foregroundStyle(.white.opacity(0.65))
+                    }
+                    Button {
+                        selection = items.randomElement()
+                    } label: {
+                        Label("Surprise me", systemImage: "shuffle")
+                            .font(.system(size: 13, weight: .bold)).frame(maxWidth: .infinity).padding(14)
+                            .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 13)).foregroundStyle(.white)
+                    }
+                    .disabled(items.isEmpty)
+                }
+                .padding(22)
+            }
+            .navigationBarItems(trailing: Button("Close") { dismiss() })
+        }
+        .preferredColorScheme(.dark)
+        .onAppear { if selection == nil { selection = items.randomElement() } }
+    }
+}
+
 struct PosterCard: View {
     let item: CloudItem
     var compact = false
