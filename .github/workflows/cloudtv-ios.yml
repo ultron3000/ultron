@@ -51,6 +51,14 @@ jobs:
           xcrun simctl bootstatus "$DEVICE_ID" -b
           APP="build/ios-simulator/Build/Products/Debug-iphonesimulator/CloudTV.app"
           test -d "$APP"
+          # Keep the Android player HTML as read-only source assets and copy
+          # the iOS-branch copies into this simulator bundle explicitly.
+          install -m 0644 ios/Resources/player.html "$APP/player.html"
+          install -m 0644 ios/Resources/live-player.html "$APP/live-player.html"
+          test -s "$APP/player.html"
+          test -s "$APP/live-player.html"
+          echo "Verified bundled player assets:"
+          ls -lh "$APP/player.html" "$APP/live-player.html"
           xcrun simctl install "$DEVICE_ID" "$APP"
           xcrun simctl launch "$DEVICE_ID" store.cloudtv.ios
           sleep 18
