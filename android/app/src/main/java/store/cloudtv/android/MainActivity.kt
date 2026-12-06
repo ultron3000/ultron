@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -784,7 +785,6 @@ class MainActivity:ComponentActivity(){
         drawPath(path,Color(0x887BEAFF),style=Stroke(width=1.dp.toPx()))
        }
       }
-      if(nodes.isEmpty())drawContext.canvas.drawRect(androidx.compose.ui.geometry.Rect(0f,0f,size.width,size.height),androidx.compose.ui.graphics.Paint().apply{color=Color(0xFF071425)})
      }
      if(picks.isEmpty())Box(Modifier.align(Alignment.Center).padding(20.dp),contentAlignment=Alignment.Center){Text("Your Cloud TV universe is syncing. Try again shortly.",color=Color.LightGray,fontSize=11.sp)}
     }
