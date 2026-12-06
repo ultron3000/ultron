@@ -223,17 +223,24 @@ struct CloudHomeView: View {
     }
 
     var body: some View {
-        ZStack {
-            Color(red: 0.025, green: 0.035, blue: 0.065).ignoresSafeArea()
-            VStack(spacing: 0) {
-                header
-                searchBar
-                catalogueContent.frame(maxHeight: .infinity)
-                bottomNavigation
+        GeometryReader { geometry in
+            ZStack(alignment: .top) {
+                Color(red: 0.025, green: 0.035, blue: 0.065)
+                    .ignoresSafeArea()
+                VStack(spacing: 0) {
+                    header
+                    searchBar
+                    catalogueContent
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    bottomNavigation
+                }
+                .padding(.top, geometry.safeAreaInsets.top)
+                .padding(.bottom, geometry.safeAreaInsets.bottom)
+                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .frame(width: geometry.size.width, height: geometry.size.height)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea(.container, edges: .all)
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 20_000_000_000)
