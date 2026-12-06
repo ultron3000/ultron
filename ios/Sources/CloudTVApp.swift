@@ -404,7 +404,7 @@ struct CloudHomeView: View {
             .frame(width: 38, height: 38).clipShape(Circle())
             VStack(alignment: .leading, spacing: 1) {
                 Text("CLOUD TV").font(.system(size: 17, weight: .black, design: .rounded)).tracking(1.3)
-                Text("YOUR ENTERTAINMENT UNIVERSE").font(.system(size: 8, weight: .bold)).tracking(1.1).foregroundStyle(.cyan)
+                Text("YOUR ENTERTAINMENT UNIVERSE").font(.system(size: 8, weight: .bold)).tracking(0.7).foregroundStyle(.cyan).lineLimit(1).minimumScaleFactor(0.65).fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
             Button { heroIndex += 1 } label: {
