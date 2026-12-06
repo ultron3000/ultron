@@ -1,6 +1,7 @@
 import SwiftUI
 import AVKit
 import WebKit
+import UIKit
 
 private let catalogueURL = URL(string: "https://raw.githubusercontent.com/ultron3000/ultron/main/cloudtv-app-catalogue.json")!
 private let channelsURL = URL(string: "https://raw.githubusercontent.com/ultron3000/ultron/main/channels2.json")!
@@ -232,11 +233,11 @@ struct CloudHomeView: View {
     private var errorView: some View {
         VStack(spacing: 14) {
             Spacer()
-            ContentUnavailableView(
-                store.errorMessage ?? "Unable to load catalogue",
-                systemImage: "wifi.slash",
-                description: Text("Your saved app remains available. Retry when you're online.")
-            )
+            Image(systemName: "wifi.slash").font(.system(size: 34)).foregroundStyle(.cyan)
+            Text(store.errorMessage ?? "Unable to load catalogue")
+                .font(.system(size: 16, weight: .semibold)).multilineTextAlignment(.center)
+            Text("Your saved app remains available. Retry when you're online.")
+                .font(.system(size: 12)).foregroundStyle(.white.opacity(0.6)).multilineTextAlignment(.center)
             Button("Try again") {
                 Task { await store.refresh() }
             }
@@ -452,7 +453,7 @@ struct ItemDetailView: View {
                     }.padding(16)
                 }
             }
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Close") { dismiss() } } }
             .fullScreenCover(isPresented: $showPlayer) { CloudPlayerView(urlString: item.playback, title: item.title) }
             .fullScreenCover(isPresented: $showSeriesPage) {
                 if let url = URL(string: item.pageURL) { SeriesPageView(url: url, title: item.title) }
@@ -496,7 +497,7 @@ struct CloudPlayerView: View {
             }
             .background(.black)
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .navigationBarLeading) { Button("Done") { dismiss() } } }
         }.preferredColorScheme(.dark)
     }
 }
