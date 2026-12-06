@@ -135,48 +135,108 @@ struct CloudHomeView: View {
             Color(red: 0.025, green: 0.035, blue: 0.065).ignoresSafeArea()
             VStack(spacing: 0) {
                 header
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 9) {
-                        ForEach(tabs, id: \.self) { tab in
-                            Button(tab) { selectedTab = tab; searchText = "" }
-                                .font(.system(size: 13, weight: .semibold))
-                                .padding(.horizontal, 15).padding(.vertical, 9)
-                                .background(selectedTab == tab ? Color.cyan.opacity(0.22) : Color.white.opacity(0.07))
-                                .overlay(Capsule().stroke(selectedTab == tab ? Color.cyan.opacity(0.65) : Color.white.opacity(0.08)))
-                                .clipShape(Capsule())
-                                .foregroundStyle(selectedTab == tab ? Color.cyan : Color.white.opacity(0.75))
-                        }
-                    }.padding(.horizontal, 16).padding(.vertical, 12)
-                }
-                if store.isLoading {
-                    Spacer(); ProgressView("Loading Cloud TV…").tint(.cyan); Spacer()
-                } else if let error = store.errorMessage, currentItems.isEmpty {
-                    Spacer()
-                    ContentUnavailableView(error, systemImage: "wifi.slash", description: Text("Your saved app remains available. Retry when you're online."))
-                    Button("Try again") { Task { await store.refresh() } }.buttonStyle(.borderedProminent).tint(.cyan)
-                    Spacer()
-                } else {
-                    ScrollView {
-                        if selectedTab == "For You" && searchText.isEmpty {
-                            featured
-                            shelf("Popular Movies", items: Array(store.movies.prefix(18)))
-                            shelf("Series to Explore", items: Array(store.series.prefix(18)))
-                            shelf("Animation", items: Array(store.animation.prefix(18)))
-                            shelf("Live TV", items: Array(store.channels.prefix(18)))
-                            shelf("Curated Worlds", items: Array(store.curated.prefix(18)))
-                            shelf("Sequels", items: Array(store.sequels.prefix(18)))
-                            shelf("Studios & Franchises", items: Array(store.studios.prefix(18)))
-                        } else {
-                            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
-                                ForEach(filtered) { item in PosterCard(item: item) { selectedItem = item }
-                            }
-                            }.padding(.horizontal, 14).padding(.top, 8)
-                        }
-                    }.refreshable { await store.refresh() }
-                }
+                tabBar
+                catalogueContent
             }
         }
-        .sheet(item: $selectedItem) { item in ItemDetailView(item: item) }
+        .sheet(item: $selectedItem) { item in
+            ItemDetailView(item: item)
+        }
+    }
+
+    private var tabBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 9) {
+                ForEach(tabs, id: \.self) { tab in
+                    Button(tab) {
+                        selectedTab = tab
+                        searchText = ""
+                    }
+                    .font(.system(size: 13, weight: .semibold))
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 9)
+                    .background(selectedTab == tab ? Color.cyan.opacity(0.22) : Color.white.opacity(0.07))
+                    .overlay {
+                        Capsule().stroke(selectedTab == tab ? Color.cyan.opacity(0.65) : Color.white.opacity(0.08))
+                    }
+                    .clipShape(Capsule())
+                    .foregroundStyle(selectedTab == tab ? Color.cyan : Color.white.opacity(0.75))
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
+    }
+
+    @ViewBuilder
+    private var catalogueContent: some View {
+        if store.isLoading {
+            loadingView
+        } else if store.errorMessage != nil && currentItems.isEmpty {
+            errorView
+        } else if selectedTab == "For You" && searchText.isEmpty {
+            homeShelves
+        } else {
+            resultsGrid
+        }
+    }
+
+    private var loadingView: some View {
+        VStack {
+            Spacer()
+            ProgressView("Loading Cloud TV…").tint(.cyan)
+            Spacer()
+        }
+    }
+
+    private var errorView: some View {
+        VStack(spacing: 14) {
+            Spacer()
+            ContentUnavailableView(
+                store.errorMessage ?? "Unable to load catalogue",
+                systemImage: "wifi.slash",
+                description: Text("Your saved app remains available. Retry when you're online.")
+            )
+            Button("Try again") {
+                Task { await store.refresh() }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.cyan)
+            Spacer()
+        }
+    }
+
+    private var homeShelves: some View {
+        ScrollView {
+            VStack(spacing: 22) {
+                featured
+                shelf("Popular Movies", items: Array(store.movies.prefix(18)))
+                shelf("Series to Explore", items: Array(store.series.prefix(18)))
+                shelf("Animation", items: Array(store.animation.prefix(18)))
+                shelf("Live TV", items: Array(store.channels.prefix(18)))
+                shelf("Curated Worlds", items: Array(store.curated.prefix(18)))
+                shelf("Sequels", items: Array(store.sequels.prefix(18)))
+                shelf("Studios & Franchises", items: Array(store.studios.prefix(18)))
+            }
+            .padding(.bottom, 24)
+        }
+        .refreshable { await store.refresh() }
+    }
+
+    private var resultsGrid: some View {
+        ScrollView {
+            LazyVGrid(
+                columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())],
+                spacing: 16
+            ) {
+                ForEach(filtered) { item in
+                    PosterCard(item: item) { selectedItem = item }
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 8)
+        }
+        .refreshable { await store.refresh() }
     }
 
     private var header: some View {
@@ -209,7 +269,7 @@ struct CloudHomeView: View {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.cyan)
                 TextField("Search the catalogue", text: $searchText).textInputAutocapitalization(.never)
-                    .onChange(of: searchText) { _, value in if !value.isEmpty { selectedTab = "For You" } }
+                    .onChange(of: searchText) { value in if !value.isEmpty { selectedTab = "For You" } }
             }.padding(13).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 13))
         }.padding(16).background(LinearGradient(colors: [Color(red: 0.10, green: 0.16, blue: 0.27), Color(red: 0.04, green: 0.06, blue: 0.11)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 20)).padding(.horizontal, 14).padding(.top, 8)
     }
@@ -329,7 +389,7 @@ struct SeriesPageView: View {
         NavigationStack {
             ProviderWebView(url: url).background(.black)
                 .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Done") { dismiss() } } }
+                .toolbar(content: { ToolbarItem(placement: .navigationBarLeading) { Button("Done") { dismiss() } } })
         }.preferredColorScheme(.dark)
     }
 }
