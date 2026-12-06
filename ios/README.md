@@ -1,16 +1,27 @@
 # Cloud TV for iOS
 
-This is a separate native SwiftUI iOS app. It does not change or share build outputs with the Android app.
+This is a separate native SwiftUI iOS app. It does not change or share build outputs with the Android app or website.
 
-## Current implementation
-- Native SwiftUI discovery UI with For You, Movies, Series, Animation, Live TV and Collections.
-- Loads the repository-generated `cloudtv-app-catalogue.json` at runtime, so catalogue updates do not require a new app build.
-- Loads live channel data separately from `channels2.json`.
-- Uses AVKit for direct media URLs and WKWebView for compatible embedded providers. New-window popups and unsupported URL schemes are handed to the device browser.
-- Pull-to-refresh and retry support.
+## Live Cloud TV data
 
-## Build for free
-A Mac is required for an actual iOS build. Install Xcode from the Mac App Store and XcodeGen (`brew install xcodegen`), then:
+The app reads the repository-generated `cloudtv-app-catalogue.json` and the separate `channels2.json` live-channel feed at runtime. Catalogue updates therefore appear in the iOS app without rebuilding it. The current catalogue schema is used directly:
+- Movies and their categories (including the Animation category)
+- Series directory entries and their existing Cloud TV detail pages
+- Live channels
+- Curated worlds, sequels and studio/franchise collections
+- The generated `collectionDetails` entries, so supported collection posters and playback links are presented from their actual data
+
+## Build
+
+The GitHub Actions workflow runs on a macOS runner and produces:
+- `CloudTV-iOS-Simulator.zip` — simulator build, not installable on a physical iPhone
+- `CloudTV-iOS-Unsigned.ipa` — unsigned device build intended to be signed by a free sideloading tool such as AltStore
+
+A Mac is not required on the user's side for the hosted build. A free Apple Account and an iPhone are needed for free personal sideloading. The user can use AltServer on Windows and AltStore on the iPhone to sign/install the IPA. Free personal provisioning is time-limited (commonly seven days), so the app must be refreshed periodically. This does not mean the app's catalogue or app code disappears after seven days; only the provisioning signature needs renewal.
+
+## Local build on macOS
+
+Install Xcode and XcodeGen, then:
 
 ```sh
 cd ios
@@ -18,10 +29,6 @@ xcodegen generate
 xcodebuild -project CloudTV.xcodeproj -scheme CloudTV -destination 'generic/platform=iOS Simulator' build
 ```
 
-The GitHub Actions workflow builds a simulator app artifact on Apple's hosted macOS runner. A simulator build is not an installable signed iPhone IPA.
-
-## Install on a personal iPhone without paying
-Use Xcode on a Mac, sign in with a free Apple ID under Xcode Settings > Accounts, select your iPhone as the run destination, choose your Personal Team under Signing & Capabilities, then Run. Free provisioning is time-limited and needs periodic re-signing. Paid Apple Developer membership is required for TestFlight and normal App Store distribution.
-
 ## Playback notes
-Provider support depends on the provider's own iOS/WebKit compatibility, authentication, region rules and DRM. Direct HLS/MP4 sources use AVPlayer. The iOS implementation is independent from Android Media3 and Android WebView code; the Android app remains untouched.
+
+Direct HLS/MP4 media uses AVPlayer. Provider/embed URLs use WKWebView, with new-window popups and unsupported URL schemes handed to the device browser. Provider support depends on the provider's iOS/WebKit compatibility, authentication, region rules and DRM. This is a separate iOS playback implementation; it does not alter Android Media3 or the Android WebView player.
