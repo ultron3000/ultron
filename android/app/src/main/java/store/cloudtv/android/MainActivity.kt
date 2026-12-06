@@ -1,6 +1,7 @@
 package store.cloudtv.android
 
 import android.os.Bundle
+import android.graphics.drawable.BitmapDrawable
 import android.os.Build
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
@@ -26,7 +27,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipPath
 import coil.request.ImageRequest
+import coil.imageLoader
 import kotlin.math.sin
 import kotlin.math.cos
 import androidx.compose.foundation.layout.*
@@ -52,6 +56,11 @@ import androidx.work.*
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.*
@@ -83,6 +92,27 @@ private const val UPDATE_FEED="https://raw.githubusercontent.com/ultron3000/ultr
 
 data class Media(val id:String,val title:String,val type:String,val image:String,val description:String,val category:String,val badge:String,val year:String,val trailerId:String,val raw:JSONObject)
 
+private data class ExploreNode(val media:Media,var x:Float,var y:Float,var vx:Float,var vy:Float)
+private fun exploreCellPolygon(index:Int,nodes:List<ExploreNode>,width:Float,height:Float):List<Offset>{
+ var polygon=listOf(Offset(0f,0f),Offset(width,0f),Offset(width,height),Offset(0f,height))
+ val a=nodes[index]
+ for(j in nodes.indices){
+  if(j==index||polygon.isEmpty())continue
+  val b=nodes[j]
+  val aa=2f*(b.x-a.x);val bb=2f*(b.y-a.y)
+  val cc=b.x*b.x+b.y*b.y-a.x*a.x-a.y*a.y
+  val clipped=mutableListOf<Offset>()
+  for(k in polygon.indices){
+   val p=polygon[k];val q=polygon[(k+1)%polygon.size]
+   val fp=aa*p.x+bb*p.y-cc;val fq=aa*q.x+bb*q.y-cc
+   val pin=fp<=0f;val qin=fq<=0f
+   if(pin)clipped.add(p)
+   if(pin!=qin){val t=fp/(fp-fq);clipped.add(Offset(p.x+(q.x-p.x)*t,p.y+(q.y-p.y)*t))}
+  }
+  polygon=clipped
+ }
+ return polygon
+}
 private class VoronoiCellShape(private val points:List<Offset>):Shape{
  override fun createOutline(size:Size,layoutDirection:LayoutDirection,density:androidx.compose.ui.unit.Density):Outline{
   val path=Path()
@@ -654,24 +684,68 @@ class MainActivity:ComponentActivity(){
 
  @Composable private fun ExploreVoronoiView(pool:List<Media>,revision:Int,onSelect:(Media)->Unit){
   var shuffle by remember{mutableIntStateOf(0)}
-  var phase by remember{mutableFloatStateOf(0f)}
-  LaunchedEffect(revision){
-   while(true){phase=(phase+0.055f)%(Math.PI*2).toFloat();delay(55)}
-  }
+  val context=LocalContext.current
+  val density=LocalDensity.current
+  val imageLoader=remember(context){context.imageLoader}
   BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal=10.dp,vertical=7.dp)){
-   val compact=maxWidth<500.dp
-   val picks=remember(shuffle,revision,pool.size,compact){pool.filter{it.image.isNotBlank()}.shuffled().take(if(compact)10 else 14)}
+   val compact=maxWidth<600.dp
+   val canvasWidth=with(density){maxWidth.toPx()}
+   val canvasHeight=with(density){(maxHeight-83.dp).coerceAtLeast(220.dp).toPx()}
+   val picks=remember(shuffle,revision,pool.size,compact){pool.filter{it.image.isNotBlank()}.shuffled().take(if(compact)10 else 16)}
    val anchors=listOf(
-    Offset(.16f,.15f),Offset(.50f,.12f),Offset(.84f,.16f),
-    Offset(.12f,.43f),Offset(.39f,.40f),Offset(.70f,.43f),Offset(.91f,.48f),
-    Offset(.17f,.75f),Offset(.49f,.73f),Offset(.83f,.76f),
-    Offset(.34f,.94f),Offset(.68f,.93f),Offset(.04f,.91f),Offset(.96f,.91f)
+    .14f to .16f,.50f to .12f,.85f to .18f,
+    .12f to .47f,.38f to .40f,.68f to .43f,.91f to .48f,
+    .16f to .77f,.48f to .73f,.82f to .78f,
+    .32f to .95f,.69f to .94f,.03f to .88f,.97f to .88f,
+    .28f to .25f,.73f to .26f
    )
-   val seeds=remember(picks,phase){picks.indices.map{i->
-    val base=anchors[i%anchors.size]
-    Offset((base.x+sin(phase+i*1.37f)*.018f).coerceIn(.025f,.975f),(base.y+cos(phase*.86f+i*1.19f)*.026f).coerceIn(.025f,.975f))
+   val nodes=remember(picks,canvasWidth,canvasHeight){picks.mapIndexed{i,item->
+    val a=anchors[i%anchors.size]
+    val jitterX=(kotlin.random.Random.nextFloat()-.5f)*canvasWidth*.045f
+    val jitterY=(kotlin.random.Random.nextFloat()-.5f)*canvasHeight*.055f
+    ExploreNode(item,(a.first*canvasWidth+jitterX).coerceIn(8f,canvasWidth-8f),(a.second*canvasHeight+jitterY).coerceIn(8f,canvasHeight-8f),(kotlin.random.Random.nextFloat()-.5f)*.42f,(kotlin.random.Random.nextFloat()-.5f)*.42f)
    }}
-   val polygons=remember(seeds){seeds.indices.map{voronoiCell(it,seeds)}}
+   val images=remember(picks){mutableStateMapOf<String,androidx.compose.ui.graphics.ImageBitmap>()}
+   val currentOnSelect by rememberUpdatedState(onSelect)
+   var frame by remember(picks){mutableIntStateOf(0)}
+   LaunchedEffect(picks){
+    val semaphore=Semaphore(4)
+    coroutineScope{
+     picks.map{item->async{
+      semaphore.withPermit{
+       if(!images.containsKey(item.image)){
+        runCatching{
+         val request=ImageRequest.Builder(context).data(item.image).size(360,540).allowHardware(false).crossfade(false).build()
+         val result=imageLoader.execute(request)
+         (result.drawable as? BitmapDrawable)?.bitmap?.asImageBitmap()
+        }.getOrNull()?.let{images[item.image]=it}
+       }
+      }
+     }}.awaitAll()
+    }
+   }
+   LaunchedEffect(picks,canvasWidth,canvasHeight){
+    while(true){
+     delay(33)
+     for(i in nodes.indices){
+      val a=nodes[i]
+      var fx=(canvasWidth*.5f-a.x)*.00065f
+      var fy=(canvasHeight*.5f-a.y)*.00065f
+      for(j in nodes.indices){
+       if(i==j)continue
+       val b=nodes[j];val dx=a.x-b.x;val dy=a.y-b.y
+       val d2=dx*dx+dy*dy+25f
+       if(d2<15000f){val force=15000f/d2*.009f;fx+=dx*force;fy+=dy*force}
+      }
+      a.vx=(a.vx+fx)*.987f;a.vy=(a.vy+fy)*.987f
+      a.x+=a.vx;a.y+=a.vy
+      if(a.x<0f||a.x>canvasWidth)a.vx*=-.7f
+      if(a.y<0f||a.y>canvasHeight)a.vy*=-.7f
+      a.x=a.x.coerceIn(0f,canvasWidth);a.y=a.y.coerceIn(0f,canvasHeight)
+     }
+     frame++
+    }
+   }
    Column(Modifier.fillMaxSize()){
     Row(Modifier.fillMaxWidth().padding(start=3.dp,end=3.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
      Column(Modifier.weight(1f)){
@@ -683,31 +757,41 @@ class MainActivity:ComponentActivity(){
       Text("POSTERS",color=Color(0xFF9CEFFF),fontSize=7.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
      }
     }
-    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(19.dp)).background(Brush.radialGradient(listOf(Color(0xFF183B58),Color(0xFF09182A),Color(0xFF030914))))){
-     val regionWidth=maxWidth
-     val regionHeight=maxHeight
-     Box(Modifier.fillMaxSize().pointerInput(polygons,picks){detectTapGestures{tap->
-      val nx=(tap.x/size.width).coerceIn(0f,1f);val ny=(tap.y/size.height).coerceIn(0f,1f)
-      val hit=polygons.indexOfFirst{pointInsidePolygon(nx,ny,it)}
-      if(hit>=0&&hit<picks.size)onSelect(picks[hit])
-     }}){
-      picks.forEachIndexed{index,item->
-       val polygon=polygons.getOrNull(index).orEmpty()
-       val shape=remember(polygon){VoronoiCellShape(polygon)}
-       val request=remember(item.image){ImageRequest.Builder(this@MainActivity).data(item.image).size(360,520).crossfade(false).build()}
-       Box(Modifier.fillMaxSize().clip(shape).border(1.dp,Color(0x887BEAFF),shape)){
-        AsyncImage(model=request,contentDescription=item.title,modifier=Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x08030A16),Color(0xAA030A16)))))
-        Text(displayTitle(item.title),Modifier.offset(x=regionWidth*seeds[index].x-62.dp,y=regionHeight*seeds[index].y+18.dp).width(124.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xB8071424)).padding(horizontal=5.dp,vertical=4.dp),color=Color.White,fontSize=9.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis,lineHeight=10.sp)
+    Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(19.dp)).background(Brush.radialGradient(listOf(Color(0xFF183B58),Color(0xFF09182A),Color(0xFF030914))))){
+     Canvas(Modifier.fillMaxSize().pointerInput(picks){
+      detectTapGestures{tap->
+       val hit=nodes.indices.minByOrNull{i->val dx=nodes[i].x-tap.x;val dy=nodes[i].y-tap.y;dx*dx+dy*dy}
+       if(hit!=null)currentOnSelect(picks[hit])
+      }
+     }){
+      val tick=frame
+      drawRect(Brush.radialGradient(listOf(Color(0xFF163B55),Color(0xFF071425),Color(0xFF030914)),center=Offset(size.width*.5f,size.height*.5f),radius=maxOf(size.width,size.height)))
+      nodes.forEachIndexed{index,node->
+       val polygon=exploreCellPolygon(index,nodes,size.width,size.height)
+       if(polygon.size>=3){
+        val path=Path().apply{moveTo(polygon[0].x,polygon[0].y);for(i in 1 until polygon.size)lineTo(polygon[i].x,polygon[i].y);close()}
+        clipPath(path){
+         drawRect(Color(0xFF10243A))
+         val bitmap=images[node.media.image]
+         if(bitmap!=null){
+          val scale=maxOf(size.width*.54f/bitmap.width,size.height*.84f/bitmap.height)
+          val dw=(bitmap.width*scale).toInt().coerceAtLeast(1)
+          val dh=(bitmap.height*scale).toInt().coerceAtLeast(1)
+          drawImage(bitmap,dstOffset=androidx.compose.ui.unit.IntOffset((node.x-dw*.5f).toInt(),(node.y-dh*.5f).toInt()),dstSize=androidx.compose.ui.unit.IntSize(dw,dh))
+         }
+         drawRect(Brush.verticalGradient(listOf(Color(0x08030A16),Color(0xAA030A16))))
+        }
+        drawPath(path,Color(0x887BEAFF),style=Stroke(width=1.dp.toPx()))
        }
       }
-      if(picks.isEmpty())Box(Modifier.align(Alignment.Center).padding(20.dp),contentAlignment=Alignment.Center){Text("Your Cloud TV universe is syncing. Try again shortly.",color=Color.LightGray,fontSize=11.sp)}
+      if(nodes.isEmpty())drawContext.canvas.drawRect(androidx.compose.ui.geometry.Rect(0f,0f,size.width,size.height),androidx.compose.ui.graphics.Paint().apply{color=Color(0xFF071425)})
      }
+     if(picks.isEmpty())Box(Modifier.align(Alignment.Center).padding(20.dp),contentAlignment=Alignment.Center){Text("Your Cloud TV universe is syncing. Try again shortly.",color=Color.LightGray,fontSize=11.sp)}
     }
     Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically){
      Column(Modifier.weight(1f)){
       Text("MOVIES  ·  SERIES  ·  LIVE  ·  COLLECTIONS",color=Color(0xFF9AB2CC),fontSize=8.sp,fontWeight=FontWeight.Bold,letterSpacing=.55.sp)
-      Text("Tap any moving region to open its content",color=Color(0xFF6F879F),fontSize=8.sp)
+      Text("Tap a moving region to open its content",color=Color(0xFF6F879F),fontSize=8.sp)
      }
      OutlinedButton(onClick={shuffle++},modifier=Modifier.height(34.dp),contentPadding=PaddingValues(horizontal=11.dp,vertical=0.dp),shape=RoundedCornerShape(11.dp),border=BorderStroke(1.dp,cyan.copy(.7f))){
       Icon(Icons.Default.Refresh,null,tint=cyan,modifier=Modifier.size(14.dp));Spacer(Modifier.width(5.dp));Text("DISCOVER MORE",color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)
