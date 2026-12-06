@@ -15,19 +15,27 @@ struct CloudItem: Identifiable, Hashable {
     let pageURL: String
     let kind: String
     let year: String
+    let seasonNumber: Int
+    let episodeNumber: Int
+    let releaseDate: String
+    let runtime: String
 
     init(_ value: [String: Any], kind: String) {
         title = (value["title"] as? String) ?? (value["name"] as? String) ?? "Untitled"
-        image = (value["image"] as? String) ?? (value["img"] as? String) ?? (value["poster"] as? String) ?? ""
-        description = (value["description"] as? String) ?? (value["desc"] as? String) ?? ""
-        category = (value["category"] as? String) ?? ""
+        image = (value["image"] as? String) ?? (value["img"] as? String) ?? (value["poster"] as? String) ?? (value["logo"] as? String) ?? ""
+        description = (value["description"] as? String) ?? (value["desc"] as? String) ?? (value["overview"] as? String) ?? ""
+        category = (value["category"] as? String) ?? (value["genre"] as? String) ?? (value["language"] as? String) ?? ""
         let rawURL = (value["url"] as? String) ?? (value["href"] as? String) ?? ""
-        let directPlayback = (value["video"] as? String) ?? (value["src"] as? String) ?? (value["stream"] as? String) ?? ""
+        let directPlayback = (value["video"] as? String) ?? (value["src"] as? String) ?? (value["stream"] as? String) ?? (value["playback"] as? String) ?? ""
         playback = directPlayback.isEmpty && kind == "collection-item" ? rawURL : directPlayback
         pageURL = (kind == "series" || kind == "collection") ? rawURL : ""
-        year = value["year"].map { String(describing: $0) } ?? ""
+        year = value["year"].map { String(describing: $0) } ?? (value["releaseYear"].map { String(describing: $0) } ?? "")
+        seasonNumber = (value["season"] as? Int) ?? 1
+        episodeNumber = (value["episode"] as? Int) ?? 0
+        releaseDate = (value["releaseDate"] as? String) ?? ""
+        runtime = (value["runtime"] as? String) ?? ""
         self.kind = kind
-        id = "\(kind)-\(title.lowercased())-\(playback)-\(pageURL)"
+        id = "\(kind)-\(title.lowercased())-\(playback)-\(pageURL)-\(seasonNumber)-\(episodeNumber)"
     }
 }
 
@@ -41,6 +49,7 @@ final class CatalogueStore: ObservableObject {
     @Published var sequels: [CloudItem] = []
     @Published var studios: [CloudItem] = []
     @Published var collectionDetails: [String: [CloudItem]] = [:]
+    @Published var seriesDetails: [String: [CloudItem]] = [:]
     @Published var isLoading = true
     @Published var errorMessage: String?
 
@@ -51,29 +60,60 @@ final class CatalogueStore: ObservableObject {
             async let catalogueRequest = URLSession.shared.data(from: catalogueURL)
             async let channelsRequest = URLSession.shared.data(from: channelsURL)
             let (catalogueResponse, channelsResponse) = try await (catalogueRequest, channelsRequest)
-            let root = try JSONSerialization.jsonObject(with: catalogueResponse.0) as? [String: Any] ?? [:]
-            movies = Self.items(root["movies"], kind: "movie")
-            series = Self.items(root["series"], kind: "series")
-            animation = movies.filter { $0.category.localizedCaseInsensitiveContains("animation") }
-            curated = Self.items(root["curatedWorlds"], kind: "collection")
-            sequels = Self.items(root["sequels"], kind: "collection")
-            studios = Self.items(root["studioFranchises"], kind: "collection")
-            let channelRoot = try JSONSerialization.jsonObject(with: channelsResponse.0)
-            self.channels = Self.items(channelRoot, kind: "live")
-            var details: [String: [CloudItem]] = [:]
-            if let rawDetails = root["collectionDetails"] as? [String: Any] {
-                for (key, value) in rawDetails {
-                    if let detail = value as? [String: Any] {
-                        details[key] = Self.items(detail["items"], kind: "collection-item")
-                    }
-                }
-            }
-            collectionDetails = details
-            if movies.isEmpty && series.isEmpty { throw URLError(.cannotParseResponse) }
+            UserDefaults.standard.set(catalogueResponse.0, forKey: "cloudtv.catalogue.cache")
+            UserDefaults.standard.set(channelsResponse.0, forKey: "cloudtv.channels.cache")
+            try apply(catalogueData: catalogueResponse.0, channelData: channelsResponse.0)
         } catch {
-            errorMessage = "Couldn't refresh the catalogue. Check your connection and try again."
+            if let savedCatalogue = UserDefaults.standard.data(forKey: "cloudtv.catalogue.cache"),
+               let savedChannels = UserDefaults.standard.data(forKey: "cloudtv.channels.cache"),
+               (try? apply(catalogueData: savedCatalogue, channelData: savedChannels)) != nil {
+                errorMessage = "Offline mode — showing your last saved Cloud TV library."
+            } else {
+                errorMessage = "Couldn't load Cloud TV. Check your connection and try again."
+            }
         }
         isLoading = false
+    }
+
+    private func apply(catalogueData: Data, channelData: Data) throws {
+        let root = try JSONSerialization.jsonObject(with: catalogueData) as? [String: Any] ?? [:]
+        movies = Self.items(root["movies"], kind: "movie")
+        series = Self.items(root["series"], kind: "series")
+        animation = movies.filter { $0.category.localizedCaseInsensitiveContains("animation") }
+        curated = Self.items(root["curatedWorlds"], kind: "collection")
+        sequels = Self.items(root["sequels"], kind: "collection")
+        studios = Self.items(root["studioFranchises"], kind: "collection")
+        let channelRoot = try JSONSerialization.jsonObject(with: channelData)
+        channels = Self.items(channelRoot, kind: "live")
+        var details: [String: [CloudItem]] = [:]
+        if let rawDetails = root["collectionDetails"] as? [String: Any] {
+            for (key, value) in rawDetails {
+                if let detail = value as? [String: Any] {
+                    details[key] = Self.items(detail["items"], kind: "collection-item")
+                }
+            }
+        }
+        collectionDetails = details
+        var episodes: [String: [CloudItem]] = [:]
+        if let rawSeriesDetails = root["seriesDetails"] as? [String: Any] {
+            for (key, value) in rawSeriesDetails {
+                if let detail = value as? [String: Any] {
+                    episodes[key] = Self.items(detail["items"], kind: "episode")
+                }
+            }
+        }
+        seriesDetails = episodes
+        if movies.isEmpty && series.isEmpty { throw URLError(.cannotParseResponse) }
+    }
+
+    func episodes(for series: CloudItem) -> [CloudItem] {
+        guard let url = URL(string: series.pageURL),
+              let last = url.pathComponents.last, last != "/" else { return [] }
+        let key = last.replacingOccurrences(of: ".html", with: "")
+        return (seriesDetails[key] ?? []).sorted {
+            if $0.seasonNumber != $1.seasonNumber { return $0.seasonNumber < $1.seasonNumber }
+            return $0.episodeNumber < $1.episodeNumber
+        }
     }
 
     func items(for collection: CloudItem) -> [CloudItem] {
@@ -315,6 +355,7 @@ struct ItemDetailView: View {
     @State private var showPlayer = false
     @State private var showSeriesPage = false
     @State private var selectedCollectionItem: CloudItem?
+    @State private var selectedEpisode: CloudItem?
 
     private var collectionItems: [CloudItem] {
         store.items(for: item)
@@ -354,6 +395,47 @@ struct ItemDetailView: View {
                                     }
                                 }
                             }
+                        } else if item.kind == "series" {
+                            if store.episodes(for: item).isEmpty {
+                                Text("Episode information is not available right now.")
+                                    .font(.system(size: 13)).foregroundStyle(.white.opacity(0.65))
+                            } else {
+                                Text("SEASONS & EPISODES").font(.system(size: 11, weight: .bold)).tracking(1.4).foregroundStyle(.cyan)
+                                ForEach(store.episodes(for: item)) { episode in
+                                    Button {
+                                        if !episode.playback.isEmpty && episode.playback != "00" {
+                                            selectedEpisode = episode
+                                        }
+                                    } label: {
+                                        HStack(spacing: 12) {
+                                            AsyncImage(url: URL(string: episode.image)) { phase in
+                                                if let image = phase.image { image.resizable().scaledToFill() }
+                                                else { Color.white.opacity(0.08) }
+                                            }
+                                            .frame(width: 88, height: 58).clipShape(RoundedRectangle(cornerRadius: 8))
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                Text(episode.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                                                Text("Season \(episode.seasonNumber) • Episode \(episode.episodeNumber)\(episode.releaseDate.isEmpty ? "" : " • " + episode.releaseDate)")
+                                                    .font(.system(size: 10)).foregroundStyle(.cyan)
+                                                if !episode.description.isEmpty {
+                                                    Text(episode.description).font(.system(size: 10)).foregroundStyle(.white.opacity(0.6)).lineLimit(2)
+                                                }
+                                                if episode.playback.isEmpty || episode.playback == "00" {
+                                                    Text("COMING SOON").font(.system(size: 9, weight: .bold)).foregroundStyle(.orange)
+                                                }
+                                            }
+                                            Spacer(minLength: 0)
+                                            if !episode.playback.isEmpty && episode.playback != "00" {
+                                                Image(systemName: "play.circle.fill").font(.system(size: 22)).foregroundStyle(.cyan)
+                                            }
+                                        }
+                                        .padding(9)
+                                        .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 12))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(episode.playback.isEmpty || episode.playback == "00")
+                                }
+                            }
                         } else if !item.playback.isEmpty {
                             Button { showPlayer = true } label: {
                                 Label(item.kind == "live" ? "Watch Live" : "Play", systemImage: "play.fill")
@@ -376,6 +458,9 @@ struct ItemDetailView: View {
                 if let url = URL(string: item.pageURL) { SeriesPageView(url: url, title: item.title) }
             }
             .sheet(item: $selectedCollectionItem) { entry in ItemDetailView(item: entry) }
+            .fullScreenCover(item: $selectedEpisode) { episode in
+                CloudPlayerView(urlString: episode.playback, title: episode.title)
+            }
         }
         .preferredColorScheme(.dark)
     }
