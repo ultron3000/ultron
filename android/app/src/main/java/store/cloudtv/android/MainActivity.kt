@@ -451,7 +451,7 @@ class MainActivity:ComponentActivity(){
        selected.value!=null->DetailView(selected.value!!,episodes,{selected.value=null},{play(it)},{trailerPlaying.value=it})
        selectedCollection.value!=null->CollectionView(selectedCollection.value!!,collectionDetails[collectionKey(selectedCollection.value!!)]?:emptyList(),{selectedCollection.value=null},{open(it)})
        tab=="HOME"->HomeView(hero,heroIndex,{heroIndex=shuffleHero(heroPool.size,heroIndex)},{open(it)},{play(it)},{trailerPlaying.value=it},curated,sequels,studioFranchises,query)
-       tab=="DRIFT"||tab=="EXPLORE"->ExploreDriftScreen((movies+shows+live).filter{it.image.isNotBlank()}.distinctBy{it.id},catalogueRevision.intValue,{tab="HOME"},{play(it)})
+       tab=="DRIFT"||tab=="EXPLORE"->ExploreDriftScreen((movies+shows+live).filter{it.image.isNotBlank()}.distinctBy{it.id},catalogueRevision.intValue,{tab="HOME"},{if(it.type=="live")play(it) else open(it)})
        tab=="MOVIES"->CatalogueView("MOVIES",movies,query,{open(it)},{play(it)})
        tab=="SERIES"->CatalogueView("SERIES",shows,query,{open(it)},{play(it)})
        tab=="STUDIOS"->StudioView(studioFranchises,{open(it)},{play(it)})
@@ -545,92 +545,64 @@ class MainActivity:ComponentActivity(){
   }
  }
  @Composable private fun ExploreDriftScreen(pool:List<Media>,revision:Int,onBack:()->Unit,onSelect:(Media)->Unit){
-  Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF10243A),bg,Color(0xFF050A13)))).verticalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=10.dp)){
-   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-    IconButton(onClick=onBack){Icon(Icons.Default.ArrowBack,"Back",tint=cyan)}
-    Column(Modifier.weight(1f)){
-     Text("CLOUD TV · EXPLORE",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Black,letterSpacing=1.1.sp)
-     Text("Poster Drift",color=Color.White,fontSize=21.sp,fontWeight=FontWeight.Black)
+   var shuffleSeed by remember{mutableIntStateOf(0)}
+   Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF10243A),bg,Color(0xFF050A13)))).padding(horizontal=6.dp,vertical=4.dp)){
+    Row(Modifier.fillMaxWidth().height(38.dp),verticalAlignment=Alignment.CenterVertically){
+     IconButton(onClick=onBack,modifier=Modifier.size(36.dp)){Icon(Icons.Default.ArrowBack,"Back",tint=cyan)}
+     Text("EXPLORE",Modifier.weight(1f).padding(start=4.dp),color=Color.White,fontSize=14.sp,fontWeight=FontWeight.Black,letterSpacing=1.1.sp)
+     IconButton(onClick={shuffleSeed++},modifier=Modifier.size(36.dp)){Icon(Icons.Default.Shuffle,"Discover more posters",tint=cyan)}
     }
-    Text("LIVE SCAN",Modifier.clip(RoundedCornerShape(50)).background(Color(0x223FE4C2)).border(1.dp,Color(0x664FE8C5),RoundedCornerShape(50)).padding(horizontal=9.dp,vertical=6.dp),color=Color(0xFF80F0D0),fontSize=8.sp,fontWeight=FontWeight.Bold)
-   }
-   Text("Follow the drifting posters. Tap any title to open its matching Cloud TV player.",Modifier.padding(start=4.dp,bottom=10.dp),color=Color(0xFF9CB2C8),fontSize=10.sp,lineHeight=15.sp)
-   UniverseGame(pool=pool,revision=revision,enabled=true,onOpen=onSelect)
-   Text("MOVIES · SERIES · LIVE CHANNELS",Modifier.fillMaxWidth().padding(top=11.dp,bottom=4.dp),color=Color(0xFF8CAFC9),fontSize=8.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-  }
- }
- @Composable private fun UniverseGame(pool:List<Media>,revision:Int,enabled:Boolean,onOpen:(Media)->Unit){
-  var seed by remember{mutableIntStateOf(0)}
-  val picks=remember(seed,revision,pool.size){pool.filter{it.type=="movie"||it.type=="series"||it.type=="live"}.shuffled().take(10)}
-  var phase by remember{mutableFloatStateOf(0f)}
-  // Animate only while the drawer is open. The old infinite transition kept
-  // invalidating the entire poster field while hidden, wasting frames and GPU time.
-  LaunchedEffect(enabled){
-   while(enabled){
-    phase=(phase+0.0144f)%(Math.PI*2).toFloat()
-    delay(40)
+    UniverseGame(pool=pool,revision=revision+shuffleSeed,enabled=true,onOpen=onSelect,modifier=Modifier.fillMaxWidth().weight(1f))
    }
   }
-  val anchors=listOf(.15f to .14f,.50f to .10f,.84f to .16f,.16f to .43f,.50f to .40f,.84f to .46f,.15f to .73f,.50f to .70f,.84f to .76f,.50f to .79f)
-  Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.radialGradient(listOf(Color(0xFF193C59),Color(0xFF101B35),Color(0xFF050C18)))).border(1.dp,Color(0x5578DDF5),RoundedCornerShape(22.dp)).padding(10.dp)){
-   Row(verticalAlignment=Alignment.CenterVertically){
-    Column(Modifier.weight(1f)){
-     Text("DISCOVER",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Black,letterSpacing=1.2.sp)
-     Text("Pick your next watch",Modifier.padding(top=3.dp),color=Color.White,fontSize=15.sp,fontWeight=FontWeight.Black)
-    }
-    Column(horizontalAlignment=Alignment.End){
-     Text("${pool.size}",color=Color.White,fontSize=19.sp,fontWeight=FontWeight.Black)
-     Text("TITLES",color=Color(0xFF9CEFFF),fontSize=7.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
+  @Composable private fun UniverseGame(pool:List<Media>,revision:Int,enabled:Boolean,onOpen:(Media)->Unit,modifier:Modifier=Modifier){
+   val picks=remember(revision,pool.size){pool.filter{it.type=="movie"||it.type=="series"||it.type=="live"}.shuffled().take(16)}
+   var phase by remember{mutableFloatStateOf(0f)}
+   // Match app.html's 20fps animation cadence and stop motion when Explore is not visible.
+   LaunchedEffect(enabled){
+    while(enabled){
+     phase=(phase+0.025f)%(Math.PI*2).toFloat()
+     delay(50)
     }
    }
-   BoxWithConstraints(Modifier.fillMaxWidth().height(398.dp).clip(RoundedCornerShape(17.dp)).background(Color(0xFF040A15))){
-    val posterWidth=(maxWidth*.255f).coerceAtMost(76.dp)
+   val anchors=listOf(
+    .13f to .13f,.38f to .13f,.63f to .13f,.88f to .13f,
+    .13f to .38f,.38f to .38f,.63f to .38f,.88f to .38f,
+    .13f to .63f,.38f to .63f,.63f to .63f,.88f to .63f,
+    .13f to .88f,.38f to .88f,.63f to .88f,.88f to .88f
+   )
+   BoxWithConstraints(modifier.clip(RoundedCornerShape(17.dp)).background(Color(0xFF040A15))){
+    val posterWidth=(maxWidth*.225f).coerceAtMost(108.dp)
+    val posterHeight=posterWidth/.70f
     Canvas(Modifier.fillMaxSize()){
+     val center=Offset(size.width*.5f,size.height*.5f)
      val pts=anchors.map{(x,y)->Offset(size.width*x,size.height*y)}
      for(i in pts.indices)for(j in i+1 until pts.size){
       val dx=pts[i].x-pts[j].x;val dy=pts[i].y-pts[j].y
-      if(dx*dx+dy*dy<size.width*size.width*.20f)drawLine(Color(0x3376DFF8),pts[i],pts[j],strokeWidth=1.dp.toPx())
+      if(dx*dx+dy*dy<size.width*size.width*.12f)drawLine(Color(0x226FDDF5),pts[i],pts[j],strokeWidth=1.dp.toPx())
      }
-     for(i in 0 until 32){
+     for(i in 0 until 28){
       val x=((i*83)%991)/991f*size.width
       val y=((i*149)%997)/997f*size.height
-      val pulse=(.25f+.55f*sin(phase*1.15f+i*.73f)).coerceIn(.08f,.85f)
+      val pulse=(.22f+.48f*sin(phase*1.15f+i*.73f)).coerceIn(.08f,.75f)
       drawCircle(Color(0xFF8BEAFF).copy(alpha=pulse),radius=if(i%7==0)2.dp.toPx() else 1.dp.toPx(),center=Offset(x,y))
      }
-     val center=Offset(size.width*.5f,size.height*.5f)
-     drawCircle(Color(0x2255E9FF),radius=(72+sin(phase)*7).dp.toPx(),center=center,style=Stroke(width=1.dp.toPx()))
-     drawCircle(Color(0x1855E9FF),radius=112.dp.toPx(),center=center,style=Stroke(width=1.dp.toPx()))
+     drawCircle(Color(0x1855E9FF),radius=(minOf(size.width,size.height)*.25f)+sin(phase)*5.dp.toPx(),center=center,style=Stroke(width=1.dp.toPx()))
     }
     picks.forEachIndexed{index,item->
      val anchor=anchors[index]
      val driftX=(sin(phase+index*1.43f)*7f).dp
-     val driftY=(cos(phase*1.13f+index*1.17f)*8f).dp
-     val tilt=sin(phase*.8f+index)*2.2f
-     Column(Modifier.offset(x=maxWidth*anchor.first-posterWidth/2+driftX,y=398.dp*anchor.second-49.dp+driftY).width(posterWidth).graphicsLayer{rotationZ=tilt}.clickable{onOpen(item)}){
-      Box(Modifier.fillMaxWidth().aspectRatio(.69f).clip(RoundedCornerShape(9.dp)).background(Color(0xFF142B42)).border(1.dp,Color(0xAA8BEAFF),RoundedCornerShape(9.dp))){
-       AsyncImage(item.image,item.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
-       Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0x99030A16)))))
-       Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(19.dp).clip(RoundedCornerShape(50)).background(Color(0xD9081424)),contentAlignment=Alignment.Center){Icon(Icons.Default.PlayArrow,null,tint=cyan,modifier=Modifier.size(13.dp))}
-      }
-      Text(displayTitle(item.title),Modifier.fillMaxWidth().padding(top=4.dp,start=1.dp,end=1.dp),color=Color.White,fontSize=7.sp,fontWeight=FontWeight.Bold,maxLines=2,minLines=2,overflow=TextOverflow.Ellipsis,lineHeight=8.sp)
+     val driftY=(cos(phase*1.13f+index*1.17f)*7f).dp
+     val tilt=sin(phase*.8f+index)*1.8f
+     Box(Modifier.offset(x=maxWidth*anchor.first-posterWidth/2+driftX,y=maxHeight*anchor.second-posterHeight/2+driftY).width(posterWidth).aspectRatio(.70f).graphicsLayer{rotationZ=tilt}.clip(RoundedCornerShape(8.dp)).background(Color(0xFF142B42)).border(1.dp,Color(0x668BEAFF),RoundedCornerShape(8.dp)).clickable{onOpen(item)}){
+      AsyncImage(item.image,item.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+      Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0x33030A16),Color(0x66030A16)))))
      }
     }
-    if(picks.isEmpty())Box(Modifier.align(Alignment.Center).padding(20.dp),contentAlignment=Alignment.Center){Text("The universe is loading. Sync your library and return.",color=Color.LightGray,fontSize=11.sp)}
-    Box(Modifier.align(Alignment.BottomCenter).padding(bottom=7.dp).clip(RoundedCornerShape(50)).background(Color(0xDD071725)).border(1.dp,Color(0x6677DFF7),RoundedCornerShape(50)).padding(horizontal=10.dp,vertical=5.dp)){
-     Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(Color(0xFF65F2C1)));Spacer(Modifier.width(6.dp));Text("TAP A POSTER TO EXPLORE",color=Color(0xFFB8F5FF),fontSize=7.sp,fontWeight=FontWeight.Bold,letterSpacing=.6.sp)}
-    }
-   }
-   Row(Modifier.fillMaxWidth().padding(top=9.dp),verticalAlignment=Alignment.CenterVertically){
-    Column(Modifier.weight(1f)){
-     Text("FRESH PICKS",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Black,letterSpacing=.8.sp)
-    }
-    OutlinedButton(onClick={seed++},modifier=Modifier.height(34.dp),contentPadding=PaddingValues(horizontal=11.dp,vertical=0.dp),shape=RoundedCornerShape(11.dp),border=BorderStroke(1.dp,cyan.copy(.7f))){
-     Icon(Icons.Default.Refresh,null,tint=cyan,modifier=Modifier.size(14.dp));Spacer(Modifier.width(5.dp));Text("RESHUFFLE",color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)
-    }
+    if(picks.isEmpty())Box(Modifier.align(Alignment.Center),contentAlignment=Alignment.Center){Text("Sync catalogue",color=Color.LightGray,fontSize=11.sp)}
    }
   }
- }
- @Composable private fun DrawerAction(title:String,subtitle:String,icon:ImageVector,modifier:Modifier=Modifier,enabled:Boolean=true,onClick:()->Unit){
+  @Composable private fun DrawerAction(title:String,subtitle:String,icon:ImageVector,modifier:Modifier=Modifier,enabled:Boolean=true,onClick:()->Unit){
   Surface(onClick=onClick,enabled=enabled,modifier=modifier.height(62.dp),shape=RoundedCornerShape(13.dp),color=Color(0xFF14263B),border=BorderStroke(1.dp,Color(0x3378DDF5))){
    Row(Modifier.fillMaxSize().padding(horizontal=9.dp),verticalAlignment=Alignment.CenterVertically){
     Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF203D57)),contentAlignment=Alignment.Center){Icon(icon,null,tint=cyan,modifier=Modifier.size(17.dp))}
