@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.drawscope.Stroke
 import coil.request.ImageRequest
 import kotlin.math.sin
