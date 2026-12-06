@@ -18,7 +18,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.animation.core.*
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.drawscope.Stroke
+import coil.request.ImageRequest
 import kotlin.math.sin
 import kotlin.math.cos
 import androidx.compose.foundation.layout.*
@@ -74,6 +81,51 @@ private const val CLOUD_TV_LOGO="https://static.readdy.ai/image/0ece273271e400e4
 private const val UPDATE_FEED="https://raw.githubusercontent.com/ultron3000/ultron/main/android-update.json"
 
 data class Media(val id:String,val title:String,val type:String,val image:String,val description:String,val category:String,val badge:String,val year:String,val trailerId:String,val raw:JSONObject)
+
+private class VoronoiCellShape(private val points:List<Offset>):Shape{
+ override fun createOutline(size:Size,layoutDirection:LayoutDirection,density:androidx.compose.ui.unit.Density):Outline{
+  val path=Path()
+  if(points.isNotEmpty()){
+   path.moveTo(points[0].x*size.width,points[0].y*size.height)
+   for(i in 1 until points.size)path.lineTo(points[i].x*size.width,points[i].y*size.height)
+   path.close()
+  }
+  return Outline.Generic(path)
+ }
+}
+private fun voronoiCell(index:Int,seeds:List<Offset>):List<Offset>{
+ var polygon=listOf(Offset(0f,0f),Offset(1f,0f),Offset(1f,1f),Offset(0f,1f))
+ val a=seeds[index]
+ for(j in seeds.indices){
+  if(j==index||polygon.isEmpty())continue
+  val b=seeds[j]
+  val aa=2f*(b.x-a.x);val bb=2f*(b.y-a.y);val cc=b.x*b.x+b.y*b.y-a.x*a.x-a.y*a.y
+  val clipped=mutableListOf<Offset>()
+  for(k in polygon.indices){
+   val p=polygon[k];val q=polygon[(k+1)%polygon.size]
+   val fp=aa*p.x+bb*p.y-cc;val fq=aa*q.x+bb*q.y-cc
+   val pin=fp<=0f;val qin=fq<=0f
+   if(pin)clipped.add(p)
+   if(pin!=qin){
+    val t=fp/(fp-fq)
+    clipped.add(Offset(p.x+(q.x-p.x)*t,p.y+(q.y-p.y)*t))
+   }
+  }
+  polygon=clipped
+ }
+ return polygon
+}
+private fun pointInsidePolygon(x:Float,y:Float,polygon:List<Offset>):Boolean{
+ if(polygon.size<3)return false
+ var inside=false
+ var j=polygon.lastIndex
+ for(i in polygon.indices){
+  val a=polygon[i];val b=polygon[j]
+  if((a.y>y)!=(b.y>y)&&x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x)inside=!inside
+  j=i
+ }
+ return inside
+}
 
 class CatalogueRefreshWorker(context:android.content.Context,params:WorkerParameters):CoroutineWorker(context,params){
  override suspend fun doWork():Result=withContext(Dispatchers.IO){
@@ -384,6 +436,7 @@ class MainActivity:ComponentActivity(){
    buildList { addAll(trending); for(i in 0 until maxOf(series.size,films.size,seriesFallback.size)){if(i<series.size)add(series[i]);if(i<films.size)add(films[i]);if(i<seriesFallback.size)add(seriesFallback[i])} }.distinctBy{it.id}
   }
   val hero=heroPool.getOrNull(if(heroPool.isEmpty())0 else heroIndex%heroPool.size)
+  val explorePool=remember(catalogueRevision.intValue){(movies+shows+live+curated+sequels+studioFranchises+collectionDetails.values.flatten()).filter{it.image.isNotBlank()}.distinctBy{it.id}}
   LaunchedEffect(heroPool.size,tab){
    while(tab=="HOME"&&heroPool.size>1){delay(20000);heroIndex=(heroIndex+1)%heroPool.size}
   }
@@ -445,7 +498,7 @@ class MainActivity:ComponentActivity(){
        tab=="SERIES"->CatalogueView("SERIES",shows,query,{open(it)},{play(it)})
        tab=="STUDIOS"->StudioView(studioFranchises,{open(it)},{play(it)})
        tab=="LIVE"->CatalogueView("LIVE TV",live,query,{open(it)},{play(it)})
-       tab=="EXPLORE"->CatalogueView("EXPLORE · COMPLETE CLOUD TV LIBRARY",movies+shows+live+curated+sequels+studioFranchises,query,{open(it)},{play(it)})
+       tab=="EXPLORE"->ExploreVoronoiView(explorePool,catalogueRevision.intValue){item->if(item.type=="live")play(item)else open(item)}
        else->CatalogueView("SEARCH",movies+shows+live+curated+sequels+studioFranchises,query,{open(it)},{play(it)})
       }
      }
@@ -597,6 +650,70 @@ class MainActivity:ComponentActivity(){
    }
   }
  }
+
+ @Composable private fun ExploreVoronoiView(pool:List<Media>,revision:Int,onSelect:(Media)->Unit){
+  var shuffle by remember{mutableIntStateOf(0)}
+  var phase by remember{mutableFloatStateOf(0f)}
+  LaunchedEffect(revision){
+   while(true){phase=(phase+0.055f)%(Math.PI*2).toFloat();delay(55)}
+  }
+  BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal=10.dp,vertical=7.dp)){
+   val compact=maxWidth<500.dp
+   val picks=remember(shuffle,revision,pool.size,compact){pool.filter{it.image.isNotBlank()}.shuffled().take(if(compact)10 else 14)}
+   val anchors=listOf(
+    Offset(.16f,.15f),Offset(.50f,.12f),Offset(.84f,.16f),
+    Offset(.12f,.43f),Offset(.39f,.40f),Offset(.70f,.43f),Offset(.91f,.48f),
+    Offset(.17f,.75f),Offset(.49f,.73f),Offset(.83f,.76f),
+    Offset(.34f,.94f),Offset(.68f,.93f),Offset(.04f,.91f),Offset(.96f,.91f)
+   )
+   val seeds=remember(picks,phase){picks.indices.map{i->
+    val base=anchors[i%anchors.size]
+    Offset((base.x+sin(phase+i*1.37f)*.018f).coerceIn(.025f,.975f),(base.y+cos(phase*.86f+i*1.19f)*.026f).coerceIn(.025f,.975f))
+   }}
+   val polygons=remember(seeds){seeds.indices.map{voronoiCell(it,seeds)}}
+   Column(Modifier.fillMaxSize()){
+    Row(Modifier.fillMaxWidth().padding(start=3.dp,end=3.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
+     Column(Modifier.weight(1f)){
+      Text("THE CLOUD TV UNIVERSE",color=cyan,fontSize=9.sp,fontWeight=FontWeight.Black,letterSpacing=1.5.sp)
+      Text("Find your next watch",color=Color.White,fontSize=17.sp,fontWeight=FontWeight.ExtraBold)
+     }
+     Column(horizontalAlignment=Alignment.End){
+      Text(pool.size.toString(),color=Color.White,fontSize=18.sp,fontWeight=FontWeight.Black)
+      Text("POSTERS",color=Color(0xFF9CEFFF),fontSize=7.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
+     }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(19.dp)).background(Brush.radialGradient(listOf(Color(0xFF183B58),Color(0xFF09182A),Color(0xFF030914))))){
+     Box(Modifier.fillMaxSize().pointerInput(polygons,picks){detectTapGestures{tap->
+      val nx=(tap.x/size.width).coerceIn(0f,1f);val ny=(tap.y/size.height).coerceIn(0f,1f)
+      val hit=polygons.indexOfFirst{pointInsidePolygon(nx,ny,it)}
+      if(hit>=0&&hit<picks.size)onSelect(picks[hit])
+     }}){
+      picks.forEachIndexed{index,item->
+       val polygon=polygons.getOrNull(index).orEmpty()
+       val shape=remember(polygon){VoronoiCellShape(polygon)}
+       val request=remember(item.image){ImageRequest.Builder(this@MainActivity).data(item.image).size(360,520).crossfade(false).build()}
+       Box(Modifier.fillMaxSize().clip(shape).border(1.dp,Color(0x887BEAFF),shape)){
+        AsyncImage(model=request,contentDescription=item.title,modifier=Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x08030A16),Color(0xAA030A16)))))
+        Text(displayTitle(item.title),Modifier.offset(x=maxWidth*seeds[index].x-62.dp,y=maxHeight*seeds[index].y+18.dp).width(124.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xB8071424)).padding(horizontal=5.dp,vertical=4.dp),color=Color.White,fontSize=9.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis,lineHeight=10.sp)
+       }
+      }
+      if(picks.isEmpty())Box(Modifier.align(Alignment.Center).padding(20.dp),contentAlignment=Alignment.Center){Text("Your Cloud TV universe is syncing. Try again shortly.",color=Color.LightGray,fontSize=11.sp)}
+     }
+    }
+    Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically){
+     Column(Modifier.weight(1f)){
+      Text("MOVIES  ·  SERIES  ·  LIVE  ·  COLLECTIONS",color=Color(0xFF9AB2CC),fontSize=8.sp,fontWeight=FontWeight.Bold,letterSpacing=.55.sp)
+      Text("Tap any moving region to open its content",color=Color(0xFF6F879F),fontSize=8.sp)
+     }
+     OutlinedButton(onClick={shuffle++},modifier=Modifier.height(34.dp),contentPadding=PaddingValues(horizontal=11.dp,vertical=0.dp),shape=RoundedCornerShape(11.dp),border=BorderStroke(1.dp,cyan.copy(.7f))){
+      Icon(Icons.Default.Refresh,null,tint=cyan,modifier=Modifier.size(14.dp));Spacer(Modifier.width(5.dp));Text("DISCOVER MORE",color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)
+     }
+    }
+   }
+  }
+ }
+
  @Composable private fun DrawerAction(title:String,subtitle:String,icon:ImageVector,modifier:Modifier=Modifier,enabled:Boolean=true,onClick:()->Unit){
   Surface(onClick=onClick,enabled=enabled,modifier=modifier.height(62.dp),shape=RoundedCornerShape(13.dp),color=Color(0xFF14263B),border=BorderStroke(1.dp,Color(0x3378DDF5))){
    Row(Modifier.fillMaxSize().padding(horizontal=9.dp),verticalAlignment=Alignment.CenterVertically){
