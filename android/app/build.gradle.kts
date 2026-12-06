@@ -16,6 +16,7 @@ android {
         versionCode = 64
         versionName = "3.1.4"
         // Keep the Android app player isolated from the website catalogue/player UI.
+        // Build 64 uses a version-specific download URL to prevent stale APK caching.
     }
 
     buildTypes {
