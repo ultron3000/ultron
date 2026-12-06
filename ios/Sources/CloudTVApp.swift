@@ -250,7 +250,7 @@ struct PosterCard: View {
 
 struct ItemDetailView: View {
     let item: CloudItem
-    @Environment(\\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: CatalogueStore
     @State private var showPlayer = false
     @State private var showSeriesPage = false
@@ -324,7 +324,7 @@ struct ItemDetailView: View {
 struct SeriesPageView: View {
     let url: URL
     let title: String
-    @Environment(\\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
             ProviderWebView(url: url).background(.black)
