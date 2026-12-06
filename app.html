@@ -39,6 +39,7 @@ h1 span{background:linear-gradient(100deg,#fff 4%,#8cefff 42%,#9baeff 76%,#ffbd8
 .universe-canvas{display:block;width:100%;height:clamp(370px,42vw,470px);touch-action:pan-y;cursor:pointer}
 .universe-overlay{position:absolute;left:14px;right:14px;bottom:12px;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:10px;color:#b4c8dc;font-size:9px;letter-spacing:.08em;pointer-events:none;text-shadow:0 2px 8px #000}
 .universe-live{display:inline-flex;align-items:center;gap:7px}.universe-live:before{content:"";width:6px;height:6px;border-radius:50%;background:#64f2cb;box-shadow:0 0 12px #64f2cb}
+.universe-open{border:1px solid rgba(85,234,255,.35);border-radius:999px;padding:8px 12px;background:rgba(5,15,28,.78);color:#c9f9ff;font-size:10px;font-weight:850;letter-spacing:0;pointer-events:auto;cursor:pointer;transition:transform .2s,border-color .2s,background .2s}.universe-open:hover{transform:translateY(-2px);border-color:rgba(85,234,255,.75);background:rgba(12,43,61,.92)}
 .section{padding:45px 0}.section-head{text-align:center;max-width:740px;margin:0 auto 25px}.kicker{color:#8cefff;font-size:10px;font-weight:900;letter-spacing:.2em;text-transform:uppercase}
 h2{font-size:clamp(25px,3.7vw,40px);line-height:1.1;letter-spacing:-.05em;margin:9px 0}.section-head p{color:var(--muted);font-size:13px;line-height:1.7;margin:9px auto 0}
 .download-panel{display:grid;grid-template-columns:1fr auto;gap:24px;align-items:center;padding:27px 30px;border:1px solid rgba(85,234,255,.24);border-radius:23px;background:radial-gradient(ellipse at 0 0,rgba(45,176,205,.17),transparent 55%),linear-gradient(120deg,rgba(17,43,61,.92),rgba(10,20,37,.96));box-shadow:0 24px 65px rgba(0,0,0,.25)}
@@ -70,7 +71,7 @@ footer{border-top:1px solid var(--line);padding:22px 0 32px;color:#6f829a;font-s
   <div class="hero-actions"><a class="btn" data-download href="https://github.com/ultron3000/ultron/releases/download/cloudtv-android-latest/app-debug.apk">↓ Get Cloud TV for Android</a><a class="btn secondary" href="#install">How to install&nbsp; ↓</a></div>
   <div class="versionline">CURRENT APP BUILD · <strong id="app-version">Checking latest version…</strong> <span id="app-updated"></span></div>
  </div>
- <div class="preview" aria-label="Live Cloud TV poster universe sneak peek"><div class="universe-frame"><canvas id="movieUniverse" class="universe-canvas" aria-label="Live field of movie and series posters"></canvas><div class="universe-overlay"><span class="universe-live" id="universeStatus">Connecting to the live catalogue</span><span>LIVE POSTER UNIVERSE · TAP TO EXPLORE</span></div></div></div>
+ <div class="preview" aria-label="Live Cloud TV poster universe sneak peek"><div class="universe-frame"><canvas id="movieUniverse" class="universe-canvas" aria-label="Live field of movie and series posters"></canvas><div class="universe-overlay"><span class="universe-live" id="universeStatus">Connecting to the live catalogue</span><button class="universe-open" id="universeShuffle" type="button">↻ Discover more</button></div></div></div>
 </section>
 
 <section class="shell section" id="download">
@@ -186,6 +187,8 @@ footer{border-top:1px solid var(--line);padding:22px 0 32px;color:#6f829a;font-s
    }catch(error){if(status)status.textContent='CATALOGUE PREVIEW · RETRYING CONNECTION';console.warn('Catalogue sync unavailable; retaining current posters.',error);}
    finally{loading=false;}
  }
+ const shuffle=document.getElementById('universeShuffle');
+ if(shuffle)shuffle.addEventListener('click',()=>{makeNodes(false);if(status)status.textContent='A fresh selection from the live catalogue';});
  canvas.addEventListener('pointermove',e=>{const r=canvas.getBoundingClientRect();pointer={x:e.clientX-r.left,y:e.clientY-r.top};hovered=nearest(pointer.x,pointer.y);canvas.style.cursor=hovered>=0?'pointer':'crosshair';},{passive:true});
  canvas.addEventListener('pointerleave',()=>{pointer={x:-9999,y:-9999};hovered=-1;});
  canvas.addEventListener('click',e=>{const r=canvas.getBoundingClientRect(),i=nearest(e.clientX-r.left,e.clientY-r.top);if(i>=0&&nodes[i])location.href=nodes[i].record.url;});
