@@ -394,7 +394,6 @@ class MainActivity:ComponentActivity(){
       UniverseGame(
        pool=(movies+shows).filter{it.image.isNotBlank()}.distinctBy{it.id},
        revision=catalogueRevision.intValue,
-       enabled=drawerState.isOpen,
        onOpen={item->open(item);drawerScope.launch{drawerState.close()}}
       )
       Spacer(Modifier.height(10.dp))
@@ -427,7 +426,7 @@ class MainActivity:ComponentActivity(){
     Column(Modifier.fillMaxSize().statusBarsPadding()){
      Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
       IconButton(onClick={drawerScope.launch{drawerState.open()}}){Icon(Icons.Default.Menu,"Open menu",tint=cyan)}
-      AsyncImage(CLOUD_TV_LOGO,"Cloud TV logo",Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Fit)
+      AsyncImage(CLOUD_TV_LOGO,"Cloud TV logo",Modifier.size(42.dp).clip(androidx.compose.foundation.shape.CircleShape),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
       Column(Modifier.weight(1f).padding(start=8.dp).clickable{tab="HOME"}){Text("CLOUD TV",fontSize=19.sp,fontWeight=FontWeight.Black,color=Color.White,letterSpacing=1.5.sp);Text("NEXUS  /  STREAMING MULTIVERSE",fontSize=7.sp,color=cyan,letterSpacing=1.sp)}
       IconButton(onClick={refreshCatalogue(true)},enabled=!syncing.value){if(syncing.value)CircularProgressIndicator(Modifier.size(19.dp),strokeWidth=2.dp,color=cyan) else Icon(Icons.Default.Sync,"Sync repository",tint=cyan)}
      }
@@ -446,7 +445,7 @@ class MainActivity:ComponentActivity(){
        tab=="SERIES"->CatalogueView("SERIES",shows,query,{open(it)},{play(it)})
        tab=="STUDIOS"->StudioView(studioFranchises,{open(it)},{play(it)})
        tab=="LIVE"->CatalogueView("LIVE TV",live,query,{open(it)},{play(it)})
-       tab=="EXPLORE"->ExploreDriftScreen((movies+shows).filter{it.image.isNotBlank()}.distinctBy{it.id},{tab="HOME"},{item->open(item)})
+       tab=="EXPLORE"->CatalogueView("EXPLORE · COMPLETE CLOUD TV LIBRARY",movies+shows+live+curated+sequels+studioFranchises,query,{open(it)},{play(it)})
        else->CatalogueView("SEARCH",movies+shows+live+curated+sequels+studioFranchises,query,{open(it)},{play(it)})
       }
      }
@@ -534,58 +533,11 @@ class MainActivity:ComponentActivity(){
    LazyVerticalGrid(columns=GridCells.Adaptive(104.dp),modifier=Modifier.weight(1f),contentPadding=PaddingValues(10.dp),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){items(filtered,key={it.id}){MediaCard(it,grid=true){if(it.type=="live")onPlay(it)else onOpen(it)}}}
   }
  }
- @Composable private fun ExploreDriftScreen(pool:List<Media>,onBack:()->Unit,onSelect:(Media)->Unit){
-  val latestPool by rememberUpdatedState(pool)
-  val latestSelect by rememberUpdatedState(onSelect)
-  Column(Modifier.fillMaxSize().background(Color(0xFF050B17))){
-   Row(Modifier.fillMaxWidth().height(42.dp).background(Color(0xFF080F1D)).padding(horizontal=7.dp),verticalAlignment=Alignment.CenterVertically){
-    IconButton(onClick=onBack,modifier=Modifier.size(38.dp)){Icon(Icons.Default.ArrowBack,"Back",tint=cyan)}
-    Text("EXPLORE",Modifier.weight(1f).padding(start=5.dp),color=Color.White,fontSize=13.sp,fontWeight=FontWeight.Black,letterSpacing=1.1.sp)
-   }
-   AndroidView(
-    modifier=Modifier.weight(1f).fillMaxWidth(),
-    factory={ctx->
-     WebView(ctx).apply{
-      setBackgroundColor(android.graphics.Color.rgb(5,11,23))
-      settings.javaScriptEnabled=true
-      settings.domStorageEnabled=true
-      settings.loadsImagesAutomatically=true
-      settings.blockNetworkImage=false
-      settings.cacheMode=WebSettings.LOAD_DEFAULT
-      settings.setSupportMultipleWindows(false)
-      webChromeClient=WebChromeClient()
-      webViewClient=object:WebViewClient(){
-       override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest?):Boolean{
-        val target=request?.url?:return true
-        if(target.scheme=="cloudtv"&&target.host=="open"){
-         val key=Uri.decode(target.lastPathSegment.orEmpty())
-         val item=latestPool.firstOrNull{it.id==key||it.title==key}
-         if(item!=null)latestSelect(item)
-         return true
-        }
-        return target.scheme!="https"&&target.scheme!="http"
-       }
-      }
-      val page=ctx.assets.open("explore-universe.html").bufferedReader().use{it.readText()}
-      loadDataWithBaseURL("https://cloudtv.store/",page,"text/html","UTF-8",null)
-     }
-    },
-    onRelease={web->web.stopLoading();web.loadUrl("about:blank");web.destroy()}
-   )
-  }
- }
- @Composable private fun UniverseGame(pool:List<Media>,revision:Int,enabled:Boolean,onOpen:(Media)->Unit){
+ @Composable private fun UniverseGame(pool:List<Media>,revision:Int,onOpen:(Media)->Unit){
   var seed by remember{mutableIntStateOf(0)}
   val picks=remember(seed,revision,pool.size){pool.filter{it.type=="movie"||it.type=="series"}.shuffled().take(10)}
-  var phase by remember{mutableFloatStateOf(0f)}
-  // Animate only while the drawer is open. The old infinite transition kept
-  // invalidating the entire poster field while hidden, wasting frames and GPU time.
-  LaunchedEffect(enabled){
-   while(enabled){
-    phase=(phase+0.0144f)%(Math.PI*2).toFloat()
-    delay(33)
-   }
-  }
+  val transition=rememberInfiniteTransition(label="poster-galaxy")
+  val phase by transition.animateFloat(initialValue=0f,targetValue=(Math.PI*2).toFloat(),animationSpec=infiniteRepeatable(animation=tween(14500,easing=LinearEasing),repeatMode=RepeatMode.Restart),label="galaxy-drift")
   val anchors=listOf(.15f to .14f,.50f to .10f,.84f to .16f,.16f to .43f,.50f to .40f,.84f to .46f,.15f to .73f,.50f to .70f,.84f to .76f,.50f to .79f)
   Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.radialGradient(listOf(Color(0xFF193C59),Color(0xFF101B35),Color(0xFF050C18)))).border(1.dp,Color(0x5578DDF5),RoundedCornerShape(22.dp)).padding(10.dp)){
    Row(verticalAlignment=Alignment.CenterVertically){
@@ -606,7 +558,7 @@ class MainActivity:ComponentActivity(){
       val dx=pts[i].x-pts[j].x;val dy=pts[i].y-pts[j].y
       if(dx*dx+dy*dy<size.width*size.width*.20f)drawLine(Color(0x3376DFF8),pts[i],pts[j],strokeWidth=1.dp.toPx())
      }
-     for(i in 0 until 32){
+     for(i in 0 until 58){
       val x=((i*83)%991)/991f*size.width
       val y=((i*149)%997)/997f*size.height
       val pulse=(.25f+.55f*sin(phase*1.15f+i*.73f)).coerceIn(.08f,.85f)
@@ -804,14 +756,9 @@ class MainActivity:ComponentActivity(){
     JSONObject().put("mode","movie").put("item",raw).put("index",0).put("list",JSONArray().put(raw)).toString()
    }
   }
-  // Live channels must use the website's canonical tv.html player and its
-  // channels2.json lookup. The separate app player is the VOD shell and is not
-  // the correct destination for a live-channel catalogue tap.
-  if(liveMode){
-   AppTvSurface(m.title,Modifier.fillMaxSize(),close)
-  }else{
-   AppPlayerSurface(payload,Modifier.fillMaxSize(),close,"player.html")
-  }
+  // Keep live channels on their dedicated, low-latency player. Movies and episodes use player.html.
+  // Both surfaces remain inside the Android app; live playback does not load tv.html.
+  AppPlayerSurface(payload,Modifier.fillMaxSize(),close,if(liveMode)"live-player.html" else "player.html")
  }
  private fun prepareEmbeddedPlayerHtml(ctx:Context,assetName:String):String{
   // The app player does not need website analytics. Its deferred network request
@@ -1114,9 +1061,7 @@ body{display:flex;align-items:center;justify-content:center}
      loadDataWithBaseURL("https://cloudtv.store/",providerEmbedHtml(directUrl),"text/html","UTF-8",null)
     }else{
      val playerHtml=prepareEmbeddedPlayerHtml(ctx,assetName)
-     // Use the site root as the WebView base. A movies.html base made the
-     // dedicated live player inherit a VOD page URL during native handoff.
-     loadDataWithBaseURL("https://cloudtv.store/",playerHtml,"text/html","UTF-8",null)
+     loadDataWithBaseURL("https://cloudtv.store/movies.html",playerHtml,"text/html","UTF-8",null)
     }
    }
   },onRelease={it.stopLoading();it.loadUrl("about:blank");it.destroy()})
