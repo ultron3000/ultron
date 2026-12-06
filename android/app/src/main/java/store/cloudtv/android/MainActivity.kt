@@ -257,13 +257,22 @@ class MainActivity:ComponentActivity(){
  }
  private fun play(m:Media){
   if(m.type=="series"){
-   val first=episodes.sortedWith(compareBy<Media>{it.raw.optInt("season",1)}.thenBy{it.raw.optInt("episode",0)}).firstOrNull{val candidate=resolveSource(it.raw);candidate.isNotBlank()&&candidate!="00"}
+   // Resolve this series' own first playable episode so Explore Drift works
+   // without requiring the user to open its detail screen first.
+   val url=m.raw.optString("url",m.raw.optString("href"))
+   val slug=url.substringBefore("?").substringAfterLast("/").substringBeforeLast(".html").substringBeforeLast(".htm")
+   val detail=catalogue.optJSONObject("seriesDetails")?.optJSONObject(slug)
+   val arr=detail?.optJSONArray("items")
+   val fromCatalogue=if(arr!=null)(0 until arr.length()).mapNotNull{i->arr.optJSONObject(i)?.let{toMedia(it,"episode",i)}}else emptyList()
+   val candidates=(fromCatalogue+episodes).distinctBy{it.id}
+   val first=candidates.sortedWith(compareBy<Media>{it.raw.optInt("season",1)}.thenBy{it.raw.optInt("episode",0)}).firstOrNull{val candidate=resolveSource(it.raw);candidate.isNotBlank()&&candidate!="00"}
    if(first!=null){play(first);return}
-   status.value="No episodes are listed for "+displayTitle(m.title);return
+   status.value="No released episodes are listed for "+displayTitle(m.title);return
   }
-  val src=resolveSource(m.raw)
-  if(src.isBlank()||src=="00"){status.value="No released playable source is listed for "+m.title;return}
-  webUrl.value=src
+  // tv.html resolves live channels by exact title from channels2.json.
+  val src=if(m.type=="live")"" else resolveSource(m.raw)
+  if(m.type!="live"&&(src.isBlank()||src=="00")){status.value="No released playable source is listed for "+m.title;return}
+  webUrl.value=src.ifBlank{null}
   webConfig.value=m.raw
   playing.value=m
  }
@@ -399,7 +408,7 @@ class MainActivity:ComponentActivity(){
       )
       Spacer(Modifier.height(10.dp))
       Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-       DrawerAction("EXPLORE","Browse everything",Icons.Default.Explore,Modifier.weight(1f)){tab="EXPLORE";selected.value=null;selectedCollection.value=null;query="";drawerScope.launch{drawerState.close()}}
+       DrawerAction("EXPLORE","Enter poster drift",Icons.Default.Explore,Modifier.weight(1f)){tab="DRIFT";selected.value=null;selectedCollection.value=null;query="";drawerScope.launch{drawerState.close()}}
        DrawerAction("WEBSITE","Open cloudtv.store",Icons.Default.Language,Modifier.weight(1f)){startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://cloudtv.store")))}
       }
       Spacer(Modifier.height(8.dp))
@@ -442,6 +451,7 @@ class MainActivity:ComponentActivity(){
        selected.value!=null->DetailView(selected.value!!,episodes,{selected.value=null},{play(it)},{trailerPlaying.value=it})
        selectedCollection.value!=null->CollectionView(selectedCollection.value!!,collectionDetails[collectionKey(selectedCollection.value!!)]?:emptyList(),{selectedCollection.value=null},{open(it)})
        tab=="HOME"->HomeView(hero,heroIndex,{heroIndex=shuffleHero(heroPool.size,heroIndex)},{open(it)},{play(it)},{trailerPlaying.value=it},curated,sequels,studioFranchises,query)
+       tab=="DRIFT"->ExploreDriftScreen((movies+shows+live).filter{it.image.isNotBlank()}.distinctBy{it.id},catalogueRevision.intValue,{tab="HOME"},{play(it)})
        tab=="MOVIES"->CatalogueView("MOVIES",movies,query,{open(it)},{play(it)})
        tab=="SERIES"->CatalogueView("SERIES",shows,query,{open(it)},{play(it)})
        tab=="STUDIOS"->StudioView(studioFranchises,{open(it)},{play(it)})
@@ -534,16 +544,31 @@ class MainActivity:ComponentActivity(){
    LazyVerticalGrid(columns=GridCells.Adaptive(104.dp),modifier=Modifier.weight(1f),contentPadding=PaddingValues(10.dp),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){items(filtered,key={it.id}){MediaCard(it,grid=true){if(it.type=="live")onPlay(it)else onOpen(it)}}}
   }
  }
+ @Composable private fun ExploreDriftScreen(pool:List<Media>,revision:Int,onBack:()->Unit,onSelect:(Media)->Unit){
+  Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF10243A),bg,Color(0xFF050A13)))).verticalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=10.dp)){
+   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+    IconButton(onClick=onBack){Icon(Icons.Default.ArrowBack,"Back",tint=cyan)}
+    Column(Modifier.weight(1f)){
+     Text("CLOUD TV · EXPLORE",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Black,letterSpacing=1.1.sp)
+     Text("Poster Drift",color=Color.White,fontSize=21.sp,fontWeight=FontWeight.Black)
+    }
+    Text("LIVE SCAN",Modifier.clip(RoundedCornerShape(50)).background(Color(0x223FE4C2)).border(1.dp,Color(0x664FE8C5),RoundedCornerShape(50)).padding(horizontal=9.dp,vertical=6.dp),color=Color(0xFF80F0D0),fontSize=8.sp,fontWeight=FontWeight.Bold)
+   }
+   Text("Follow the drifting posters. Tap any title to open its matching Cloud TV player.",Modifier.padding(start=4.dp,bottom=10.dp),color=Color(0xFF9CB2C8),fontSize=10.sp,lineHeight=15.sp)
+   UniverseGame(pool=pool,revision=revision,enabled=true,onOpen=onSelect)
+   Text("MOVIES · SERIES · LIVE CHANNELS",Modifier.fillMaxWidth().padding(top=11.dp,bottom=4.dp),color=Color(0xFF8CAFC9),fontSize=8.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+  }
+ }
  @Composable private fun UniverseGame(pool:List<Media>,revision:Int,enabled:Boolean,onOpen:(Media)->Unit){
   var seed by remember{mutableIntStateOf(0)}
-  val picks=remember(seed,revision,pool.size){pool.filter{it.type=="movie"||it.type=="series"}.shuffled().take(10)}
+  val picks=remember(seed,revision,pool.size){pool.filter{it.type=="movie"||it.type=="series"||it.type=="live"}.shuffled().take(10)}
   var phase by remember{mutableFloatStateOf(0f)}
   // Animate only while the drawer is open. The old infinite transition kept
   // invalidating the entire poster field while hidden, wasting frames and GPU time.
   LaunchedEffect(enabled){
    while(enabled){
     phase=(phase+0.0144f)%(Math.PI*2).toFloat()
-    delay(33)
+    delay(40)
    }
   }
   val anchors=listOf(.15f to .14f,.50f to .10f,.84f to .16f,.16f to .43f,.50f to .40f,.84f to .46f,.15f to .73f,.50f to .70f,.84f to .76f,.50f to .79f)
