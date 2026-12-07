@@ -191,7 +191,19 @@ footer{border-top:1px solid var(--line);padding:22px 0 32px;color:#6f829a;font-s
  if(shuffle)shuffle.addEventListener('click',()=>{makeNodes(false);if(status)status.textContent='A fresh selection from the live catalogue';});
  canvas.addEventListener('pointermove',e=>{const r=canvas.getBoundingClientRect();pointer={x:e.clientX-r.left,y:e.clientY-r.top};hovered=nearest(pointer.x,pointer.y);canvas.style.cursor=hovered>=0?'pointer':'crosshair';},{passive:true});
  canvas.addEventListener('pointerleave',()=>{pointer={x:-9999,y:-9999};hovered=-1;});
- canvas.addEventListener('click',e=>{const r=canvas.getBoundingClientRect(),i=nearest(e.clientX-r.left,e.clientY-r.top);if(i>=0&&nodes[i])location.href=nodes[i].record.url;});
+ function openCatalogueRecord(record){
+   if(!record)return;
+   if(record.type==='live'){
+     const title=record.title||'';
+     if(!title)return;
+     const player=new URL('tv.html',document.baseURI);
+     try{sessionStorage.setItem('ultronPendingChannelTitle',title);location.assign(player.href);}
+     catch(_){player.searchParams.set('channel',title);location.assign(player.href);}
+     return;
+   }
+   if(record.url)location.assign(new URL(record.url,document.baseURI).href);
+  }
+  canvas.addEventListener('click',e=>{const r=canvas.getBoundingClientRect(),i=nearest(e.clientX-r.left,e.clientY-r.top);if(i>=0&&nodes[i])openCatalogueRecord(nodes[i].record);});
  window.addEventListener('resize',resize,{passive:true});
  new ResizeObserver(resize).observe(canvas);
  document.addEventListener('visibilitychange',()=>{visible=document.visibilityState==='visible';if(visible){syncCatalogue();draw();}});
