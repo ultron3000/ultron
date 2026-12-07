@@ -3,7 +3,6 @@ package store.cloudtv.android
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import com.google.firebase.analytics.FirebaseAnalytics
 
@@ -18,12 +17,12 @@ class CloudTvNotificationClickReceiver : BroadcastReceiver() {
                 putString("content_id", contentId)
             })
         }
-        val link = intent.getStringExtra(EXTRA_LINK)
-        val destination = if (!link.isNullOrBlank() && link.startsWith("https://")) {
-            Intent(Intent.ACTION_VIEW, Uri.parse(link))
-        } else {
-            Intent(context, MainActivity::class.java)
-        }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val destination = Intent(context, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(EXTRA_CONTENT_ID, contentId)
+            putExtra(EXTRA_CAMPAIGN_ID, campaignId)
+            putExtra(EXTRA_LINK, intent.getStringExtra(EXTRA_LINK).orEmpty())
+        }
         runCatching { context.startActivity(destination) }
     }
 
