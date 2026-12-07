@@ -72,7 +72,7 @@ button.secondary{background:#26364c;color:#e8f1ff}button:disabled{opacity:.5;cur
 <script src="firebase-config.js"></script>
 <script>
 (() => {
- const $=id=>document.getElementById(id);
+ const API_BASE="https://cloudtv-stats.jarfri3000.workers.dev";\n const $=id=>document.getElementById(id);
  const status=(id,msg)=>$(id).textContent=msg;
  let auth=null;
  if(!window.CLOUDTV_FIREBASE_CONFIG || window.CLOUDTV_FIREBASE_CONFIG.apiKey==="REPLACE_ME"){
@@ -98,25 +98,25 @@ button.secondary{background:#26364c;color:#e8f1ff}button:disabled{opacity:.5;cur
  async function api(path,options={}){
    const user=auth.currentUser;if(!user)throw new Error("Please sign in again.");
    const token=await user.getIdToken();
-   const response=await fetch(path,{...options,headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json",...(options.headers||{})}});
+   const response=await fetch(API_BASE+path,{...options,headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json",...(options.headers||{})}});
    const data=await response.json();if(!response.ok)throw new Error(data.error||"Request failed");return data;
  }
  $("sendBtn").onclick=async()=>{
    $("sendBtn").disabled=true;status("sendStatus","Preparing and sending…");
    try{
-     const result=await api("/api/sendCampaign",{method:"POST",body:JSON.stringify({
+     const result=await api("/api/notifications/send",{method:"POST",body:JSON.stringify({
        title:$("title").value.trim(),body:$("body").value.trim(),
        destination:$("destination").value.trim(),contentId:$("contentId").value.trim(),
        imageUrl:$("imageUrl").value.trim()
      })});
-     status("sendStatus","Sent successfully. Tracked campaign link: "+result.trackingUrl);
+     status("sendStatus","FCM accepted the notification request. Tracked campaign link: "+result.trackingUrl);
      $("body").value="";await loadCampaigns();
    }catch(e){status("sendStatus",e.message);}
    finally{$("sendBtn").disabled=false;}
  };
  async function loadCampaigns(){
    try{
-     const data=await api("/api/listCampaigns");
+     const data=await api("/api/notifications/list");
      $("campaigns").innerHTML="";
      if(!data.campaigns.length){$("campaigns").textContent="No campaigns yet.";return;}
      data.campaigns.forEach(c=>{
@@ -124,7 +124,7 @@ button.secondary{background:#26364c;color:#e8f1ff}button:disabled{opacity:.5;cur
        const title=document.createElement("strong");title.textContent=c.title+" · "+c.status;
        const body=document.createElement("div");body.className="hint";body.textContent=c.body||"";
        const metrics=document.createElement("div");metrics.className="metrics";
-       metrics.textContent="Sent: "+c.sent+" · Clicks: "+c.clickCount+" · Unique visitors: "+c.uniqueClickCount;
+       metrics.textContent="FCM accepted: "+(c.fcmAccepted ? "Yes" : "No")+" · Clicks: "+c.clickCount+" · Unique visitors: "+c.uniqueClickCount;
        el.append(title,body,metrics);$("campaigns").append(el);
      });
    }catch(e){$("campaigns").textContent=e.message;}
