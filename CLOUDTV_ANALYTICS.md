@@ -42,4 +42,4 @@ The Worker and D1 use Cloudflare Free-plan allowances. Cloudflare Workers AI use
 - Worker deploys automatically when `cloudflare-stats/**` or its deployment workflow changes on `main`.
 - Worker cron runs daily at 00:17 UTC.
 - The app dashboard refreshes every 30 seconds.
-- Foreground Android heartbeat interval is 60 seconds.
+- Foreground Android heartbeat interval is four minutes; the Worker throttles D1 activity updates to stay within free-tier write allowances.
