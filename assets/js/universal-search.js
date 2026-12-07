@@ -124,7 +124,7 @@
     }
     found.slice(0, MAX_RENDER_RESULTS).forEach(({record}, index) => {
       const link = document.createElement("a");
-      link.className = "us-card"; link.href = record.url || "#"; link.dataset.index = String(index);
+      link.className = "us-card"; link.href = record.url || "#"; link.dataset.index = String(index); link.dataset.type = record.type || ""; if (record.type === "live") link.dataset.channelTitle = record.title;
       if (record.image) {
         const img = document.createElement("img"); img.src = record.image; img.alt = record.title + " poster"; img.loading = "lazy"; img.decoding = "async"; img.onerror = () => { const fallback = document.createElement("div"); fallback.className = "us-noimg"; fallback.textContent = record.type === "live" ? "◉" : "▶"; img.replaceWith(fallback); }; link.appendChild(img);
       } else {
@@ -160,6 +160,23 @@
         cards[state.active].focus();
       }
     });
+  });
+  // Live-channel results must always open the TV player, never the generic movie route.
+  // Pass the selected title through the same session handoff used by tv.html so its
+  // modal player opens without adding a channel query to the address bar.
+  results.addEventListener("click", event => {
+    const card = event.target.closest("a.us-card");
+    if (!card || card.dataset.type !== "live") return;
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const channelTitle = card.dataset.channelTitle;
+    if (!channelTitle) return;
+    event.preventDefault();
+    try {
+      sessionStorage.setItem("ultronPendingChannelTitle", channelTitle);
+      window.location.assign(new URL("tv.html", document.baseURI).href);
+    } catch (_) {
+      window.location.assign(new URL("tv.html?channel=" + encodeURIComponent(channelTitle), document.baseURI).href);
+    }
   });
   root.querySelector("#usClose").addEventListener("click", close);
   root.querySelectorAll(".us-filter").forEach(button => button.addEventListener("click", () => {
