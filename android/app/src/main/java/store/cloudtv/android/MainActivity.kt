@@ -651,35 +651,56 @@ class MainActivity:ComponentActivity(){
   }
  }
  @Composable private fun UniverseGame(pool:List<Media>,revision:Int,active:Boolean,onOpen:(Media)->Unit){
-  val picks=remember(revision,pool.size){pool.filter{it.type=="movie"||it.type=="series"}.shuffled().take(3)}
-  Column(
-   Modifier.fillMaxWidth()
-    .clip(RoundedCornerShape(12.dp))
-    .background(Color(0xFF101D32))
-    .border(1.dp,Color(0x5578DDF5),RoundedCornerShape(12.dp))
-    .padding(8.dp),
-   verticalArrangement=Arrangement.spacedBy(6.dp)
-  ){
+  var seed by remember{mutableIntStateOf(0)}
+  val picks=remember(seed,revision,pool.size){pool.filter{it.type=="movie"||it.type=="series"}.shuffled().take(6)}
+  val phase=remember{Animatable(0f)}
+  LaunchedEffect(active){
+   if(active)while(true){
+    phase.animateTo((Math.PI*2).toFloat(),animationSpec=tween(14500,easing=LinearEasing))
+    phase.snapTo(0f)
+   }else phase.snapTo(0f)
+  }
+  val angle=phase.value
+  val anchors=listOf(.17f to .18f,.50f to .13f,.83f to .18f,.17f to .58f,.50f to .54f,.83f to .58f)
+  Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brush.radialGradient(listOf(Color(0xFF193C59),Color(0xFF101B35),Color(0xFF050C18)))).border(1.dp,Color(0x5578DDF5),RoundedCornerShape(16.dp)).padding(7.dp)){
    Row(verticalAlignment=Alignment.CenterVertically){
-    Text("DISCOVER",Modifier.weight(1f),color=cyan,fontSize=10.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=.8.sp)
+    Text("DISCOVER",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Black,letterSpacing=1.sp,modifier=Modifier.weight(1f))
     Text("${pool.size} TITLES",color=Color(0xFF9CEFFF),fontSize=8.sp,fontWeight=FontWeight.Bold)
+    Spacer(Modifier.width(7.dp))
+    OutlinedButton(onClick={seed++},modifier=Modifier.height(27.dp),contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp),shape=RoundedCornerShape(8.dp),border=BorderStroke(1.dp,cyan.copy(.65f))){
+     Icon(Icons.Default.Refresh,null,tint=cyan,modifier=Modifier.size(12.dp));Spacer(Modifier.width(3.dp));Text("SHUFFLE",color=Color.White,fontSize=7.sp,fontWeight=FontWeight.Bold)
+    }
    }
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-    picks.forEach{item->
-     Row(
-      Modifier.weight(1f).height(54.dp)
-       .clip(RoundedCornerShape(8.dp))
-       .background(Color(0xFF172B43))
-       .clickable{onOpen(item)}
-       .padding(4.dp),
-      verticalAlignment=Alignment.CenterVertically,
-      horizontalArrangement=Arrangement.spacedBy(5.dp)
-     ){
-      AsyncImage(item.image,item.title,Modifier.width(32.dp).height(46.dp).clip(RoundedCornerShape(5.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
-      Text(displayTitle(item.title),Modifier.weight(1f),color=Color.White,fontSize=8.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
+   BoxWithConstraints(Modifier.fillMaxWidth().height(176.dp).padding(top=5.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF040A15))){
+    val posterWidth=(maxWidth*.22f).coerceAtMost(58.dp)
+    Canvas(Modifier.fillMaxSize()){
+     val pts=anchors.map{(x,y)->Offset(size.width*x,size.height*y)}
+     for(i in pts.indices)for(j in i+1 until pts.size){
+      val dx=pts[i].x-pts[j].x;val dy=pts[i].y-pts[j].y
+      if(dx*dx+dy*dy<size.width*size.width*.24f)drawLine(Color(0x3376DFF8),pts[i],pts[j],strokeWidth=1.dp.toPx())
+     }
+     for(i in 0 until 18){
+      val x=((i*83)%991)/991f*size.width
+      val y=((i*149)%997)/997f*size.height
+      val pulse=(.3f+.45f*sin(angle*1.15f+i*.73f)).coerceIn(.12f,.8f)
+      drawCircle(Color(0xFF8BEAFF).copy(alpha=pulse),radius=if(i%6==0)1.6.dp.toPx() else 1.dp.toPx(),center=Offset(x,y))
+     }
+     val center=Offset(size.width*.5f,size.height*.5f)
+     drawCircle(Color(0x2255E9FF),radius=(48+sin(angle)*4).dp.toPx(),center=center,style=Stroke(width=1.dp.toPx()))
+    }
+    picks.forEachIndexed{index,item->
+     val anchor=anchors[index]
+     val driftX=(sin(angle+index*1.43f)*2.5f).dp
+     val driftY=(cos(angle*1.13f+index*1.17f)*2.5f).dp
+     val tilt=sin(angle*.8f+index)*1.1f
+     Column(Modifier.offset(x=maxWidth*anchor.first-posterWidth/2+driftX,y=176.dp*anchor.second-34.dp+driftY).width(posterWidth).graphicsLayer{rotationZ=tilt}.clickable{onOpen(item)}){
+      Box(Modifier.fillMaxWidth().aspectRatio(.72f).clip(RoundedCornerShape(6.dp)).background(Color(0xFF142B42)).border(1.dp,Color(0x8878DDF5),RoundedCornerShape(6.dp))){
+       AsyncImage(item.image,item.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+      }
+      Text(displayTitle(item.title),Modifier.fillMaxWidth().padding(top=2.dp,start=1.dp,end=1.dp),color=Color.White,fontSize=6.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
      }
     }
-    if(picks.isEmpty())Text("Sync library to discover titles",color=Color.LightGray,fontSize=9.sp)
+    if(picks.isEmpty())Box(Modifier.align(Alignment.Center).padding(12.dp),contentAlignment=Alignment.Center){Text("Sync your library to discover titles.",color=Color.LightGray,fontSize=10.sp)}
    }
   }
  }
