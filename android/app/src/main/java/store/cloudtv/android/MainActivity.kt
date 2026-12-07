@@ -508,30 +508,29 @@ class MainActivity:ComponentActivity(){
       }
       Spacer(Modifier.height(6.dp))
       Column(
-       Modifier.fillMaxWidth()
-        .clip(RoundedCornerShape(12.dp))
+       Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp))
         .background(Brush.linearGradient(listOf(Color(0xFF173B58),Color(0xFF101D32),Color(0xFF14263C))))
-        .border(1.dp,Brush.linearGradient(listOf(cyan.copy(.7f),Color(0xFF5274A5).copy(.35f))),RoundedCornerShape(12.dp))
-        .padding(horizontal=8.dp,vertical=6.dp),
-       verticalArrangement=Arrangement.spacedBy(4.dp)
+        .border(1.dp,Brush.linearGradient(listOf(cyan.copy(.7f),Color(0xFF5274A5).copy(.35f))),RoundedCornerShape(11.dp))
+        .padding(horizontal=8.dp,vertical=5.dp),
+       verticalArrangement=Arrangement.spacedBy(3.dp)
       ){
-       Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
-        Icon(Icons.Default.SystemUpdate,null,tint=cyan,modifier=Modifier.size(17.dp))
-        Text("APP UPDATES",Modifier.weight(1f),color=Color.White,fontSize=10.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=.65.sp)
+       Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        Icon(Icons.Default.SystemUpdate,null,tint=cyan,modifier=Modifier.size(16.dp))
+        Text("APP UPDATES",Modifier.weight(1f),color=Color.White,fontSize=10.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=.55.sp)
         Text(if(appUpdateAvailable.value)"READY" else "ACTIVE",color=if(appUpdateAvailable.value)Color(0xFF8EF0C1) else Color(0xFFB6DDF0),fontSize=7.sp,fontWeight=FontWeight.ExtraBold)
        }
-       Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+       Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
         Text("v$installedAppVersion",color=Color.White,fontSize=9.sp,fontWeight=FontWeight.Bold)
         Text("·",color=cyan,fontSize=9.sp)
-        Text(updateSummary,color=Color(0xFFD1DFEA),fontSize=8.sp,maxLines=2,overflow=TextOverflow.Clip,modifier=Modifier.weight(1f))
+        Text(updateSummary,color=Color(0xFFD1DFEA),fontSize=8.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
        }
        if(appUpdateAvailable.value){
-        Button(onClick={downloadAppUpdate()},modifier=Modifier.fillMaxWidth().height(29.dp),contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp),shape=RoundedCornerShape(8.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=Color(0xFF071321))){
-         Icon(Icons.Default.Download,null,Modifier.size(14.dp));Spacer(Modifier.width(5.dp));Text("DOWNLOAD UPDATE",fontSize=8.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=.35.sp)
+        Button(onClick={downloadAppUpdate()},modifier=Modifier.fillMaxWidth().height(27.dp),contentPadding=PaddingValues(horizontal=7.dp,vertical=0.dp),shape=RoundedCornerShape(8.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=Color(0xFF071321))){
+         Icon(Icons.Default.Download,null,Modifier.size(13.dp));Spacer(Modifier.width(4.dp));Text("DOWNLOAD UPDATE",fontSize=8.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=.3.sp)
         }
        }else{
-        OutlinedButton(onClick={checkForAppUpdate()},modifier=Modifier.fillMaxWidth().height(29.dp),contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp),shape=RoundedCornerShape(8.dp),border=BorderStroke(1.dp,cyan.copy(.55f)),colors=ButtonDefaults.outlinedButtonColors(contentColor=Color.White)){
-         Icon(Icons.Default.Refresh,null,tint=cyan,modifier=Modifier.size(14.dp));Spacer(Modifier.width(5.dp));Text("CHECK UPDATES",fontSize=8.sp,fontWeight=FontWeight.Bold,letterSpacing=.35.sp)
+        OutlinedButton(onClick={checkForAppUpdate()},modifier=Modifier.fillMaxWidth().height(27.dp),contentPadding=PaddingValues(horizontal=7.dp,vertical=0.dp),shape=RoundedCornerShape(8.dp),border=BorderStroke(1.dp,cyan.copy(.55f)),colors=ButtonDefaults.outlinedButtonColors(contentColor=Color.White)){
+         Icon(Icons.Default.Refresh,null,tint=cyan,modifier=Modifier.size(13.dp));Spacer(Modifier.width(4.dp));Text("CHECK UPDATES",fontSize=8.sp,fontWeight=FontWeight.Bold,letterSpacing=.3.sp)
         }
        }
       }
@@ -652,58 +651,70 @@ class MainActivity:ComponentActivity(){
  }
  @Composable private fun UniverseGame(pool:List<Media>,revision:Int,active:Boolean,onOpen:(Media)->Unit){
   var seed by remember{mutableIntStateOf(0)}
-  val picks=remember(seed,revision,pool.size){pool.filter{it.type=="movie"||it.type=="series"}.shuffled().take(6)}
-  val phase=remember{Animatable(0f)}
-  LaunchedEffect(active){
-   if(active)while(true){
-    phase.animateTo((Math.PI*2).toFloat(),animationSpec=tween(14500,easing=LinearEasing))
-    phase.snapTo(0f)
-   }else phase.snapTo(0f)
-  }
-  val angle=phase.value
-  val anchors=listOf(.17f to .18f,.50f to .13f,.83f to .18f,.17f to .58f,.50f to .54f,.83f to .58f)
-  Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brush.radialGradient(listOf(Color(0xFF193C59),Color(0xFF101B35),Color(0xFF050C18)))).border(1.dp,Color(0x5578DDF5),RoundedCornerShape(16.dp)).padding(7.dp)){
+  val picks=remember(seed,revision,pool.size){pool.filter{it.type=="movie"||it.type=="series"}.shuffled().take(10)}
+  val phaseAnim=remember{Animatable(0f)}
+  LaunchedEffect(active){if(active)while(true){phaseAnim.animateTo((Math.PI*2).toFloat(),animationSpec=tween(14500,easing=LinearEasing));phaseAnim.snapTo(0f)}else phaseAnim.snapTo(0f)}
+  val phase=phaseAnim.value
+  val anchors=listOf(.15f to .14f,.50f to .10f,.84f to .16f,.16f to .43f,.50f to .40f,.84f to .46f,.15f to .73f,.50f to .70f,.84f to .76f,.50f to .79f)
+  Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.radialGradient(listOf(Color(0xFF193C59),Color(0xFF101B35),Color(0xFF050C18)))).border(1.dp,Color(0x5578DDF5),RoundedCornerShape(22.dp)).padding(10.dp)){
    Row(verticalAlignment=Alignment.CenterVertically){
-    Text("DISCOVER",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Black,letterSpacing=1.sp,modifier=Modifier.weight(1f))
-    Text("${pool.size} TITLES",color=Color(0xFF9CEFFF),fontSize=8.sp,fontWeight=FontWeight.Bold)
-    Spacer(Modifier.width(7.dp))
-    OutlinedButton(onClick={seed++},modifier=Modifier.height(27.dp),contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp),shape=RoundedCornerShape(8.dp),border=BorderStroke(1.dp,cyan.copy(.65f))){
-     Icon(Icons.Default.Refresh,null,tint=cyan,modifier=Modifier.size(12.dp));Spacer(Modifier.width(3.dp));Text("SHUFFLE",color=Color.White,fontSize=7.sp,fontWeight=FontWeight.Bold)
+    Column(Modifier.weight(1f)){
+     Text("DISCOVER",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Black,letterSpacing=1.2.sp)
+     Text("Pick your next watch",Modifier.padding(top=3.dp),color=Color.White,fontSize=15.sp,fontWeight=FontWeight.Black)
+    }
+    Column(horizontalAlignment=Alignment.End){
+     Text("${pool.size}",color=Color.White,fontSize=19.sp,fontWeight=FontWeight.Black)
+     Text("TITLES",color=Color(0xFF9CEFFF),fontSize=7.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
     }
    }
-   BoxWithConstraints(Modifier.fillMaxWidth().height(176.dp).padding(top=5.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF040A15))){
-    val posterWidth=(maxWidth*.22f).coerceAtMost(58.dp)
+   BoxWithConstraints(Modifier.fillMaxWidth().height(398.dp).clip(RoundedCornerShape(17.dp)).background(Color(0xFF040A15))){
+    val posterWidth=(maxWidth*.255f).coerceAtMost(76.dp)
     Canvas(Modifier.fillMaxSize()){
      val pts=anchors.map{(x,y)->Offset(size.width*x,size.height*y)}
      for(i in pts.indices)for(j in i+1 until pts.size){
       val dx=pts[i].x-pts[j].x;val dy=pts[i].y-pts[j].y
-      if(dx*dx+dy*dy<size.width*size.width*.24f)drawLine(Color(0x3376DFF8),pts[i],pts[j],strokeWidth=1.dp.toPx())
+      if(dx*dx+dy*dy<size.width*size.width*.20f)drawLine(Color(0x3376DFF8),pts[i],pts[j],strokeWidth=1.dp.toPx())
      }
-     for(i in 0 until 18){
+     for(i in 0 until 58){
       val x=((i*83)%991)/991f*size.width
       val y=((i*149)%997)/997f*size.height
-      val pulse=(.3f+.45f*sin(angle*1.15f+i*.73f)).coerceIn(.12f,.8f)
-      drawCircle(Color(0xFF8BEAFF).copy(alpha=pulse),radius=if(i%6==0)1.6.dp.toPx() else 1.dp.toPx(),center=Offset(x,y))
+      val pulse=(.25f+.55f*sin(phase*1.15f+i*.73f)).coerceIn(.08f,.85f)
+      drawCircle(Color(0xFF8BEAFF).copy(alpha=pulse),radius=if(i%7==0)2.dp.toPx() else 1.dp.toPx(),center=Offset(x,y))
      }
      val center=Offset(size.width*.5f,size.height*.5f)
-     drawCircle(Color(0x2255E9FF),radius=(48+sin(angle)*4).dp.toPx(),center=center,style=Stroke(width=1.dp.toPx()))
+     drawCircle(Color(0x2255E9FF),radius=(72+sin(phase)*7).dp.toPx(),center=center,style=Stroke(width=1.dp.toPx()))
+     drawCircle(Color(0x1855E9FF),radius=112.dp.toPx(),center=center,style=Stroke(width=1.dp.toPx()))
     }
     picks.forEachIndexed{index,item->
      val anchor=anchors[index]
-     val driftX=(sin(angle+index*1.43f)*2.5f).dp
-     val driftY=(cos(angle*1.13f+index*1.17f)*2.5f).dp
-     val tilt=sin(angle*.8f+index)*1.1f
-     Column(Modifier.offset(x=maxWidth*anchor.first-posterWidth/2+driftX,y=176.dp*anchor.second-34.dp+driftY).width(posterWidth).graphicsLayer{rotationZ=tilt}.clickable{onOpen(item)}){
-      Box(Modifier.fillMaxWidth().aspectRatio(.72f).clip(RoundedCornerShape(6.dp)).background(Color(0xFF142B42)).border(1.dp,Color(0x8878DDF5),RoundedCornerShape(6.dp))){
+     val driftX=(sin(phase+index*1.43f)*7f).dp
+     val driftY=(cos(phase*1.13f+index*1.17f)*8f).dp
+     val tilt=sin(phase*.8f+index)*2.2f
+     Column(Modifier.offset(x=maxWidth*anchor.first-posterWidth/2+driftX,y=398.dp*anchor.second-49.dp+driftY).width(posterWidth).graphicsLayer{rotationZ=tilt}.clickable{onOpen(item)}){
+      Box(Modifier.fillMaxWidth().aspectRatio(.69f).clip(RoundedCornerShape(9.dp)).background(Color(0xFF142B42)).border(1.dp,Color(0xAA8BEAFF),RoundedCornerShape(9.dp))){
        AsyncImage(item.image,item.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+       Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0x99030A16)))))
+       Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(19.dp).clip(RoundedCornerShape(50)).background(Color(0xD9081424)),contentAlignment=Alignment.Center){Icon(Icons.Default.PlayArrow,null,tint=cyan,modifier=Modifier.size(13.dp))}
       }
-      Text(displayTitle(item.title),Modifier.fillMaxWidth().padding(top=2.dp,start=1.dp,end=1.dp),color=Color.White,fontSize=6.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+      Text(displayTitle(item.title),Modifier.fillMaxWidth().padding(top=4.dp,start=1.dp,end=1.dp),color=Color.White,fontSize=7.sp,fontWeight=FontWeight.Bold,maxLines=2,minLines=2,overflow=TextOverflow.Ellipsis,lineHeight=8.sp)
      }
     }
-    if(picks.isEmpty())Box(Modifier.align(Alignment.Center).padding(12.dp),contentAlignment=Alignment.Center){Text("Sync your library to discover titles.",color=Color.LightGray,fontSize=10.sp)}
+    if(picks.isEmpty())Box(Modifier.align(Alignment.Center).padding(20.dp),contentAlignment=Alignment.Center){Text("The universe is loading. Sync your library and return.",color=Color.LightGray,fontSize=11.sp)}
+    Box(Modifier.align(Alignment.BottomCenter).padding(bottom=7.dp).clip(RoundedCornerShape(50)).background(Color(0xDD071725)).border(1.dp,Color(0x6677DFF7),RoundedCornerShape(50)).padding(horizontal=10.dp,vertical=5.dp)){
+     Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(Color(0xFF65F2C1)));Spacer(Modifier.width(6.dp));Text("TAP A POSTER TO EXPLORE",color=Color(0xFFB8F5FF),fontSize=7.sp,fontWeight=FontWeight.Bold,letterSpacing=.6.sp)}
+    }
+   }
+   Row(Modifier.fillMaxWidth().padding(top=9.dp),verticalAlignment=Alignment.CenterVertically){
+    Column(Modifier.weight(1f)){
+     Text("FRESH PICKS",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Black,letterSpacing=.8.sp)
+    }
+    OutlinedButton(onClick={seed++},modifier=Modifier.height(34.dp),contentPadding=PaddingValues(horizontal=11.dp,vertical=0.dp),shape=RoundedCornerShape(11.dp),border=BorderStroke(1.dp,cyan.copy(.7f))){
+     Icon(Icons.Default.Refresh,null,tint=cyan,modifier=Modifier.size(14.dp));Spacer(Modifier.width(5.dp));Text("RESHUFFLE",color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)
+    }
    }
   }
  }
+
  @Composable private fun ExploreVoronoiView(pool:List<Media>,revision:Int,onSelect:(Media)->Unit){
   var shuffle by remember{mutableIntStateOf(0)}
   val context=LocalContext.current
