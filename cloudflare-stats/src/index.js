@@ -165,7 +165,8 @@ function safeCampaignDestination(value) {
   if (target.protocol !== "https:" || !hosts.has(target.hostname.toLowerCase())) throw new Error("Destination must use an approved Cloud TV domain");
   return target.toString();
 }
-\nexport default {
+
+export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") || "";
@@ -240,7 +241,8 @@ function safeCampaignDestination(value) {
       if (!cookie) responseHeaders.append("Set-Cookie","ctv_visitor="+visitorId+"; Max-Age=31536000; Path=/; Secure; SameSite=Lax");
       return new Response(null,{status:302,headers:responseHeaders});
     }
-\n    if (url.pathname === "/health" && request.method === "GET") {
+
+    if (url.pathname === "/health" && request.method === "GET") {
       try {
         await env.DB.prepare("SELECT 1 AS ok").first();
         return json({ ok: true, database: "connected", service: "cloudtv-stats", updatedAt: new Date().toISOString() }, 200, headers);
