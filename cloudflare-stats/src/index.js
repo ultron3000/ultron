@@ -69,7 +69,106 @@ async function githubApkDownloads() {
   return result;
 }
 
-export default {
+
+let cachedFcmToken = null;
+let cachedFcmTokenExpiry = 0;
+
+function b64url(input) {
+  const bytes = typeof input === "string" ? new TextEncoder().encode(input) : new Uint8Array(input);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+}
+function decodeB64url(value) {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
+  return Uint8Array.from(binary, c => c.charCodeAt(0));
+}
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map(v => v.toString(16).padStart(2, "0")).join("");
+}
+async function verifyFirebaseAdmin(request, env) {
+  const match = (request.headers.get("Authorization") || "").match(/^Bearer\\s+(.+)$/i);
+  if (!match) throw new Error("Authentication required");
+  const parts = match[1].split(".");
+  if (parts.length !== 3) throw new Error("Invalid authentication token");
+  const header = JSON.parse(new TextDecoder().decode(decodeB64url(parts[0])));
+  const claims = JSON.parse(new TextDecoder().decode(decodeB64url(parts[1])));
+  const now = Math.floor(Date.now() / 1000);
+  if (header.alg !== "RS256" || !header.kid || claims.aud !== "cloud-tv-c7c99" ||
+      claims.iss !== "https://securetoken.google.com/cloud-tv-c7c99" ||
+      !claims.sub || claims.exp <= now || claims.iat > now + 60) {
+    throw new Error("Invalid or expired Firebase login");
+  }
+  const allowed = String(env.CLOUDTV_ADMIN_EMAILS || "").split(",").map(v => v.trim().toLowerCase()).filter(Boolean);
+  if (!claims.email || !allowed.includes(String(claims.email).toLowerCase())) {
+    throw new Error("This account is not authorised to manage Cloud TV notifications");
+  }
+  const jwksResponse = await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com", { cf: { cacheTtl: 3600, cacheEverything: true } });
+  if (!jwksResponse.ok) throw new Error("Unable to verify Firebase login");
+  const jwks = await jwksResponse.json();
+  const jwk = (jwks.keys || []).find(key => key.kid === header.kid);
+  if (!jwk) throw new Error("Firebase signing key not found");
+  const publicKey = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+  const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", publicKey, decodeB64url(parts[2]), new TextEncoder().encode(parts[0] + "." + parts[1]));
+  if (!valid) throw new Error("Firebase login signature is invalid");
+  return claims;
+}
+async function getFcmAccessToken(env) {
+  if (cachedFcmToken && cachedFcmTokenExpiry > Date.now() + 60000) return cachedFcmToken;
+  if (!env.FCM_SERVICE_ACCOUNT_JSON) throw new Error("FCM sender credentials are not configured");
+  const account = JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON);
+  const now = Math.floor(Date.now() / 1000);
+  const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const payload = b64url(JSON.stringify({
+    iss: account.client_email,
+    sub: account.client_email,
+    aud: "https://oauth2.googleapis.com/token",
+    scope: "https://www.googleapis.com/auth/firebase.messaging",
+    iat: now,
+    exp: now + 3600
+  }));
+  const unsigned = header + "." + payload;
+  const pem = account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g, "");
+  const key = await crypto.subtle.importKey("pkcs8", decodeB64url(btoa(String.fromCharCode(...Uint8Array.from(atob(btoa(String.fromCharCode(...Uint8Array.from(atob(""))))), c=>c.charCodeAt(0))))), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]).catch(async () => {
+    const binary = atob(pem);
+    const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+    return crypto.subtle.importKey("pkcs8", bytes, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  });
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
+  const assertion = unsigned + "." + b64url(signature);
+  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion })
+  });
+  const tokenData = await tokenResponse.json();
+  if (!tokenResponse.ok || !tokenData.access_token) throw new Error("Google OAuth token request failed: " + (tokenData.error_description || tokenData.error || tokenResponse.status));
+  cachedFcmToken = tokenData.access_token;
+  cachedFcmTokenExpiry = Date.now() + Number(tokenData.expires_in || 3600) * 1000;
+  return cachedFcmToken;
+}
+async function sendFcmTopic(env, data) {
+  const account = JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON);
+  const token = await getFcmAccessToken(env);
+  const response = await fetch("https://fcm.googleapis.com/v1/projects/" + encodeURIComponent(account.project_id) + "/messages:send", {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ message: { topic: "cloudtv_all", data, android: { priority: "HIGH" } } })
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error("FCM send failed: " + (result.error?.message || response.status));
+  return result.name || "accepted";
+}
+function safeCampaignDestination(value) {
+  let target;
+  try { target = new URL(value); } catch { throw new Error("Enter a valid HTTPS destination URL"); }
+  const hosts = new Set(["cloudtv.store", "www.cloudtv.store", "ultron3000.infinityfree.me", "cloudtv.free.je", "cloudtv.site.je"]);
+  if (target.protocol !== "https:" || !hosts.has(target.hostname.toLowerCase())) throw new Error("Destination must use an approved Cloud TV domain");
+  return target.toString();
+}
+\nexport default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") || "";
@@ -84,7 +183,67 @@ export default {
       return json({ error: "Origin not allowed" }, 403, headers);
     }
 
-    if (url.pathname === "/health" && request.method === "GET") {
+
+    if (url.pathname === "/api/notifications/send" && request.method === "POST") {
+      try {
+        const admin = await verifyFirebaseAdmin(request, env);
+        let body;
+        try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, headers); }
+        const title = String(body?.title || "Cloud TV Update").trim().slice(0, 80);
+        const messageBody = String(body?.body || "").trim().slice(0, 240);
+        if (!messageBody) return json({ error: "Add the announcement text first" }, 400, headers);
+        const destination = safeCampaignDestination(String(body?.destination || ""));
+        const imageUrl = String(body?.imageUrl || "").trim().slice(0, 1500);
+        if (imageUrl && !/^https:\\/\\//i.test(imageUrl)) return json({ error: "Image must be an HTTPS URL" }, 400, headers);
+        const contentId = String(body?.contentId || "").slice(0, 160);
+        const campaignId = crypto.randomUUID().replace(/-/g, "");
+        const trackingUrl = "https://cloudtv-stats.jarfri3000.workers.dev/r/" + campaignId;
+        const now = Math.floor(Date.now() / 1000);
+        await env.DB.prepare("INSERT INTO notification_campaigns (campaign_id,title,body,destination,tracking_url,image_url,content_id,status,topic,created_at,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
+          .bind(campaignId,title,messageBody,destination,trackingUrl,imageUrl || null,contentId || null,"sending","cloudtv_all",now,String(admin.email).slice(0,254)).run();
+        try {
+          const messageId = await sendFcmTopic(env, { title, body: messageBody, link: trackingUrl, campaignId, contentId, imageUrl });
+          await env.DB.prepare("UPDATE notification_campaigns SET status='sent',message_id=?,sent_at=? WHERE campaign_id=?")
+            .bind(messageId,Math.floor(Date.now()/1000),campaignId).run();
+          return json({ ok:true,campaignId,trackingUrl,status:"sent",fcmAccepted:true },200,headers);
+        } catch (error) {
+          await env.DB.prepare("UPDATE notification_campaigns SET status='failed',error=? WHERE campaign_id=?")
+            .bind(String(error?.message || error).slice(0,500),campaignId).run();
+          throw error;
+        }
+      } catch (error) {
+        const status = /Authentication|authorised|Firebase login/i.test(String(error?.message)) ? 403 : 400;
+        return json({ error: String(error?.message || "Unable to send notification") },status,headers);
+      }
+    }
+
+    if (url.pathname === "/api/notifications/list" && request.method === "GET") {
+      try {
+        await verifyFirebaseAdmin(request, env);
+        const rows = await env.DB.prepare("SELECT campaign_id AS id,title,body,status,topic,created_at,sent_at,message_id,click_count,unique_click_count,tracking_url FROM notification_campaigns ORDER BY created_at DESC LIMIT 50").all();
+        return json({ campaigns: rows.results || [] },200,headers);
+      } catch (error) {
+        return json({ error: String(error?.message || "Not authorised") },403,headers);
+      }
+    }
+
+    if (url.pathname.startsWith("/r/") && request.method === "GET") {
+      const campaignId = url.pathname.slice(3).split("/")[0];
+      if (!/^[a-f0-9]{32}$/.test(campaignId)) return new Response("Campaign link not found",{status:404});
+      const campaign = await env.DB.prepare("SELECT destination FROM notification_campaigns WHERE campaign_id=? AND status='sent'").bind(campaignId).first();
+      if (!campaign?.destination) return new Response("Campaign link not found",{status:404});
+      const cookie = (request.headers.get("Cookie") || "").match(/(?:^|; )ctv_visitor=([A-Za-z0-9_-]{16,80})/);
+      const visitorId = cookie?.[1] || b64url(crypto.getRandomValues(new Uint8Array(24)));
+      const visitorHash = await sha256Hex(visitorId);
+      const now = Math.floor(Date.now()/1000);
+      const inserted = await env.DB.prepare("INSERT OR IGNORE INTO notification_visitors (campaign_id,visitor_hash,first_seen_at) VALUES (?,?,?)").bind(campaignId,visitorHash,now).run();
+      await env.DB.prepare("UPDATE notification_campaigns SET click_count=click_count+1, unique_click_count=unique_click_count+? WHERE campaign_id=?")
+        .bind(Number(inserted.meta?.changes || 0) > 0 ? 1 : 0,campaignId).run();
+      const responseHeaders = new Headers({ "Location": campaign.destination, "Cache-Control":"no-store", "Referrer-Policy":"no-referrer" });
+      if (!cookie) responseHeaders.append("Set-Cookie","ctv_visitor="+visitorId+"; Max-Age=31536000; Path=/; Secure; SameSite=Lax");
+      return new Response(null,{status:302,headers:responseHeaders});
+    }
+\n    if (url.pathname === "/health" && request.method === "GET") {
       try {
         await env.DB.prepare("SELECT 1 AS ok").first();
         return json({ ok: true, database: "connected", service: "cloudtv-stats", updatedAt: new Date().toISOString() }, 200, headers);
