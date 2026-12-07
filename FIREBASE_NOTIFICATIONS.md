@@ -1,47 +1,59 @@
-# Cloud TV notification system
+# Cloud TV notifications
 
-This service is intentionally independent of Android screens, the media player, catalogue page layouts and navigation. The app subscribes to the stable FCM topic `cloudtv_all`; future catalogue and design changes do not change that contract.
+The notification system uses Firebase Authentication and Firebase Cloud Messaging (FCM) for sign-in and Android delivery. Campaign storage, the authenticated API, and tracked redirect links run through the existing Cloudflare Worker `cloudtv-stats` and its D1 database.
 
-## Included
+## Architecture
 
-- Android Firebase Cloud Messaging receiver and notification channel.
-- Firebase Analytics SDK for app/notification engagement events.
-- Firebase Functions endpoints to send campaigns, list campaign metrics and redirect through tracked links.
-- Firestore campaign records with click and unique-browser counts.
-- A small authenticated admin console served by Firebase Hosting.
-- Firestore rules deny direct client access; campaign operations use the Admin SDK in Cloud Functions.
+- Android app package: `store.cloudtv.android`.
+- Stable FCM topic: `cloudtv_all`.
+- Firebase Authentication: Email/Password for the admin dashboard.
+- Firebase Cloud Messaging: HTTP v1 API, authenticated with a dedicated service account.
+- Cloudflare Worker: `https://cloudtv-stats.jarfri3000.workers.dev`.
+- D1 tables: `notification_campaigns` and `notification_visitors`.
+- Admin dashboard: `admin/index.html`, using `admin/firebase-config.js`.
+- Notification API: `/api/notifications/send` and `/api/notifications/list`.
+- Tracked campaign links: `/r/{campaignId}`.
 
-## One-time Firebase project setup
+Firebase Functions and Firestore are not used by this implementation. Do not run a Firebase Functions deployment or upgrade Firebase to Blaze for notifications.
 
-1. Create a dedicated Firebase project named **Cloud TV** and enable Google Analytics.
-2. Register an Android app with package name `store.cloudtv.android`; download `google-services.json` to `android/app/google-services.json`.
-3. Register a Web app in the same Firebase project. Copy `admin/firebase-config.example.js` to `admin/firebase-config.js` and fill in the Web app configuration. This file contains public client identifiers, not private credentials.
-4. Enable **Cloud Messaging**, **Authentication (Email/Password)**, and **Cloud Firestore**.
-5. Create the Firestore database in production mode. Deploy the included `firestore.rules`.
-6. Enable Email/Password sign-in and create your administrator account.
-7. Enable Email/Password sign-in and create your administrator account.
-8. In GitHub repository Settings > Secrets and variables > Actions, add:
-   - **Secret** `FIREBASE_SERVICE_ACCOUNT_JSON`: the JSON key for a dedicated deployment service account with the permissions needed to deploy Firebase Functions, Hosting and Firestore rules.
-   - **Variable** `FIREBASE_PROJECT_ID`: the exact Firebase project ID.
-   - **Variable** `CLOUDTV_ADMIN_EMAILS`: the exact administrator email address (comma-separated if more than one).
-9. The included GitHub Actions workflow deploys Hosting, Firestore rules and Functions automatically when notification backend files change. You can also run **Deploy Cloud TV notification backend** manually from Actions.
+## Firebase setup
 
-**Billing note:** Firebase Functions deployment requires the Firebase project to use the Blaze (pay-as-you-go) plan. Do not upgrade or enable billing without reviewing and approving the billing account first. The Functions usage may fit within no-cost allowances, but a billing account is still required.
+1. Firebase project ID: `cloud-tv-c7c99`.
+2. Android app ID/package: `store.cloudtv.android`; config file is `android/app/google-services.json`.
+3. Web app config is stored in `admin/firebase-config.js`. It contains public client identifiers only.
+4. Enable Firebase Authentication Email/Password.
+5. Register the admin account in Firebase Authentication.
+6. Enable the Firebase Cloud Messaging API (HTTP v1), not the deprecated Legacy API.
+7. Create a dedicated service account with the Firebase Cloud Messaging API Admin role.
 
-## Sending a campaign
+## Cloudflare secret
 
-Open the Firebase Hosting URL after deployment, sign in, provide the announcement and destination, and press **Send notification**. The destination must be HTTPS on one of the approved Cloud TV domains. The backend creates a campaign record and a tracked redirect link automatically.
+The Worker requires the service account JSON as the encrypted secret:
 
-The dashboard reports send status, tracked link clicks and unique browser visitors. Unique visitors are counted with a random first-party cookie; raw IP addresses are not stored. This is a browser-level estimate, not a verified person-level identity count.
+- `FCM_SERVICE_ACCOUNT_JSON`
 
-## Future-proofing contract
+Never commit the service-account JSON file, paste its contents into chat, or place it in the Android project. The service account private key must remain a Cloudflare secret.
 
-- FCM topic: `cloudtv_all` (stable; do not rename during app redesigns).
-- Data fields: `title`, `body`, `link`, `campaignId`, `contentId`, `imageUrl`.
-- Content IDs are opaque identifiers. They must not encode Compose routes, screen positions or HTML layout.
-- The tracked redirect stores the final HTTPS destination in Firestore, so a campaign keeps its destination even if app navigation is later redesigned.
-- Firebase Dynamic Links are not used; that product shut down on August 25, 2025.
+The Worker restricts admin operations to the Firebase UID configured by `CLOUDTV_ADMIN_UIDS`; when that variable is absent, it uses the initial admin UID provisioned during setup. Additional administrators should be added by setting the comma-separated `CLOUDTV_ADMIN_UIDS` Worker variable.
 
-## Still required before live operation
+## Sending and tracking
 
-The repository cannot connect to a Firebase project until the Firebase Console project and app registrations exist. Add the Android config file and Web config as described above, deploy the backend, then build and install the Firebase-connected APK. The app's notification permission is requested on Android 13+.
+The admin dashboard obtains a Firebase ID token after sign-in and sends it to the Worker. The Worker verifies the token signature against Google's Firebase Secure Token public keys, checks the project issuer/audience and the permitted admin UID, then sends an FCM HTTP v1 message to `cloudtv_all`.
+
+FCM accepting a topic message does not prove delivery to every device. Dashboard metrics therefore distinguish FCM acceptance from tracked link clicks and unique browser visitors. Click tracking uses a random first-party cookie and stores a SHA-256 visitor hash, not the raw cookie or IP address.
+
+Destinations are restricted to HTTPS URLs on the approved Cloud TV domains:
+- `cloudtv.store`
+- `ultron3000.infinityfree.me`
+- `cloudtv.free.je`
+- `cloudtv.site.je`
+
+## Deployment
+
+Changes under `cloudflare-stats/**` trigger the existing GitHub Actions Cloudflare deployment workflow. It applies D1 migrations and deploys the Worker. The deployment requires the repository secret `CLOUDFLARE_API_TOKEN` with the account permissions used by the existing statistics deployment.
+
+The Firebase Functions deployment workflow has been retired. The old `functions/` source and Firebase Hosting rewrites are legacy files and are not part of the active notification path.
+
+## Free-tier notes
+
+FCM delivery is available without Firebase Functions. Cloudflare Workers and D1 remain subject to their free-tier quotas and limits; exceeding those limits may require waiting for quota reset or reviewing usage. No unlimited delivery or analytics capacity is promised.
