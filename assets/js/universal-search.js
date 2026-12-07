@@ -114,7 +114,7 @@
       const score = rank(record, query);
       if (score > 0) found.push({ record, score });
     }
-    found.sort((a,b) => b.score-a.score || a.record.title.localeCompare(b.record.title));
+    found.sort((a,b) => b.score-a.score || (normalize(a.record.title) === normalize(b.record.title) && a.record.type !== b.record.type ? (a.record.type === "live" ? -1 : 1) : a.record.title.localeCompare(b.record.title)));
     summary.textContent = state.ready ? found.length + " results · " + state.records.length.toLocaleString() + " catalogue entries" + (found.length > MAX_RENDER_RESULTS ? " · showing top " + MAX_RENDER_RESULTS : "") : "Loading your catalogue…";
     results.replaceChildren();
     if (!found.length) {
