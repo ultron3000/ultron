@@ -1,0 +1,91 @@
+name: Deploy Cloud TV statistics backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "cloudflare-stats/**"
+      - ".github/workflows/deploy-cloudtv-stats.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudtv-stats-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify Cloudflare credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Add the CLOUDFLARE_API_TOKEN repository secret."
+            exit 1
+          fi
+
+      - name: Find or create the Cloud TV D1 database
+        id: database
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: cab70ccf512f445d493f818ce1be6e87
+        run: |
+          set -euo pipefail
+          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database"
+          RESPONSE="$(curl --fail-with-body --silent --show-error \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H "Content-Type: application/json" "$API")"
+          DB_ID="$(printf '%s' "$RESPONSE" | jq -r '.result[]? | select(.name == "cloudtv-stats") | .uuid' | head -n 1)"
+          if [ -z "$DB_ID" ] || [ "$DB_ID" = "null" ]; then
+            CREATED="$(curl --fail-with-body --silent --show-error -X POST "$API" \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              --data '{"name":"cloudtv-stats","primary_location":"apac"}')"
+            if [ "$(printf '%s' "$CREATED" | jq -r '.success')" != "true" ]; then
+              echo "$CREATED"
+              echo "::error::Cloudflare could not create the D1 database. Check that the token has Account D1 Edit permission."
+              exit 1
+            fi
+            DB_ID="$(printf '%s' "$CREATED" | jq -r '.result.uuid')"
+          fi
+          if ! printf '%s' "$DB_ID" | grep -Eq '^[a-f0-9-]{36}$'; then
+            echo "::error::Cloudflare returned an invalid D1 database ID."
+            exit 1
+          fi
+          echo "database_id=$DB_ID" >> "$GITHUB_OUTPUT"
+          echo "Cloud TV D1 database is ready."
+
+      - name: Configure Wrangler for the discovered D1 database
+        env:
+          DB_ID: ${{ steps.database.outputs.database_id }}
+        run: |
+          set -euo pipefail
+          sed -i "s/REPLACED_BY_DEPLOY_WORKFLOW/$DB_ID/" cloudflare-stats/wrangler.toml
+          if grep -q "REPLACED_BY_DEPLOY_WORKFLOW" cloudflare-stats/wrangler.toml; then
+            echo "::error::D1 database configuration was not populated."
+            exit 1
+          fi
+
+      - name: Apply D1 migrations
+        working-directory: cloudflare-stats
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes wrangler@4 d1 migrations apply DB --remote --config wrangler.toml
+
+      - name: Deploy Cloud TV statistics Worker
+        working-directory: cloudflare-stats
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes wrangler@4 deploy --config wrangler.toml
