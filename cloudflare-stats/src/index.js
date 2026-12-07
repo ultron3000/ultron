@@ -56,7 +56,7 @@ async function githubApkDownloads() {
     releasesSeen += releases.length;
     for (const release of releases) {
       for (const asset of (release.assets || [])) {
-        if (/^CloudTV-App(?:-[\w.-]+)?\.apk$/i.test(String(asset.name || ""))) total += Number(asset.download_count || 0);
+        if (/^CloudTV-App-[\w.-]+\.apk$/i.test(String(asset.name || ""))) total += Number(asset.download_count || 0);
       }
     }
     if (releases.length < 100) break;
