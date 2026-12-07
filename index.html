@@ -274,18 +274,31 @@ main{padding-bottom:90px}.hero{position:relative;min-height:clamp(320px,32vw,440
 <script>
 /* Keep the drawer's Android download pointed at the same live build manifest as app.html. */
 (()=> {
- const fallback="https://github.com/ultron3000/ultron/releases/download/cloudtv-android-latest/app-debug.apk";
+ const fallback="https://github.com/ultron3000/ultron/releases/download/cloudtv-android-latest/CloudTV-App.apk";
  const manifest="https://raw.githubusercontent.com/ultron3000/ultron/main/android-update.json";
  const links=document.querySelectorAll(".drawer-app-link[data-download]");
- function applyLatestBuild(url){
-  const safe=typeof url==="string"&&/^https:\/\//i.test(url)?url:fallback;
-  links.forEach(link=>link.href=safe);
+ let appliedVersion=0,checking=false;
+ function applyLatestBuild(data){
+  const url=typeof data.apkUrl==="string"&&/^https:\/\//i.test(data.apkUrl)?data.apkUrl:fallback;
+  links.forEach(link=>{link.href=url;const label=link.querySelector(".drawer-app-copy small");if(label&&data.versionCode)label.textContent="Latest build "+data.versionName+" · "+data.versionCode;});
+  appliedVersion=Number(data.versionCode)||appliedVersion;
  }
- applyLatestBuild(fallback);
- fetch(manifest+"?v="+Date.now(),{cache:"no-store"})
-  .then(response=>{if(!response.ok)throw new Error("Manifest unavailable");return response.json();})
-  .then(data=>applyLatestBuild(data.apkUrl||fallback))
-  .catch(()=>applyLatestBuild(fallback));
+ async function syncLatestBuild(){
+  if(checking||document.hidden)return;
+  checking=true;
+  try{
+   const response=await fetch(manifest+"?refresh="+Date.now(),{cache:"no-store",headers:{"Cache-Control":"no-cache","Pragma":"no-cache"}});
+   if(!response.ok)throw new Error("Manifest unavailable");
+   const data=await response.json();
+   if(Number(data.versionCode)>=appliedVersion&&typeof data.apkUrl==="string")applyLatestBuild(data);
+  }catch(_){}
+  finally{checking=false;}
+ }
+ applyLatestBuild({apkUrl:fallback});
+ syncLatestBuild();
+ setInterval(syncLatestBuild,30000);
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncLatestBuild();});
+ window.addEventListener("focus",syncLatestBuild);
 })();
 </script>
 </body>
