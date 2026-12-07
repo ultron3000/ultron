@@ -190,14 +190,15 @@ export default {
     if (url.pathname === "/api/stats" && request.method === "GET") {
       const now = Math.floor(Date.now() / 1000);
       const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
-      const [active, daily, downloads, installations, events, versions, downloadSources] = await Promise.all([
+      const [active, daily, downloads, installations, events, versions, downloadSources, aiInsight] = await Promise.all([
         env.DB.prepare("SELECT COUNT(*) AS count FROM active_installs WHERE last_seen_at >= ?").bind(now - 300).first(),
         env.DB.prepare("SELECT COUNT(*) AS count FROM download_events WHERE utc_day = ? AND event_type IN ('apk_click','apk_download_redirect')").bind(utcDay).first(),
         githubApkDownloads().catch(() => null),
         env.DB.prepare("SELECT COUNT(*) AS count FROM install_registry").first(),
         env.DB.prepare("SELECT event_type, COUNT(*) AS count, AVG(duration_ms) AS avg_duration_ms FROM app_events WHERE utc_day = ? GROUP BY event_type").bind(utcDay).all(),
         env.DB.prepare("SELECT app_version, app_version_code, COUNT(*) AS installations FROM install_registry WHERE app_version IS NOT NULL GROUP BY app_version, app_version_code ORDER BY installations DESC LIMIT 5").all(),
-        env.DB.prepare("SELECT source, COUNT(*) AS count FROM download_events WHERE utc_day = ? GROUP BY source ORDER BY count DESC").bind(utcDay).all()
+        env.DB.prepare("SELECT source, COUNT(*) AS count FROM download_events WHERE utc_day = ? GROUP BY source ORDER BY count DESC").bind(utcDay).all(),
+        env.DB.prepare("SELECT summary, model, utc_day, created_at FROM ai_insights ORDER BY utc_day DESC LIMIT 1").first()
       ]);
       return json({
         totalDownloads: downloads?.totalDownloads ?? null,
@@ -207,6 +208,9 @@ export default {
         todayEvents: events?.results || [],
         installedVersions: versions?.results || [],
         downloadSources: downloadSources?.results || [],
+        aiInsight: aiInsight?.summary || null,
+        aiInsightModel: aiInsight?.model || null,
+        aiInsightDay: aiInsight?.utc_day || null,
         updatedAt: new Date().toISOString(),
         activeWindowSeconds: 300,
         totalDownloadsSource: "GitHub APK release asset download counts",
@@ -217,12 +221,50 @@ export default {
     return json({ error: "Not found" }, 404, headers);
   },
   async scheduled(controller, env, ctx) {
-    const now = Math.floor(Date.now() / 1000);
-    const retentionCutoff = now - 90 * 86400;
-    ctx.waitUntil(env.DB.batch([
-      env.DB.prepare("DELETE FROM app_events WHERE created_at < ?").bind(retentionCutoff),
-      env.DB.prepare("DELETE FROM download_events WHERE created_at < ?").bind(retentionCutoff),
-      env.DB.prepare("DELETE FROM active_installs WHERE last_seen_at < ?").bind(now - 86400)
-    ]));
+    ctx.waitUntil((async () => {
+      const now = Math.floor(Date.now() / 1000);
+      const retentionCutoff = now - 90 * 86400;
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM app_events WHERE created_at < ?").bind(retentionCutoff),
+        env.DB.prepare("DELETE FROM download_events WHERE created_at < ?").bind(retentionCutoff),
+        env.DB.prepare("DELETE FROM active_installs WHERE last_seen_at < ?").bind(now - 86400)
+      ]);
+
+      const reportDay = new Date((now - 60) * 1000).toISOString().slice(0, 10);
+      const [eventRows, downloadRows, installTotal] = await Promise.all([
+        env.DB.prepare("SELECT event_type, COUNT(*) AS count, AVG(duration_ms) AS avg_duration_ms, COUNT(DISTINCT install_hash) AS unique_installs FROM app_events WHERE utc_day = ? GROUP BY event_type").bind(reportDay).all(),
+        env.DB.prepare("SELECT source, COUNT(*) AS count FROM download_events WHERE utc_day = ? GROUP BY source").bind(reportDay).all(),
+        env.DB.prepare("SELECT COUNT(*) AS count FROM install_registry").first()
+      ]);
+      const report = {
+        day: reportDay,
+        totalInstallations: Number(installTotal?.count || 0),
+        appEvents: eventRows?.results || [],
+        downloadSources: downloadRows?.results || []
+      };
+
+      try {
+        const generated = await env.AI.run("@cf/zai-org/glm-4.7-flash", {
+          messages: [
+            {
+              role: "system",
+              content: "You are Cloud TV's operations analyst. Analyze only the supplied aggregate metrics. Give a concise factual daily report with: overall health, notable changes or risks, and up to three practical next actions. Never invent missing baselines or claim causation. If the sample is small, explicitly say so. Do not request personal data. Maximum 140 words."
+            },
+            { role: "user", content: "Prepare Cloud TV's daily operations insight from these anonymous aggregate metrics: " + JSON.stringify(report) }
+          ],
+          max_completion_tokens: 220,
+          temperature: 0.2
+        });
+        const summary = String(generated?.response || generated?.choices?.[0]?.message?.content || "").trim().slice(0, 3000);
+        if (summary) {
+          await env.DB.prepare(
+            "INSERT INTO ai_insights (utc_day, summary, model, created_at) VALUES (?, ?, ?, ?) " +
+            "ON CONFLICT(utc_day) DO UPDATE SET summary = excluded.summary, model = excluded.model, created_at = excluded.created_at"
+          ).bind(reportDay, summary, "@cf/zai-org/glm-4.7-flash", now).run();
+        }
+      } catch (error) {
+        console.warn("Daily AI insight unavailable; aggregate statistics remain available.", String(error?.message || error));
+      }
+    })());
   }
 };
