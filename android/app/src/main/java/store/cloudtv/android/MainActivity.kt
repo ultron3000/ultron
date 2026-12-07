@@ -759,7 +759,7 @@ class MainActivity:ComponentActivity(){
   BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal=10.dp,vertical=7.dp)){
    val compact=drawerMode||maxWidth<600.dp
    val canvasWidth=with(density){maxWidth.toPx()}
-   val canvasHeight=with(density){(maxHeight-83.dp).coerceAtLeast(220.dp).toPx()}
+   val canvasHeight=with(density){(maxHeight-70.dp).coerceAtLeast(220.dp).toPx()}
    val picks=remember(shuffle,revision,pool.size,compact){pool.filter{it.image.isNotBlank()}.shuffled().take(if(drawerMode)16 else if(compact)10 else 16)}
    val anchors=listOf(
     .14f to .16f,.50f to .12f,.85f to .18f,
@@ -859,13 +859,10 @@ class MainActivity:ComponentActivity(){
      }
      if(picks.isEmpty())Box(Modifier.align(Alignment.Center).padding(20.dp),contentAlignment=Alignment.Center){Text("Your Cloud TV universe is syncing. Try again shortly.",color=Color.LightGray,fontSize=11.sp)}
     }
-    Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically){
-     Column(Modifier.weight(1f)){
-      Text("MOVIES  ·  SERIES  ·  LIVE  ·  COLLECTIONS",color=Color(0xFF9AB2CC),fontSize=8.sp,fontWeight=FontWeight.Bold,letterSpacing=.55.sp)
-      Text("Tap a moving region to open its content",color=Color(0xFF6F879F),fontSize=8.sp)
-     }
-     OutlinedButton(onClick={shuffle++},modifier=Modifier.height(34.dp),contentPadding=PaddingValues(horizontal=11.dp,vertical=0.dp),shape=RoundedCornerShape(11.dp),border=BorderStroke(1.dp,cyan.copy(.7f))){
-      Icon(Icons.Default.Refresh,null,tint=cyan,modifier=Modifier.size(14.dp));Spacer(Modifier.width(5.dp));Text("DISCOVER MORE",color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)
+    Row(Modifier.fillMaxWidth().padding(top=4.dp),verticalAlignment=Alignment.CenterVertically){
+     Text("MOVIES · SERIES · LIVE · COLLECTIONS  ·  TAP TO EXPLORE",Modifier.weight(1f),color=Color(0xFF9AB2CC),fontSize=7.sp,fontWeight=FontWeight.Bold,letterSpacing=.2.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+     OutlinedButton(onClick={shuffle++},modifier=Modifier.height(30.dp),contentPadding=PaddingValues(horizontal=9.dp,vertical=0.dp),shape=RoundedCornerShape(10.dp),border=BorderStroke(1.dp,cyan.copy(.7f))){
+      Icon(Icons.Default.Refresh,null,tint=cyan,modifier=Modifier.size(13.dp));Spacer(Modifier.width(4.dp));Text("DISCOVER MORE",color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)
      }
     }
    }
