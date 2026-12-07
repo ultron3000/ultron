@@ -104,18 +104,32 @@ footer{border-top:1px solid var(--line);padding:22px 0 32px;color:#6f829a;font-s
  const buttons=document.querySelectorAll("[data-download]");
  const version=document.getElementById("app-version"),updated=document.getElementById("app-updated");
  const status=document.getElementById("release-status"),qr=document.getElementById("download-qr");
- function apply(url,name,published){
-  const safe=/^https:\/\//i.test(url)?url:fallback;
+ let appliedVersion=0,checking=false;
+ function apply(data){
+  const safe=typeof data.apkUrl==="string"&&/^https:\/\//i.test(data.apkUrl)?data.apkUrl:fallback;
   buttons.forEach(a=>a.href=safe);
-  if(version)version.textContent=name||"Latest available";
-  if(updated&&published){const d=new Date(published);if(!Number.isNaN(d.getTime()))updated.textContent=" · "+d.toLocaleDateString();}
+  if(version)version.textContent=data.versionName?(data.versionName+" · build "+data.versionCode):"Latest available";
+  if(updated&&data.publishedAt){const d=new Date(data.publishedAt);if(!Number.isNaN(d.getTime()))updated.textContent=" · "+d.toLocaleDateString();}
   if(qr)qr.src="https://api.qrserver.com/v1/create-qr-code/?size=300x300&data="+encodeURIComponent(safe);
+  appliedVersion=Number(data.versionCode)||appliedVersion;
  }
- apply(fallback,"Latest available","");
- fetch(manifest+"?v="+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("Manifest unavailable");return r.json();}).then(data=>{
-  apply(data.apkUrl||fallback,data.versionName?(data.versionName+" · build "+data.versionCode):"Latest available",data.publishedAt);
-  if(status)status.textContent="● App download information is up to date";
- }).catch(()=>{if(status)status.textContent="● Showing the available Cloud TV download link";});
+ async function syncLatestBuild(){
+  if(checking||document.hidden)return;
+  checking=true;
+  try{
+   const response=await fetch(manifest+"?refresh="+Date.now(),{cache:"no-store",headers:{"Cache-Control":"no-cache","Pragma":"no-cache"}});
+   if(!response.ok)throw new Error("Manifest unavailable");
+   const data=await response.json();
+   if(Number(data.versionCode)>=appliedVersion&&typeof data.apkUrl==="string")apply(data);
+   if(status)status.textContent="● App build sync is live"+(appliedVersion?" · build "+appliedVersion:"");
+  }catch(_){if(status&&!appliedVersion)status.textContent="● Waiting for the latest published build";}
+  finally{checking=false;}
+ }
+ apply({apkUrl:fallback});
+ syncLatestBuild();
+ setInterval(syncLatestBuild,30000);
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncLatestBuild();});
+ window.addEventListener("focus",syncLatestBuild);
 })();
 </script>
 <script>
