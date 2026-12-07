@@ -211,11 +211,13 @@ class MainActivity:ComponentActivity(){
  private var catalogue=JSONObject()
  private var lastRefreshElapsed=0L
  private var statsHeartbeatJob:kotlinx.coroutines.Job?=null
+ private var appLaunchStartedAt=0L
  private var customPlayerView:View?=null
  private var customPlayerCallback:WebChromeClient.CustomViewCallback?=null
  private var previousSystemUiVisibility=0
 
  override fun onCreate(savedInstanceState:Bundle?){
+  appLaunchStartedAt=android.os.SystemClock.elapsedRealtime()
   super.onCreate(savedInstanceState)
   requestCloudTvNotificationPermission()
   window.statusBarColor=android.graphics.Color.rgb(7,11,20)
@@ -249,20 +251,47 @@ class MainActivity:ComponentActivity(){
    .build()
   WorkManager.getInstance(this).enqueueUniquePeriodicWork("cloudtv-catalogue-refresh",ExistingPeriodicWorkPolicy.UPDATE,request)
  }
+ private fun statsInstallId():String{
+  val prefs=getSharedPreferences("cloudtv_stats",MODE_PRIVATE)
+  return prefs.getString("install_id",null)?:UUID.randomUUID().toString().replace("-","").also{prefs.edit().putString("install_id",it).apply()}
+ }
+ private fun statsAppVersion():Pair<String,Long>{
+  val info=packageManager.getPackageInfo(packageName,0)
+  return (info.versionName?: "unknown") to if(Build.VERSION.SDK_INT>=28)info.longVersionCode else info.versionCode.toLong()
+ }
+ private fun sendStatsEvent(eventType:String,durationMs:Long?=null){
+  lifecycleScope.launch(Dispatchers.IO){
+   runCatching{
+    val (version,code)=statsAppVersion()
+    val payload=JSONObject().put("installId",statsInstallId()).put("eventType",eventType)
+     .put("appVersion",version).put("appVersionCode",code)
+    if(durationMs!=null)payload.put("durationMs",durationMs.coerceIn(0L,600000L))
+    val connection=URL("https://cloudtv-stats.jarfri3000.workers.dev/api/event").openConnection() as HttpURLConnection
+    try{
+     connection.requestMethod="POST";connection.doOutput=true
+     connection.connectTimeout=5000;connection.readTimeout=5000
+     connection.setRequestProperty("Content-Type","application/json")
+     connection.outputStream.use{it.write(payload.toString().toByteArray(Charsets.UTF_8))}
+     connection.responseCode
+    }finally{connection.disconnect()}
+   }
+  }
+ }
  private fun startStatsHeartbeat(){
   if(statsHeartbeatJob?.isActive==true)return
-  val prefs=getSharedPreferences("cloudtv_stats",MODE_PRIVATE)
-  val installId=prefs.getString("install_id",null)?:UUID.randomUUID().toString().replace("-","").also{prefs.edit().putString("install_id",it).apply()}
+  val installId=statsInstallId()
   statsHeartbeatJob=lifecycleScope.launch{
    while(true){
     runCatching{withContext(Dispatchers.IO){
+     val (version,code)=statsAppVersion()
+     val payload=JSONObject().put("installId",installId).put("appVersion",version)
+      .put("appVersionCode",code).put("androidSdk",Build.VERSION.SDK_INT)
      val connection=URL(STATS_HEARTBEAT_URL).openConnection() as HttpURLConnection
      try{
       connection.requestMethod="POST";connection.doOutput=true
       connection.connectTimeout=5000;connection.readTimeout=5000
       connection.setRequestProperty("Content-Type","application/json")
-      val payload=JSONObject().put("installId",installId).toString().toByteArray(Charsets.UTF_8)
-      connection.outputStream.use{it.write(payload)}
+      connection.outputStream.use{it.write(payload.toString().toByteArray(Charsets.UTF_8))}
       connection.responseCode
      }finally{connection.disconnect()}
     }}
@@ -271,7 +300,7 @@ class MainActivity:ComponentActivity(){
   }
  }
  private fun stopStatsHeartbeat(){statsHeartbeatJob?.cancel();statsHeartbeatJob=null}
- override fun onResume(){super.onResume();startStatsHeartbeat();val now=android.os.SystemClock.elapsedRealtime();if(now-lastRefreshElapsed>900000L&&!isPlaybackActive()&&!syncing.value)refreshCatalogue(false);checkForAppUpdate();if(pendingUpdateUri!=null&&(Build.VERSION.SDK_INT<26||packageManager.canRequestPackageInstalls()))installPendingUpdate()}
+ override fun onResume(){super.onResume();val launchDuration=appLaunchStartedAt.takeIf{it>0L}?.let{android.os.SystemClock.elapsedRealtime()-it};appLaunchStartedAt=0L;sendStatsEvent("app_foreground",launchDuration);startStatsHeartbeat();val now=android.os.SystemClock.elapsedRealtime();if(now-lastRefreshElapsed>900000L&&!isPlaybackActive()&&!syncing.value)refreshCatalogue(false);checkForAppUpdate();if(pendingUpdateUri!=null&&(Build.VERSION.SDK_INT<26||packageManager.canRequestPackageInstalls()))installPendingUpdate()}
  override fun onPause(){stopStatsHeartbeat();super.onPause()}
  private fun isPlaybackActive():Boolean=playing.value!=null||trailerPlaying.value!=null
  private fun loadCacheThenRefresh(){
