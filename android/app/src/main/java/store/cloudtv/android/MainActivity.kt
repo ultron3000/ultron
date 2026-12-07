@@ -72,6 +72,7 @@ import java.util.concurrent.TimeUnit
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 private val bg=Color(0xFF070B14)
 private val panel=Color(0xFF121B2B)
@@ -80,6 +81,7 @@ private val purple=Color(0xFF9B8AFB)
 private const val FEED="https://raw.githubusercontent.com/ultron3000/ultron/main/cloudtv-app-catalogue.json"
 private const val CHANNELS2="https://raw.githubusercontent.com/ultron3000/ultron/main/channels2.json"
 private const val CACHE="cloudtv-app-catalogue.json"
+private const val STATS_HEARTBEAT_URL="https://cloudtv-stats.jarfri3000.workers.dev/api/heartbeat"
 
 private fun fetchChannels2(forceRefresh:Boolean=true):JSONArray {
  val url=if(forceRefresh)CHANNELS2+"?refresh="+System.currentTimeMillis() else CHANNELS2
@@ -208,6 +210,7 @@ class MainActivity:ComponentActivity(){
  private val trailerPlaying=mutableStateOf<String?>(null)
  private var catalogue=JSONObject()
  private var lastRefreshElapsed=0L
+ private var statsHeartbeatJob:kotlinx.coroutines.Job?=null
  private var customPlayerView:View?=null
  private var customPlayerCallback:WebChromeClient.CustomViewCallback?=null
  private var previousSystemUiVisibility=0
@@ -246,7 +249,30 @@ class MainActivity:ComponentActivity(){
    .build()
   WorkManager.getInstance(this).enqueueUniquePeriodicWork("cloudtv-catalogue-refresh",ExistingPeriodicWorkPolicy.UPDATE,request)
  }
- override fun onResume(){super.onResume();val now=android.os.SystemClock.elapsedRealtime();if(now-lastRefreshElapsed>900000L&&!isPlaybackActive()&&!syncing.value)refreshCatalogue(false);checkForAppUpdate();if(pendingUpdateUri!=null&&(Build.VERSION.SDK_INT<26||packageManager.canRequestPackageInstalls()))installPendingUpdate()}
+ private fun startStatsHeartbeat(){
+  if(statsHeartbeatJob?.isActive==true)return
+  val prefs=getSharedPreferences("cloudtv_stats",MODE_PRIVATE)
+  val installId=prefs.getString("install_id",null)?:UUID.randomUUID().toString().replace("-","").also{prefs.edit().putString("install_id",it).apply()}
+  statsHeartbeatJob=lifecycleScope.launch{
+   while(true){
+    runCatching{withContext(Dispatchers.IO){
+     val connection=URL(STATS_HEARTBEAT_URL).openConnection() as HttpURLConnection
+     try{
+      connection.requestMethod="POST";connection.doOutput=true
+      connection.connectTimeout=5000;connection.readTimeout=5000
+      connection.setRequestProperty("Content-Type","application/json")
+      val payload=JSONObject().put("installId",installId).toString().toByteArray(Charsets.UTF_8)
+      connection.outputStream.use{it.write(payload)}
+      connection.responseCode
+     }finally{connection.disconnect()}
+    }}
+    delay(60_000L)
+   }
+  }
+ }
+ private fun stopStatsHeartbeat(){statsHeartbeatJob?.cancel();statsHeartbeatJob=null}
+ override fun onResume(){super.onResume();startStatsHeartbeat();val now=android.os.SystemClock.elapsedRealtime();if(now-lastRefreshElapsed>900000L&&!isPlaybackActive()&&!syncing.value)refreshCatalogue(false);checkForAppUpdate();if(pendingUpdateUri!=null&&(Build.VERSION.SDK_INT<26||packageManager.canRequestPackageInstalls()))installPendingUpdate()}
+ override fun onPause(){stopStatsHeartbeat();super.onPause()}
  private fun isPlaybackActive():Boolean=playing.value!=null||trailerPlaying.value!=null
  private fun loadCacheThenRefresh(){
   lifecycleScope.launch{
@@ -430,7 +456,7 @@ class MainActivity:ComponentActivity(){
   val filter=IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
   if(Build.VERSION.SDK_INT>=33)registerReceiver(updateReceiver,filter,Context.RECEIVER_EXPORTED) else registerReceiver(updateReceiver,filter)
  }
- override fun onDestroy(){runCatching{unregisterReceiver(updateReceiver)};super.onDestroy()}
+ override fun onDestroy(){stopStatsHeartbeat();runCatching{unregisterReceiver(updateReceiver)};super.onDestroy()}
  @Suppress("DEPRECATION")
  private fun checkForAppUpdate(force:Boolean=false){
   val now=android.os.SystemClock.elapsedRealtime()
