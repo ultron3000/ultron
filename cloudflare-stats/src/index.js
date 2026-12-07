@@ -123,7 +123,6 @@ async function getFcmAccessToken(env) {
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const payload = b64url(JSON.stringify({
     iss: account.client_email,
-    sub: account.client_email,
     aud: "https://oauth2.googleapis.com/token",
     scope: "https://www.googleapis.com/auth/firebase.messaging",
     iat: now,
