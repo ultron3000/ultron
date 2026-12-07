@@ -363,25 +363,43 @@ const playbackModal = document.getElementById('playbackModal');
       return playerScripts[url];
     }
 
+    let playbackAdVisibilityHandler=null;
     function suppressPlaybackAdsAfterClick(){
   try{sessionStorage.setItem('cloudTvPlaybackAdClicked','1')}catch(e){}
   const slot=document.getElementById('cloudtv-playback-ad');
   if(slot){slot.classList.remove('active');slot.style.display='none';slot.replaceChildren();}
  }
  window.__cloudTvSuppressPlaybackAds=suppressPlaybackAdsAfterClick;
+
+ // A fresh, deliberate channel selection is a new playback ad opportunity.
+ // Returning from an advertiser only suppresses the current attempt; it must
+ // not permanently disable ads for later channel selections in this WebView.
+ function resetPlaybackAdAttempt(){
+  try{sessionStorage.removeItem('cloudTvPlaybackAdClicked')}catch(e){}
+  window.__cloudTvPlaybackAdsLoaded=false;
+  if(playbackAdVisibilityHandler){
+    document.removeEventListener('visibilitychange',playbackAdVisibilityHandler);
+    playbackAdVisibilityHandler=null;
+  }
+  const oldPopunder=document.getElementById('cloudtv-playback-popunder');
+  if(oldPopunder)oldPopunder.remove();
+  const slot=document.getElementById('cloudtv-playback-ad');
+  if(slot){slot.classList.remove('active');slot.style.display='';slot.replaceChildren();}
+ }
  function loadPlaybackAds(){
-      try{if(sessionStorage.getItem('cloudTvPlaybackAdClicked')==='1')return}catch(e){}
+  try{if(sessionStorage.getItem('cloudTvPlaybackAdClicked')==='1')return}catch(e){}
   if(window.__cloudTvPlaybackAdsLoaded)return;
-      window.__cloudTvPlaybackAdsLoaded=true;
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')suppressPlaybackAdsAfterClick()},{once:true});
-      const slot=document.getElementById('cloudtv-playback-ad');
-      if(slot){
-        slot.classList.add('active');
-        const container=document.createElement('div');container.id='container-71ffc1cc58abe6b59241de4cd0b8d267';slot.appendChild(container);
-        const nativeAd=document.createElement('script');nativeAd.async=true;nativeAd.setAttribute('data-cfasync','false');nativeAd.src='https://czernik.org/21/71ffc1cc58abe6b59241de4cd0b8d267';slot.appendChild(nativeAd);
-      }
-      const popunder=document.createElement('script');popunder.async=true;popunder.setAttribute('data-cfasync','false');popunder.src='https://capitalhospitals.org/1/110752a01a9d540163da6fbfb98926f4';document.body.appendChild(popunder);
-    }
+  window.__cloudTvPlaybackAdsLoaded=true;
+  playbackAdVisibilityHandler=()=>{if(document.visibilityState==='hidden')suppressPlaybackAdsAfterClick()};
+  document.addEventListener('visibilitychange',playbackAdVisibilityHandler,{once:true});
+  const slot=document.getElementById('cloudtv-playback-ad');
+  if(slot){
+    slot.classList.add('active');
+    const container=document.createElement('div');container.id='container-71ffc1cc58abe6b59241de4cd0b8d267';slot.appendChild(container);
+    const nativeAd=document.createElement('script');nativeAd.async=true;nativeAd.setAttribute('data-cfasync','false');nativeAd.src='https://czernik.org/21/71ffc1cc58abe6b59241de4cd0b8d267';slot.appendChild(nativeAd);
+  }
+  const popunder=document.createElement('script');popunder.id='cloudtv-playback-popunder';popunder.async=true;popunder.setAttribute('data-cfasync','false');popunder.src='https://capitalhospitals.org/1/110752a01a9d540163da6fbfb98926f4';document.body.appendChild(popunder);
+ }
 
     function resetPlayerContainer() {
       if (currentHls) {
@@ -443,6 +461,7 @@ const playbackModal = document.getElementById('playbackModal');
 
     
 
+      resetPlaybackAdAttempt();
       loadPlaybackAds();
       const lc = src.toLowerCase();
 
