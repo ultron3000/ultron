@@ -288,6 +288,26 @@ class MainActivity:ComponentActivity(){
    for(i in 0 until franchiseArr.length())franchiseArr.optJSONObject(i)?.let{studioFranchises.add(toMedia(it,"franchise",i))}
    collectionDetails.clear();val detailRoot=j.optJSONObject("collectionDetails")
    if(detailRoot!=null){val keys=detailRoot.keys();while(keys.hasNext()){val key=keys.next();val detail=detailRoot.optJSONObject(key)?:continue;val arr=detail.optJSONArray("items")?:JSONArray();val entries=mutableListOf<Media>();for(i in 0 until arr.length()){val item=arr.optJSONObject(i)?:continue;val itemType=item.optString("_appType","movie");val media=toMedia(item,itemType,i).copy(id=key+"-"+i+"-"+item.optString("title").hashCode());entries.add(media)};collectionDetails[key]=entries}}
+    // Keep the Veer Savarkar collection mapped to Savarkar film and video material.
+    val savarkarItems=mutableListOf<Media>()
+    movies.firstOrNull{it.title.contains("Swatantrya Veer Savarkar",true)}?.let{film->
+     savarkarItems.add(film.copy(id="savarkar-film",description="2024 biographical film about Vinayak Damodar Savarkar, covering his life and role in the freedom movement."))
+    }
+    val savarkarVideos=listOf(
+     Triple("सावरकरांवरील व्याख्यान – पु. ल. देशपांडे","3OhwGqpBSUw","A Savarkar-related video presentation listed under P. L. Deshpande on the Savarkar page."),
+     Triple("सावरकरांवरील व्याख्यान – शरद पोंक्षे (1)","sEnDbIkJyQY","A Savarkar-related video presentation listed under Sharad Ponkshe."),
+     Triple("सावरकरांवरील व्याख्यान – शरद पोंक्षे (2)","39yFJLJgmIY","A Savarkar-related video presentation listed under Sharad Ponkshe."),
+     Triple("सावरकरांवरील व्याख्यान – शरद पोंक्षे (3)","F82c7IECTIc","A Savarkar-related video presentation listed under Sharad Ponkshe."),
+     Triple("सावरकरांवरील व्याख्यान – चारुदत्त आफळे (1)","GguEIpps3fc","A Savarkar-related video presentation listed under Charudatta Afale."),
+     Triple("सावरकरांवरील व्याख्यान – चारुदत्त आफळे (2)","6VOxG7itlT8","A Savarkar-related video presentation listed under Charudatta Afale.")
+    )
+    savarkarVideos.forEachIndexed{index,video->
+     val raw=JSONObject().put("title",video.first).put("video","https://www.youtube.com/embed/"+video.second)
+      .put("image","https://i.ytimg.com/vi/"+video.second+"/hqdefault.jpg").put("description",video.third)
+      .put("category","Marathi").put("_appType","movie")
+     savarkarItems.add(toMedia(raw,"movie",index).copy(id="savarkar-video-"+index))
+    }
+    if(savarkarItems.isNotEmpty())collectionDetails["savarkar"]=savarkarItems
    studioCollections.clear();val collections=j.optJSONArray("collections")?:JSONArray()
    for(i in 0 until collections.length())collections.optJSONObject(i)?.let{o->
     val names=o.optJSONArray("items")?:JSONArray()
@@ -477,13 +497,15 @@ class MainActivity:ComponentActivity(){
    ModalNavigationDrawer(drawerState=drawerState,drawerContent={
     ModalDrawerSheet(modifier=Modifier.requiredWidth(280.dp).fillMaxHeight(),drawerContainerColor=Color(0xFF0D1727),drawerContentColor=Color.White){
      Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=9.dp)){
-      val drawerPool=remember(catalogueRevision.intValue){(movies+shows).filter{it.image.isNotBlank()}.distinctBy{it.id}}
-      UniverseGame(
-       pool=drawerPool,
-       revision=catalogueRevision.intValue,
-       active=drawerState.isOpen,
-       onOpen={item->open(item);drawerScope.launch{drawerState.close()}}
-      )
+      Box(Modifier.fillMaxWidth().height(430.dp)){
+       ExploreVoronoiView(
+        pool=explorePool,
+        revision=catalogueRevision.intValue,
+        active=drawerState.isOpen,
+        drawerMode=true,
+        onSelect={item->if(item.type=="live")play(item)else open(item);drawerScope.launch{drawerState.close()}}
+       )
+      }
       Spacer(Modifier.height(10.dp))
       Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
        DrawerAction("EXPLORE","Browse everything",Icons.Default.Explore,Modifier.weight(1f)){tab="EXPLORE";selected.value=null;selectedCollection.value=null;query="";drawerScope.launch{drawerState.close()}}
@@ -561,7 +583,7 @@ class MainActivity:ComponentActivity(){
        tab=="SERIES"->CatalogueView("SERIES",shows,query,{open(it)},{play(it)})
        tab=="STUDIOS"->StudioView(studioFranchises,{open(it)},{play(it)})
        tab=="LIVE"->CatalogueView("LIVE TV",live,query,{open(it)},{play(it)})
-       tab=="EXPLORE"->ExploreVoronoiView(explorePool,catalogueRevision.intValue){item->if(item.type=="live")play(item)else open(item)}
+       tab=="EXPLORE"->ExploreVoronoiView(pool=explorePool,revision=catalogueRevision.intValue,active=!drawerState.isOpen){item->if(item.type=="live")play(item)else open(item)}
        else->CatalogueView("SEARCH",movies+shows+live+curated+sequels+studioFranchises,query,{open(it)},{play(it)})
       }
      }
@@ -715,13 +737,13 @@ class MainActivity:ComponentActivity(){
   }
  }
 
- @Composable private fun ExploreVoronoiView(pool:List<Media>,revision:Int,onSelect:(Media)->Unit){
+ @Composable private fun ExploreVoronoiView(pool:List<Media>,revision:Int,active:Boolean=true,drawerMode:Boolean=false,onSelect:(Media)->Unit){
   var shuffle by remember{mutableIntStateOf(0)}
   val context=LocalContext.current
   val density=LocalDensity.current
   val imageLoader=remember(context){context.imageLoader}
   BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal=10.dp,vertical=7.dp)){
-   val compact=maxWidth<600.dp
+   val compact=drawerMode||maxWidth<600.dp
    val canvasWidth=with(density){maxWidth.toPx()}
    val canvasHeight=with(density){(maxHeight-83.dp).coerceAtLeast(220.dp).toPx()}
    val picks=remember(shuffle,revision,pool.size,compact){pool.filter{it.image.isNotBlank()}.shuffled().take(if(compact)10 else 16)}
@@ -741,44 +763,47 @@ class MainActivity:ComponentActivity(){
    val images=remember(picks){mutableStateMapOf<String,androidx.compose.ui.graphics.ImageBitmap>()}
    val currentOnSelect by rememberUpdatedState(onSelect)
    var frame by remember(picks){mutableIntStateOf(0)}
-   LaunchedEffect(picks){
-    val semaphore=Semaphore(4)
-    coroutineScope{
-     picks.map{item->async{
-      semaphore.withPermit{
-       if(!images.containsKey(item.image)){
-        runCatching{
-         val request=ImageRequest.Builder(context).data(item.image).size(360,540).allowHardware(false).crossfade(false).build()
-         val result=imageLoader.execute(request)
-         (result.drawable as? BitmapDrawable)?.bitmap?.asImageBitmap()
-        }.getOrNull()?.let{images[item.image]=it}
-       }
+   LaunchedEffect(picks,active,drawerMode){
+     if(active){
+      val semaphore=Semaphore(if(drawerMode)3 else 4)
+      coroutineScope{
+       picks.map{item->async{
+        semaphore.withPermit{
+         if(!images.containsKey(item.image)){
+          runCatching{
+           val requestSize=if(drawerMode)240 else 360
+           val request=ImageRequest.Builder(context).data(item.image).size(requestSize,requestSize*3/2).allowHardware(false).crossfade(false).build()
+           val result=imageLoader.execute(request)
+           (result.drawable as? BitmapDrawable)?.bitmap?.asImageBitmap()
+          }.getOrNull()?.let{images[item.image]=it}
+         }
+        }
+       }}.awaitAll()
       }
-     }}.awaitAll()
-    }
-   }
-   LaunchedEffect(picks,canvasWidth,canvasHeight){
-    while(true){
-     delay(33)
-     for(i in nodes.indices){
-      val a=nodes[i]
-      var fx=(canvasWidth*.5f-a.x)*.00065f
-      var fy=(canvasHeight*.5f-a.y)*.00065f
-      for(j in nodes.indices){
-       if(i==j)continue
-       val b=nodes[j];val dx=a.x-b.x;val dy=a.y-b.y
-       val d2=dx*dx+dy*dy+25f
-       if(d2<15000f){val force=15000f/d2*.009f;fx+=dx*force;fy+=dy*force}
-      }
-      a.vx=(a.vx+fx)*.987f;a.vy=(a.vy+fy)*.987f
-      a.x+=a.vx;a.y+=a.vy
-      if(a.x<0f||a.x>canvasWidth)a.vx*=-.7f
-      if(a.y<0f||a.y>canvasHeight)a.vy*=-.7f
-      a.x=a.x.coerceIn(0f,canvasWidth);a.y=a.y.coerceIn(0f,canvasHeight)
      }
-     frame++
     }
-   }
+   LaunchedEffect(picks,canvasWidth,canvasHeight,active,drawerMode){
+     if(active)while(true){
+      delay(if(drawerMode)50 else 33)
+      for(i in nodes.indices){
+       val a=nodes[i]
+       var fx=(canvasWidth*.5f-a.x)*.00065f
+       var fy=(canvasHeight*.5f-a.y)*.00065f
+       for(j in nodes.indices){
+        if(i==j)continue
+        val b=nodes[j];val dx=a.x-b.x;val dy=a.y-b.y
+        val d2=dx*dx+dy*dy+25f
+        if(d2<15000f){val force=15000f/d2*.009f;fx+=dx*force;fy+=dy*force}
+       }
+       a.vx=(a.vx+fx)*.987f;a.vy=(a.vy+fy)*.987f
+       a.x+=a.vx;a.y+=a.vy
+       if(a.x<0f||a.x>canvasWidth)a.vx*=-.7f
+       if(a.y<0f||a.y>canvasHeight)a.vy*=-.7f
+       a.x=a.x.coerceIn(0f,canvasWidth);a.y=a.y.coerceIn(0f,canvasHeight)
+      }
+      frame++
+     }
+    }
    Column(Modifier.fillMaxSize()){
     Row(Modifier.fillMaxWidth().padding(start=3.dp,end=3.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
      Column(Modifier.weight(1f)){
