@@ -116,7 +116,19 @@ h1{font-size:clamp(30px,5vw,48px);line-height:1.04;letter-spacing:-.065em;margin
  }
  canvas.addEventListener('pointermove',e=>{const r=canvas.getBoundingClientRect();pointer={x:e.clientX-r.left,y:e.clientY-r.top};hovered=nearest(pointer.x,pointer.y);canvas.style.cursor=hovered>=0?'pointer':'crosshair';},{passive:true});
  canvas.addEventListener('pointerleave',()=>{pointer={x:-9999,y:-9999};hovered=-1;});
- canvas.addEventListener('click',e=>{const r=canvas.getBoundingClientRect(),i=nearest(e.clientX-r.left,e.clientY-r.top);if(i>=0&&nodes[i])location.href=nodes[i].record.url;});
+ function openCatalogueRecord(record){
+   if(!record)return;
+   if(record.type==='live'){
+     const title=record.title||'';
+     if(!title)return;
+     const player=new URL('tv.html',document.baseURI);
+     try{sessionStorage.setItem('ultronPendingChannelTitle',title);location.assign(player.href);}
+     catch(_){player.searchParams.set('channel',title);location.assign(player.href);}
+     return;
+   }
+   if(record.url)location.assign(new URL(record.url,document.baseURI).href);
+  }
+  canvas.addEventListener('click',e=>{const r=canvas.getBoundingClientRect(),i=nearest(e.clientX-r.left,e.clientY-r.top);if(i>=0&&nodes[i])openCatalogueRecord(nodes[i].record);});
  document.getElementById('universeShuffle').addEventListener('click',()=>{makeNodes(false);if(status)status.textContent='Discovering another corner of the catalogue';});
  document.querySelectorAll('[data-search]').forEach(btn=>btn.addEventListener('click',()=>{const input=document.getElementById('globalPortalSearch');input.value=btn.dataset.search;input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();window.scrollTo({top:0,behavior:'smooth'});}));
  window.addEventListener('resize',resize,{passive:true});
@@ -129,5 +141,5 @@ h1{font-size:clamp(30px,5vw,48px);line-height:1.04;letter-spacing:-.065em;margin
  window.addEventListener('pagehide',()=>cancelAnimationFrame(raf),{once:true});
 })();
 </script>
-<script src="assets/js/universal-search.js?v=live-tv-route-20261207" defer></script>
+<script src="assets/js/universal-search.js?v=live-tv-route-20261207b" defer></script>
 </body></html>
