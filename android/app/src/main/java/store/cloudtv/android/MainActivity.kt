@@ -502,7 +502,7 @@ class MainActivity:ComponentActivity(){
    ModalNavigationDrawer(drawerState=drawerState,drawerContent={
     ModalDrawerSheet(modifier=Modifier.requiredWidth(280.dp).fillMaxHeight(),drawerContainerColor=Color(0xFF0D1727),drawerContentColor=Color.White){
      Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=9.dp)){
-      Box(Modifier.fillMaxWidth().height(430.dp)){
+      Box(Modifier.fillMaxWidth().height(520.dp)){
        ExploreVoronoiView(
         pool=explorePool,
         revision=catalogueRevision.intValue,
@@ -751,7 +751,7 @@ class MainActivity:ComponentActivity(){
    val compact=drawerMode||maxWidth<600.dp
    val canvasWidth=with(density){maxWidth.toPx()}
    val canvasHeight=with(density){(maxHeight-83.dp).coerceAtLeast(220.dp).toPx()}
-   val picks=remember(shuffle,revision,pool.size,compact){pool.filter{it.image.isNotBlank()}.shuffled().take(if(compact)10 else 16)}
+   val picks=remember(shuffle,revision,pool.size,compact){pool.filter{it.image.isNotBlank()}.shuffled().take(if(drawerMode)16 else if(compact)10 else 16)}
    val anchors=listOf(
     .14f to .16f,.50f to .12f,.85f to .18f,
     .12f to .47f,.38f to .40f,.68f to .43f,.91f to .48f,
