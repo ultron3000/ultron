@@ -105,6 +105,7 @@ footer{border-top:1px solid var(--line);padding:22px 0 32px;color:#6f829a;font-s
  <p class="stats-status" id="stats-status" role="status" aria-live="polite">Connecting to Cloud TV live statistics…</p>
  <p class="stats-status" id="stats-insight">Operational insights will appear as anonymous app telemetry arrives.</p>
  <p class="stats-status" id="stats-versions">Installed app versions: collecting data…</p>
+  <p class="stats-status" id="stats-download-sources">Download sources: collecting data…</p>
 </section>
 
 <section class="shell section" id="install">
@@ -283,7 +284,7 @@ footer{border-top:1px solid var(--line);padding:22px 0 32px;color:#6f829a;font-s
  const API="https://cloudtv-stats.jarfri3000.workers.dev";
  const ids=["stat-total-downloads","stat-downloads-today","stat-active-users","stat-updated","stat-installations","stat-sessions","stat-startup","stat-catalogue-errors","stat-playbacks","stat-playback-errors","stat-sync-time"];
  const els=Object.fromEntries(ids.map(id=>[id,document.getElementById(id)]));
- const status=document.getElementById("stats-status"),insight=document.getElementById("stats-insight"),versions=document.getElementById("stats-versions");
+ const status=document.getElementById("stats-status"),insight=document.getElementById("stats-insight"),versions=document.getElementById("stats-versions"),sources=document.getElementById("stats-download-sources");
  let busy=false;
  const fmt=value=>Number(value||0).toLocaleString();
  const metric=(events,type)=>events.find(e=>e.event_type===type)||{};
@@ -309,6 +310,7 @@ footer{border-top:1px solid var(--line);padding:22px 0 32px;color:#6f829a;font-s
    const date=new Date(data.updatedAt);
    els["stat-updated"].textContent=Number.isNaN(date.getTime())?"—":date.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
    if(versions){const list=(data.installedVersions||[]).map(v=>String(v.app_version||"unknown")+" ("+fmt(v.installations)+")");versions.textContent=list.length?"Installed versions: "+list.join(" · "):"Installed versions: waiting for app heartbeats";}
+   if(sources){const list=(data.downloadSources||[]).map(v=>String(v.source||"unknown")+" ("+fmt(v.count)+")");sources.textContent=list.length?"Download entry points today: "+list.join(" · "):"Download entry points today: no recorded requests yet";}
    if(insight){
     const messages=[];
     if(Number(catalogueErrors.count)>0)messages.push(fmt(catalogueErrors.count)+" catalogue refresh failures today; check repository feed availability.");
