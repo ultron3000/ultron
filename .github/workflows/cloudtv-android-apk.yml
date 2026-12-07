@@ -144,5 +144,20 @@ jobs:
           git add android-update.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(android): publish app update manifest"
-            git push origin main
+            # Retry if an unrelated website or automation commit reaches main
+            # between the manifest commit and this push.
+            pushed=false
+            for attempt in 1 2 3 4 5; do
+              git fetch origin main
+              git rebase origin/main
+              if git push origin HEAD:main; then
+                pushed=true
+                break
+              fi
+              sleep 2
+            done
+            if [ "$pushed" != "true" ]; then
+              echo "::error::Could not publish the Android update manifest after five safe retries."
+              exit 1
+            fi
           fi
