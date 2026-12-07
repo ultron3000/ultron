@@ -785,7 +785,7 @@ class MainActivity:ComponentActivity(){
         semaphore.withPermit{
          if(!images.containsKey(item.image)){
           runCatching{
-           val requestSize=if(drawerMode)200 else 360
+           val requestSize=if(drawerMode)240 else 360
            val request=ImageRequest.Builder(context).data(item.image).size(requestSize,requestSize*3/2).allowHardware(false).crossfade(false).build()
            val result=imageLoader.execute(request)
            (result.drawable as? BitmapDrawable)?.bitmap?.asImageBitmap()
