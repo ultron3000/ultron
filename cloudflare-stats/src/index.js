@@ -85,7 +85,49 @@ export default {
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "cloudtv-stats" }, 200, headers);
+      try {
+        await env.DB.prepare("SELECT 1 AS ok").first();
+        return json({ ok: true, database: "connected", service: "cloudtv-stats", updatedAt: new Date().toISOString() }, 200, headers);
+      } catch {
+        return json({ ok: false, database: "unavailable", service: "cloudtv-stats" }, 503, headers);
+      }
+    }
+
+    if (url.pathname === "/download" && request.method === "GET") {
+      const source = String(url.searchParams.get("source") || "unknown").slice(0, 40).replace(/[^a-zA-Z0-9_-]/g, "");
+      const manifestUrl = "https://raw.githubusercontent.com/ultron3000/ultron/main/android-update.json";
+      let apkUrl = "https://github.com/ultron3000/ultron/releases/download/cloudtv-android-latest/CloudTV-App.apk";
+      try {
+        const manifestResponse = await fetch(manifestUrl, {
+          headers: { "Accept": "application/json", "Cache-Control": "no-cache" }
+        });
+        if (manifestResponse.ok) {
+          const manifest = await manifestResponse.json();
+          const candidate = new URL(String(manifest.apkUrl || ""));
+          if (candidate.protocol === "https:" && candidate.hostname === "github.com" &&
+              candidate.pathname.startsWith("/ultron3000/ultron/releases/download/") &&
+              candidate.pathname.toLowerCase().endsWith(".apk")) {
+            apkUrl = candidate.toString();
+          }
+        }
+      } catch {}
+      const now = Math.floor(Date.now() / 1000);
+      const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
+      try {
+        await env.DB.prepare(
+          "INSERT INTO download_events (created_at, utc_day, event_type, source) VALUES (?, ?, 'apk_download_redirect', ?)"
+        ).bind(now, utcDay, source || "unknown").run();
+      } catch {
+        // Never block the APK download if analytics storage is temporarily unavailable.
+      }
+      return new Response(null, {
+        status: 302,
+        headers: {
+          "Location": apkUrl,
+          "Cache-Control": "no-store",
+          "Referrer-Policy": "no-referrer"
+        }
+      });
     }
 
     if (url.pathname === "/api/heartbeat" && request.method === "POST") {
@@ -95,6 +137,9 @@ export default {
       if (!/^[A-Za-z0-9_-]{20,80}$/.test(installId)) {
         return json({ error: "A valid anonymous installation ID is required" }, 400, headers);
       }
+      const appVersion = String(body?.appVersion || "").slice(0, 24);
+      const appVersionCode = Number.isInteger(Number(body?.appVersionCode)) ? Math.max(0, Math.min(2147483647, Number(body.appVersionCode))) : null;
+      const androidSdk = Number.isInteger(Number(body?.androidSdk)) ? Math.max(0, Math.min(100, Number(body.androidSdk))) : null;
       const installHash = await hashInstallId(installId);
       const now = Math.floor(Date.now() / 1000);
       await env.DB.prepare(
@@ -102,15 +147,42 @@ export default {
         "ON CONFLICT(install_hash) DO UPDATE SET last_seen_at = excluded.last_seen_at " +
         "WHERE active_installs.last_seen_at < excluded.last_seen_at - 45"
       ).bind(installHash, now, now).run();
+      await env.DB.prepare(
+        "INSERT INTO install_registry (install_hash, first_seen_at, last_seen_at, app_version, app_version_code, android_sdk) " +
+        "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(install_hash) DO UPDATE SET " +
+        "last_seen_at = excluded.last_seen_at, app_version = excluded.app_version, " +
+        "app_version_code = excluded.app_version_code, android_sdk = excluded.android_sdk"
+      ).bind(installHash, now, now, appVersion || null, appVersionCode, androidSdk).run();
       await env.DB.prepare("DELETE FROM active_installs WHERE last_seen_at < ?").bind(now - 86400).run();
       return json({ ok: true }, 200, headers);
+    }
+
+    if (url.pathname === "/api/event" && request.method === "POST") {
+      let body;
+      try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, headers); }
+      const installId = String(body?.installId || "");
+      const allowedEvents = new Set(["app_foreground", "catalogue_refresh", "catalogue_error", "playback_start", "playback_error"]);
+      const eventType = String(body?.eventType || "");
+      if (!/^[A-Za-z0-9_-]{20,80}$/.test(installId) || !allowedEvents.has(eventType)) {
+        return json({ error: "Invalid analytics event" }, 400, headers);
+      }
+      const appVersion = String(body?.appVersion || "").slice(0, 24);
+      const appVersionCode = Number.isInteger(Number(body?.appVersionCode)) ? Math.max(0, Math.min(2147483647, Number(body.appVersionCode))) : null;
+      const durationMs = Number.isFinite(Number(body?.durationMs)) ? Math.max(0, Math.min(600000, Math.round(Number(body.durationMs)))) : null;
+      const installHash = await hashInstallId(installId);
+      const now = Math.floor(Date.now() / 1000);
+      const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
+      await env.DB.prepare(
+        "INSERT INTO app_events (install_hash, created_at, utc_day, event_type, app_version, app_version_code, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      ).bind(installHash, now, utcDay, eventType, appVersion || null, appVersionCode, durationMs).run();
+      return json({ ok: true }, 202, headers);
     }
 
     if (url.pathname === "/api/download" && request.method === "POST") {
       const now = Math.floor(Date.now() / 1000);
       const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
       await env.DB.prepare(
-        "INSERT INTO download_events (created_at, utc_day, event_type) VALUES (?, ?, 'apk_click')"
+        "INSERT INTO download_events (created_at, utc_day, event_type, source) VALUES (?, ?, 'apk_click', 'legacy')"
       ).bind(now, utcDay).run();
       return json({ ok: true }, 202, headers);
     }
@@ -118,23 +190,28 @@ export default {
     if (url.pathname === "/api/stats" && request.method === "GET") {
       const now = Math.floor(Date.now() / 1000);
       const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
-      const [active, daily, downloads] = await Promise.all([
+      const [active, daily, downloads, installations, events, versions] = await Promise.all([
         env.DB.prepare("SELECT COUNT(*) AS count FROM active_installs WHERE last_seen_at >= ?").bind(now - 300).first(),
-        env.DB.prepare("SELECT COUNT(*) AS count FROM download_events WHERE utc_day = ? AND event_type = 'apk_click'").bind(utcDay).first(),
-        githubApkDownloads().catch(() => null)
+        env.DB.prepare("SELECT COUNT(*) AS count FROM download_events WHERE utc_day = ? AND event_type IN ('apk_click','apk_download_redirect')").bind(utcDay).first(),
+        githubApkDownloads().catch(() => null),
+        env.DB.prepare("SELECT COUNT(*) AS count FROM install_registry").first(),
+        env.DB.prepare("SELECT event_type, COUNT(*) AS count, AVG(duration_ms) AS avg_duration_ms FROM app_events WHERE utc_day = ? GROUP BY event_type").bind(utcDay).all(),
+        env.DB.prepare("SELECT app_version, app_version_code, COUNT(*) AS installations FROM install_registry WHERE app_version IS NOT NULL GROUP BY app_version, app_version_code ORDER BY installations DESC LIMIT 5").all()
       ]);
       return json({
         totalDownloads: downloads?.totalDownloads ?? null,
         downloadsToday: Number(daily?.count || 0),
         activeUsers: Number(active?.count || 0),
+        totalInstallations: Number(installations?.count || 0),
+        todayEvents: events?.results || [],
+        installedVersions: versions?.results || [],
         updatedAt: new Date().toISOString(),
         activeWindowSeconds: 300,
         totalDownloadsSource: "GitHub APK release asset download counts",
-        downloadsTodaySource: "APK download button clicks today (UTC)",
+        downloadsTodaySource: "APK download redirects and legacy clicks today (UTC)",
         totalDownloadsAvailable: downloads !== null
       }, 200, headers);
     }
-
     return json({ error: "Not found" }, 404, headers);
   }
 };
