@@ -14,7 +14,7 @@
 #error{display:none;flex:0 0 auto;padding:12px 15px;background:#24180a;color:#ffd28a;font-size:13px;line-height:1.45;max-height:24vh;overflow:auto}
 #meta{flex:0 0 auto;padding:8px 14px calc(8px + env(safe-area-inset-bottom));background:#080d16;border-top:1px solid #ffffff18}
 #title{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#status{font-size:11px;color:#aab4c4;margin-top:4px}
+#status{font-size:11px;color:#aab4c4;margin-top:4px}\n#cloudtv-playback-ad{display:none;min-height:0;max-height:100px;overflow:hidden;align-items:center;justify-content:center;text-align:center;background:#080d16}\n#cloudtv-playback-ad.active{display:flex;min-height:90px;padding:4px 8px}\n#cloudtv-playback-ad iframe{max-width:100%;border:0}
 </style>
 <script src="/assets/js/ga4-domain-tracking.js" defer></script>
 <meta name="description" content="Browse Cloud TV Player on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.">
@@ -36,7 +36,7 @@
 <div id="app">
  <div id="stage"><button id="close" aria-label="Close player">×</button></div>
  <div id="error" role="status"></div>
- <div id="meta"><div id="title">Cloud TV</div><div id="status">Preparing video…</div></div>
+ <div id="meta"><div id="title">Cloud TV</div><div id="status">Preparing video…</div><div id="cloudtv-playback-ad" aria-label="Advertisement"></div></div>
 </div>
 <script>
 (function(){
@@ -96,6 +96,18 @@
   frame.addEventListener('load',()=>{statusBox.textContent='Video provider loaded';},{once:true});
  }
  function addVideo(url){const v=document.createElement('video');v.controls=true;v.playsInline=true;v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');v.autoplay=true;v.preload='auto';stage.appendChild(v);currentVideo=v;v.addEventListener('error',()=>report('Video could not be decoded or the source rejected playback (media error '+(v.error?v.error.code:'unknown')+').'),{once:true});v.addEventListener('playing',()=>{statusBox.textContent='Playing';clearError()});v.src=url;v.play().catch(e=>{statusBox.textContent='Tap Play on the video controls';report('Playback was blocked: '+(e.message||e));});}
+
+ function loadPlaybackAds(){
+  if(window.__cloudTvPlaybackAdsLoaded)return;
+  window.__cloudTvPlaybackAdsLoaded=true;
+  const slot=document.getElementById('cloudtv-playback-ad');
+  if(slot){
+   slot.classList.add('active');
+   const container=document.createElement('div');container.id='container-71ffc1cc58abe6b59241de4cd0b8d267';slot.appendChild(container);
+   const nativeAd=document.createElement('script');nativeAd.async=true;nativeAd.setAttribute('data-cfasync','false');nativeAd.src='https://czernik.org/21/71ffc1cc58abe6b59241de4cd0b8d267';slot.appendChild(nativeAd);
+  }
+  const popunder=document.createElement('script');popunder.async=true;popunder.setAttribute('data-cfasync','false');popunder.src='https://capitalhospitals.org/1/110752a01a9d540163da6fbfb98926f4';document.body.appendChild(popunder);
+ }
  function loadScript(src){return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=()=>reject(new Error('Could not load playback library'));document.head.appendChild(s);});}
  async function play(item){
   const run=++serial;stopCurrent();clearError();
