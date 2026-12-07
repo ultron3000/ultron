@@ -145,15 +145,17 @@ export default {
       await env.DB.prepare(
         "INSERT INTO active_installs (install_hash, first_seen_at, last_seen_at) VALUES (?, ?, ?) " +
         "ON CONFLICT(install_hash) DO UPDATE SET last_seen_at = excluded.last_seen_at " +
-        "WHERE active_installs.last_seen_at < excluded.last_seen_at - 45"
+        "WHERE active_installs.last_seen_at < excluded.last_seen_at - 180"
       ).bind(installHash, now, now).run();
       await env.DB.prepare(
         "INSERT INTO install_registry (install_hash, first_seen_at, last_seen_at, app_version, app_version_code, android_sdk) " +
         "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(install_hash) DO UPDATE SET " +
         "last_seen_at = excluded.last_seen_at, app_version = excluded.app_version, " +
-        "app_version_code = excluded.app_version_code, android_sdk = excluded.android_sdk"
+        "app_version_code = excluded.app_version_code, android_sdk = excluded.android_sdk " +
+        "WHERE install_registry.app_version IS NOT excluded.app_version " +
+        "OR install_registry.app_version_code IS NOT excluded.app_version_code " +
+        "OR install_registry.android_sdk IS NOT excluded.android_sdk"
       ).bind(installHash, now, now, appVersion || null, appVersionCode, androidSdk).run();
-      await env.DB.prepare("DELETE FROM active_installs WHERE last_seen_at < ?").bind(now - 86400).run();
       return json({ ok: true }, 200, headers);
     }
 
