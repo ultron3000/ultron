@@ -1265,7 +1265,8 @@ body{display:flex;align-items:center;justify-content:center}
      loadDataWithBaseURL("https://cloudtv.store/",providerEmbedHtml(directUrl),"text/html","UTF-8",null)
     }else{
      val playerHtml=prepareEmbeddedPlayerHtml(ctx,assetName)
-     loadDataWithBaseURL("https://cloudtv.store/movies.html",playerHtml,"text/html","UTF-8",null)
+     val playerBaseUrl=if(assetName=="live-player.html")"https://cloudtv.store/tv.html" else "https://cloudtv.store/movies.html"
+     loadDataWithBaseURL(playerBaseUrl,playerHtml,"text/html","UTF-8",null)
     }
    }
   },onRelease={it.stopLoading();it.loadUrl("about:blank");it.destroy()})
