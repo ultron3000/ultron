@@ -468,6 +468,7 @@ class MainActivity:ComponentActivity(){
    buildList { addAll(trending); for(i in 0 until maxOf(series.size,films.size,seriesFallback.size)){if(i<series.size)add(series[i]);if(i<films.size)add(films[i]);if(i<seriesFallback.size)add(seriesFallback[i])} }.distinctBy{it.id}
   }
   val hero=heroPool.getOrNull(if(heroPool.isEmpty())0 else heroIndex%heroPool.size)
+  val installedAppVersion=remember{runCatching{packageManager.getPackageInfo(packageName,0).versionName?: "Unknown"}.getOrDefault("Unknown")}
   val explorePool=remember(catalogueRevision.intValue){(movies+shows+live+curated+sequels+studioFranchises+collectionDetails.values.flatten()).filter{it.image.isNotBlank()}.distinctBy{it.id}}
   LaunchedEffect(heroPool.size,tab){
    while(tab=="HOME"&&heroPool.size>1){delay(20000);heroIndex=(heroIndex+1)%heroPool.size}
@@ -491,16 +492,43 @@ class MainActivity:ComponentActivity(){
        DrawerAction(if(syncing.value)"SYNCING…" else "SYNC NOW","Refresh library",Icons.Default.Sync,Modifier.weight(1f),enabled=!syncing.value){refreshCatalogue(true)}
        DrawerAction("SHARE APP","Invite friends",Icons.Default.Share,Modifier.weight(1f)){shareCloudTvApp();drawerScope.launch{drawerState.close()}}
       }
-      Spacer(Modifier.height(9.dp))
-      Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Color(0xFF111F31)).padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
-       Column(Modifier.weight(1f)){
-        Text("APP UPDATE",color=cyan,fontSize=8.sp,fontWeight=FontWeight.Bold,letterSpacing=.8.sp)
-        Text(appUpdateStatus.value,color=Color.LightGray,fontSize=8.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+      Spacer(Modifier.height(10.dp))
+      Column(
+       Modifier.fillMaxWidth()
+        .clip(RoundedCornerShape(18.dp))
+        .background(Brush.linearGradient(listOf(Color(0xFF173B58),Color(0xFF101D32),Color(0xFF14263C))))
+        .border(1.dp,Brush.linearGradient(listOf(cyan.copy(.8f),Color(0xFF5274A5).copy(.45f),cyan.copy(.25f))),RoundedCornerShape(18.dp))
+        .padding(12.dp),
+       verticalArrangement=Arrangement.spacedBy(9.dp)
+      ){
+       Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+        Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF1E526B)),contentAlignment=Alignment.Center){
+         Icon(Icons.Default.SystemUpdate,null,tint=cyan,modifier=Modifier.size(22.dp))
+        }
+        Column(Modifier.weight(1f)){
+         Text("APP UPDATES",color=Color.White,fontSize=12.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=1.05.sp)
+         Text("CLOUD TV  /  SYSTEM CENTRE",color=cyan.copy(.9f),fontSize=7.sp,fontWeight=FontWeight.Bold,letterSpacing=.75.sp)
+        }
+        Box(Modifier.clip(RoundedCornerShape(20.dp)).background(if(appUpdateAvailable.value)Color(0xFF164D3C) else Color(0xFF20364B)).padding(horizontal=8.dp,vertical=5.dp)){
+         Text(if(appUpdateAvailable.value)"UPDATE READY" else "ACTIVE",color=if(appUpdateAvailable.value)Color(0xFF8EF0C1) else Color(0xFFB6DDF0),fontSize=7.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=.45.sp)
+        }
        }
+       Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp)).background(Color(0xFF091525).copy(.72f)).padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
+        Column(Modifier.weight(1f)){
+         Text("CURRENT VERSION",color=Color(0xFF8FA8BC),fontSize=7.sp,fontWeight=FontWeight.Bold,letterSpacing=.8.sp)
+         Text("Installed on this device",color=Color.LightGray,fontSize=8.sp)
+        }
+        Text("v$installedAppVersion",color=Color.White,fontSize=13.sp,fontWeight=FontWeight.Black,letterSpacing=.35.sp)
+       }
+       Text(appUpdateStatus.value,color=Color(0xFFD1DFEA),fontSize=9.sp,lineHeight=12.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
        if(appUpdateAvailable.value){
-        Button(onClick={downloadAppUpdate()},modifier=Modifier.height(30.dp),contentPadding=PaddingValues(horizontal=9.dp,vertical=0.dp),shape=RoundedCornerShape(9.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=bg)){Icon(Icons.Default.Download,null,Modifier.size(13.dp));Spacer(Modifier.width(4.dp));Text("GET UPDATE",fontSize=8.sp,fontWeight=FontWeight.Bold)}
+        Button(onClick={downloadAppUpdate()},modifier=Modifier.fillMaxWidth().height(39.dp),contentPadding=PaddingValues(horizontal=12.dp,vertical=0.dp),shape=RoundedCornerShape(11.dp),colors=ButtonDefaults.buttonColors(containerColor=cyan,contentColor=Color(0xFF071321))){
+         Icon(Icons.Default.Download,null,Modifier.size(16.dp));Spacer(Modifier.width(7.dp));Text("DOWNLOAD UPDATE",fontSize=10.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=.55.sp)
+        }
        }else{
-        OutlinedButton(onClick={checkForAppUpdate()},modifier=Modifier.height(30.dp),contentPadding=PaddingValues(horizontal=9.dp,vertical=0.dp),shape=RoundedCornerShape(9.dp),border=BorderStroke(1.dp,cyan.copy(.55f))){Icon(Icons.Default.SystemUpdate,null,tint=cyan,modifier=Modifier.size(13.dp));Spacer(Modifier.width(4.dp));Text("CHECK",color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)}
+        OutlinedButton(onClick={checkForAppUpdate()},modifier=Modifier.fillMaxWidth().height(39.dp),contentPadding=PaddingValues(horizontal=12.dp,vertical=0.dp),shape=RoundedCornerShape(11.dp),border=BorderStroke(1.dp,cyan.copy(.65f)),colors=ButtonDefaults.outlinedButtonColors(contentColor=Color.White)){
+         Icon(Icons.Default.Refresh,null,tint=cyan,modifier=Modifier.size(16.dp));Spacer(Modifier.width(7.dp));Text("CHECK FOR UPDATES",fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=.45.sp)
+        }
        }
       }
      }
