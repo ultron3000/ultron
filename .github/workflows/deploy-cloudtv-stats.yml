@@ -52,7 +52,7 @@ jobs:
             CREATED="$(curl --fail-with-body --silent --show-error -X POST "$API" \
               -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
               -H "Content-Type: application/json" \
-              --data '{"name":"cloudtv-stats","primary_location":"apac"}')"
+              --data '{"name":"cloudtv-stats","primary_location_hint":"apac"}')"
             if [ "$(printf '%s' "$CREATED" | jq -r '.success')" != "true" ]; then
               echo "$CREATED"
               echo "::error::Cloudflare could not create the D1 database. Check that the token has Account D1 Edit permission."
@@ -60,7 +60,7 @@ jobs:
             fi
             DB_ID="$(printf '%s' "$CREATED" | jq -r '.result.uuid')"
           fi
-          if ! printf '%s' "$DB_ID" | grep -Eq '^[a-f0-9-]{36}$'; then
+          if ! printf '%s' "$DB_ID" | grep -Eq '^[a-f0-9-]{32,36}$'; then
             echo "::error::Cloudflare returned an invalid D1 database ID."
             exit 1
           fi
