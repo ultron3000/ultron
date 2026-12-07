@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
+import android.util.Log
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 
@@ -18,11 +19,55 @@ class CloudTvApplication : Application() {
 
         // During the one-time Firebase project setup, the config file may not exist yet.
         // In that state the rest of Cloud TV must continue to run normally.
-        val firebaseApp = runCatching { FirebaseApp.initializeApp(this) }.getOrNull()
+        val firebaseApp = FirebaseApp.getApps(this).firstOrNull()
+            ?: runCatching { FirebaseApp.initializeApp(this) }.getOrNull()
         if (firebaseApp != null) {
-            runCatching {
-                FirebaseMessaging.getInstance().subscribeToTopic("cloudtv_all")
-            }
+            ensureCloudTvTopicSubscription()
+        } else {
+            Log.w(TAG, "Firebase is not configured; push subscription skipped")
+        }
+    }
+
+    /**
+     * Subscribe using the current FCM token on every app process start.
+     * This repairs installs where onNewToken ran before the topic subscription was added,
+     * and retries automatically on the next launch if Firebase was temporarily unavailable.
+     */
+    private fun ensureCloudTvTopicSubscription() {
+        runCatching {
+            FirebaseMessaging.getInstance().token
+                .addOnSuccessListener { token ->
+                    getSharedPreferences("cloudtv_notifications", MODE_PRIVATE)
+                        .edit()
+                        .putString("fcm_token_last4", token.takeLast(4))
+                        .putLong("fcm_token_updated_at", System.currentTimeMillis())
+                        .apply()
+
+                    FirebaseMessaging.getInstance().subscribeToTopic(TOPIC)
+                        .addOnCompleteListener { task ->
+                            val prefs = getSharedPreferences("cloudtv_notifications", MODE_PRIVATE)
+                            prefs.edit()
+                                .putBoolean("topic_subscribed", task.isSuccessful)
+                                .putLong("topic_subscription_checked_at", System.currentTimeMillis())
+                                .putString("topic_subscription_error", task.exception?.message.orEmpty())
+                                .apply()
+                            if (task.isSuccessful) {
+                                Log.i(TAG, "FCM topic subscription confirmed: $TOPIC")
+                            } else {
+                                Log.e(TAG, "FCM topic subscription failed: $TOPIC", task.exception)
+                            }
+                        }
+                }
+                .addOnFailureListener { error ->
+                    Log.e(TAG, "Could not obtain FCM registration token", error)
+                    getSharedPreferences("cloudtv_notifications", MODE_PRIVATE)
+                        .edit()
+                        .putBoolean("topic_subscribed", false)
+                        .putString("topic_subscription_error", error.message.orEmpty())
+                        .apply()
+                }
+        }.onFailure { error ->
+            Log.e(TAG, "FCM topic subscription setup failed", error)
         }
     }
 
@@ -41,5 +86,7 @@ class CloudTvApplication : Application() {
 
     companion object {
         const val CHANNEL_ID = "cloudtv_updates"
+        private const val TAG = "CloudTVPush"
+        private const val TOPIC = "cloudtv_all"
     }
 }
