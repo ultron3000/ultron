@@ -398,9 +398,9 @@ class MainActivity:ComponentActivity(){
  }
  override fun onDestroy(){runCatching{unregisterReceiver(updateReceiver)};super.onDestroy()}
  @Suppress("DEPRECATION")
- private fun checkForAppUpdate(){
+ private fun checkForAppUpdate(force:Boolean=false){
   val now=android.os.SystemClock.elapsedRealtime()
-  if(appUpdateCheckInFlight||now-lastAppUpdateCheckElapsed<60_000L)return
+  if(appUpdateCheckInFlight||(!force&&now-lastAppUpdateCheckElapsed<60_000L))return
   lastAppUpdateCheckElapsed=now
   appUpdateCheckInFlight=true
   appUpdateStatus.value="Checking for a newer Cloud TV app build…"
@@ -565,7 +565,7 @@ class MainActivity:ComponentActivity(){
          Icon(Icons.Default.Download,null,Modifier.size(13.dp));Spacer(Modifier.width(4.dp));Text("DOWNLOAD UPDATE",fontSize=8.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=.3.sp)
         }
        }else{
-        OutlinedButton(onClick={checkForAppUpdate()},modifier=Modifier.fillMaxWidth().height(27.dp),contentPadding=PaddingValues(horizontal=7.dp,vertical=0.dp),shape=RoundedCornerShape(8.dp),border=BorderStroke(1.dp,cyan.copy(.55f)),colors=ButtonDefaults.outlinedButtonColors(contentColor=Color.White)){
+        OutlinedButton(onClick={checkForAppUpdate(true)},modifier=Modifier.fillMaxWidth().height(27.dp),contentPadding=PaddingValues(horizontal=7.dp,vertical=0.dp),shape=RoundedCornerShape(8.dp),border=BorderStroke(1.dp,cyan.copy(.55f)),colors=ButtonDefaults.outlinedButtonColors(contentColor=Color.White)){
          Icon(Icons.Default.Refresh,null,tint=cyan,modifier=Modifier.size(13.dp));Spacer(Modifier.width(4.dp));Text("CHECK UPDATES",fontSize=8.sp,fontWeight=FontWeight.Bold,letterSpacing=.3.sp)
         }
        }
