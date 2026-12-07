@@ -43,7 +43,7 @@ h1 span{background:linear-gradient(100deg,#fff 4%,#8cefff 42%,#9baeff 76%,#ffbd8
 .section{padding:45px 0}.section-head{text-align:center;max-width:740px;margin:0 auto 25px}.kicker{color:#8cefff;font-size:10px;font-weight:900;letter-spacing:.2em;text-transform:uppercase}
 h2{font-size:clamp(25px,3.7vw,40px);line-height:1.1;letter-spacing:-.05em;margin:9px 0}.section-head p{color:var(--muted);font-size:13px;line-height:1.7;margin:9px auto 0}
 .download-panel{display:grid;grid-template-columns:1fr auto;gap:24px;align-items:center;padding:27px 30px;border:1px solid rgba(85,234,255,.24);border-radius:23px;background:radial-gradient(ellipse at 0 0,rgba(45,176,205,.17),transparent 55%),linear-gradient(120deg,rgba(17,43,61,.92),rgba(10,20,37,.96));box-shadow:0 24px 65px rgba(0,0,0,.25)}
-.download-copy p{color:#9aabc1;font-size:13px;line-height:1.7;max-width:610px}.download-actions{display:flex;gap:10px;flex-wrap:wrap}.qr{padding:11px;background:#fff;color:#152235;border-radius:15px;text-align:center;box-shadow:0 10px 35px rgba(0,0,0,.25)}.qr img{display:block;width:118px;height:118px}.qr small{display:block;margin-top:6px;font-size:10px;font-weight:900}
+.download-copy p{color:#9aabc1;font-size:13px;line-height:1.7;max-width:610px}.download-version{display:inline-flex;align-items:center;gap:8px;margin:4px 0 13px;padding:8px 12px;border:1px solid rgba(85,234,255,.25);border-radius:10px;background:rgba(5,20,34,.62);color:#a9c1d8;font-size:11px;font-weight:750;letter-spacing:.04em}.download-version strong{color:#c9f8ff;font-size:12px}.download-actions{display:flex;gap:10px;flex-wrap:wrap}.qr{padding:11px;background:#fff;color:#152235;border-radius:15px;text-align:center;box-shadow:0 10px 35px rgba(0,0,0,.25)}.qr img{display:block;width:118px;height:118px}.qr small{display:block;margin-top:6px;font-size:10px;font-weight:900}
 .status{margin:12px 0 0;color:#8decc9;font-size:11px}
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:13px}.step{position:relative;padding:20px;border:1px solid var(--line);border-radius:17px;background:linear-gradient(145deg,rgba(22,38,61,.78),rgba(8,16,31,.78));box-shadow:0 15px 34px rgba(0,0,0,.18)}.step-num{color:var(--cyan);font-size:10px;font-weight:950;letter-spacing:.18em}.step h3{margin:9px 0 6px;font-size:15px}.step p{margin:0;color:#91a4bd;font-size:12px;line-height:1.65}
 footer{border-top:1px solid var(--line);padding:22px 0 32px;color:#6f829a;font-size:10px}.footerrow{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -78,6 +78,7 @@ footer{border-top:1px solid var(--line);padding:22px 0 32px;color:#6f829a;font-s
  <div class="download-panel">
   <div class="download-copy"><div class="kicker">YOUR DOWNLOAD IS READY</div><h2>Get the latest Cloud TV</h2>
    <p>Download the current Android app build. Scan the code with your phone or use the download button directly. The version and download destination refresh automatically when a new build is published.</p>
+   <div class="download-version">AVAILABLE DOWNLOAD <strong id="download-version">Checking latest version…</strong></div>
    <div class="download-actions"><a class="btn" data-download href="https://github.com/ultron3000/ultron/releases/download/cloudtv-android-latest/CloudTV-App.apk">↓ Download latest APK</a><a class="btn secondary" href="#install">Installation guide</a></div>
    <p class="status" id="release-status" role="status">● Checking for app updates…</p>
   </div>
@@ -108,7 +109,10 @@ footer{border-top:1px solid var(--line);padding:22px 0 32px;color:#6f829a;font-s
  function apply(data){
   const safe=typeof data.apkUrl==="string"&&/^https:\/\//i.test(data.apkUrl)?data.apkUrl:fallback;
   buttons.forEach(a=>a.href=safe);
-  if(version)version.textContent=data.versionName?(data.versionName+" · build "+data.versionCode):"Latest available";
+  const label=data.versionName?(data.versionName+" · build "+data.versionCode):"Latest available";
+  if(version)version.textContent=label;
+  const downloadVersion=document.getElementById("download-version");
+  if(downloadVersion)downloadVersion.textContent=label;
   if(updated&&data.publishedAt){const d=new Date(data.publishedAt);if(!Number.isNaN(d.getTime()))updated.textContent=" · "+d.toLocaleDateString();}
   if(qr)qr.src="https://api.qrserver.com/v1/create-qr-code/?size=300x300&data="+encodeURIComponent(safe);
   appliedVersion=Number(data.versionCode)||appliedVersion;
