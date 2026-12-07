@@ -97,9 +97,17 @@
  }
  function addVideo(url){const v=document.createElement('video');v.controls=true;v.playsInline=true;v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');v.autoplay=true;v.preload='auto';stage.appendChild(v);currentVideo=v;v.addEventListener('error',()=>report('Video could not be decoded or the source rejected playback (media error '+(v.error?v.error.code:'unknown')+').'),{once:true});v.addEventListener('playing',()=>{statusBox.textContent='Playing';clearError()});v.src=url;v.play().catch(e=>{statusBox.textContent='Tap Play on the video controls';report('Playback was blocked: '+(e.message||e));});}
 
+ function suppressPlaybackAdsAfterClick(){
+  try{sessionStorage.setItem('cloudTvPlaybackAdClicked','1')}catch(e){}
+  const slot=document.getElementById('cloudtv-playback-ad');
+  if(slot){slot.classList.remove('active');slot.style.display='none';slot.replaceChildren();}
+ }
+ window.__cloudTvSuppressPlaybackAds=suppressPlaybackAdsAfterClick;
  function loadPlaybackAds(){
+  try{if(sessionStorage.getItem('cloudTvPlaybackAdClicked')==='1')return}catch(e){}
   if(window.__cloudTvPlaybackAdsLoaded)return;
   window.__cloudTvPlaybackAdsLoaded=true;
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')suppressPlaybackAdsAfterClick()},{once:true});
   const slot=document.getElementById('cloudtv-playback-ad');
   if(slot){
    slot.classList.add('active');
