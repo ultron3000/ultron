@@ -860,7 +860,7 @@ class MainActivity:ComponentActivity(){
      if(picks.isEmpty())Box(Modifier.align(Alignment.Center).padding(20.dp),contentAlignment=Alignment.Center){Text("Your Cloud TV universe is syncing. Try again shortly.",color=Color.LightGray,fontSize=11.sp)}
     }
     Row(Modifier.fillMaxWidth().padding(top=4.dp),verticalAlignment=Alignment.CenterVertically){
-     Text("MOVIES · SERIES · LIVE · COLLECTIONS  ·  TAP TO EXPLORE",Modifier.weight(1f),color=Color(0xFF9AB2CC),fontSize=7.sp,fontWeight=FontWeight.Bold,letterSpacing=.2.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+     Text("TAP TO EXPLORE",Modifier.weight(1f),color=Color(0xFF9AB2CC),fontSize=7.sp,fontWeight=FontWeight.Bold,letterSpacing=.2.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
      OutlinedButton(onClick={shuffle++},modifier=Modifier.height(30.dp),contentPadding=PaddingValues(horizontal=9.dp,vertical=0.dp),shape=RoundedCornerShape(10.dp),border=BorderStroke(1.dp,cyan.copy(.7f))){
       Icon(Icons.Default.Refresh,null,tint=cyan,modifier=Modifier.size(13.dp));Spacer(Modifier.width(4.dp));Text("DISCOVER MORE",color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)
      }
