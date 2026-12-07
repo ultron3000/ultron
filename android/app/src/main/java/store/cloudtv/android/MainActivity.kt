@@ -336,7 +336,15 @@ class MainActivity:ComponentActivity(){
    val slug=url.substringBefore("?").substringAfterLast("/").substringBeforeLast(".html").substringBeforeLast(".htm")
    val detail=catalogue.optJSONObject("seriesDetails")?.optJSONObject(slug)
    val arr=detail?.optJSONArray("items")
-   if(arr!=null)for(i in 0 until arr.length())arr.optJSONObject(i)?.let{episodes.add(toMedia(it,"episode",i))}
+   if(arr!=null)for(i in 0 until arr.length())arr.optJSONObject(i)?.let{item->
+    // Mukhbir stores each episode's playable TurboEmbed URL in "provider", not "video".
+    // Map it only for this series so all other catalogue/player behaviour stays unchanged.
+    val episodeRaw=if(slug.equals("mukhbir",ignoreCase=true)&&item.optString("video").isBlank()){
+     val provider=item.optString("provider").trim()
+     if(provider.startsWith("https://",true)||provider.startsWith("http://",true))JSONObject(item.toString()).put("video",provider) else item
+    }else item
+    episodes.add(toMedia(episodeRaw,"episode",i))
+   }
   }
  }
  private fun resolveSource(raw:JSONObject):String{
