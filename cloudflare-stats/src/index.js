@@ -191,7 +191,7 @@ function safeCampaignDestination(value) {
         if (!messageBody) return json({ error: "Add the announcement text first" }, 400, headers);
         const destination = safeCampaignDestination(String(body?.destination || ""));
         const imageUrl = String(body?.imageUrl || "").trim().slice(0, 1500);
-        if (imageUrl && !/^https:\/\/\//i.test(imageUrl)) return json({ error: "Image must be an HTTPS URL" }, 400, headers);
+        if (imageUrl && !/^https:\/\//i.test(imageUrl)) return json({ error: "Image must be an HTTPS URL" }, 400, headers);
         const contentId = String(body?.contentId || "").slice(0, 160);
         const campaignId = crypto.randomUUID().replace(/-/g, "");
         const trackingUrl = "https://cloudtv-stats.jarfri3000.workers.dev/r/" + campaignId;
