@@ -124,7 +124,7 @@
     }
     found.slice(0, MAX_RENDER_RESULTS).forEach(({record}, index) => {
       const link = document.createElement("a");
-      link.className = "us-card"; link.href = record.url || "#"; link.dataset.index = String(index); link.dataset.type = record.type || ""; if (record.type === "live") link.dataset.channelTitle = record.title;
+      link.className = "us-card"; link.href = record.type === "live" ? ("tv.html?channel=" + encodeURIComponent(record.title || "")) : (record.url || "#"); link.dataset.index = String(index); link.dataset.type = record.type || ""; if (record.type === "live") link.dataset.channelTitle = record.title;
       if (record.image) {
         const img = document.createElement("img"); img.src = record.image; img.alt = record.title + " poster"; img.loading = "lazy"; img.decoding = "async"; img.onerror = () => { const fallback = document.createElement("div"); fallback.className = "us-noimg"; fallback.textContent = record.type === "live" ? "◉" : "▶"; img.replaceWith(fallback); }; link.appendChild(img);
       } else {
