@@ -100,10 +100,17 @@ footer{border-top:1px solid var(--line);padding:22px 0 32px;color:#6f829a;font-s
 <footer><div class="shell footerrow"><span>© 2026 CLOUD TV</span><a href="https://cloudtv.store/privacy.html">Privacy</a></div></footer>
 <script>
 (()=> {
- const fallback="https://github.com/ultron3000/ultron/releases/download/cloudtv-android-latest/CloudTV-App.apk";
+ const knownRelease={
+  versionCode:78,
+  versionName:"3.2.8",
+  apkUrl:"https://github.com/ultron3000/ultron/releases/download/cloudtv-android-latest/CloudTV-App-3.2.8.apk",
+  publishedAt:"2026-12-07T15:25:14Z"
+ };
  const manifests=[
-  "https://raw.githubusercontent.com/ultron3000/ultron/main/android-update.json",
-  "https://cdn.jsdelivr.net/gh/ultron3000/ultron@main/android-update.json"
+  {url:new URL("/android-update.json",location.origin).href,decode:r=>r.json()},
+  {url:"https://raw.githubusercontent.com/ultron3000/ultron/main/android-update.json",decode:r=>r.json()},
+  {url:"https://cdn.jsdelivr.net/gh/ultron3000/ultron@main/android-update.json",decode:r=>r.json()},
+  {url:"https://api.github.com/repos/ultron3000/ultron/contents/android-update.json",decode:async r=>{const f=await r.json();return JSON.parse(atob(String(f.content||"").replace(/\s/g,"")));}}
  ];
  const buttons=document.querySelectorAll("[data-download]");
  const version=document.getElementById("app-version"),updated=document.getElementById("app-updated");
@@ -122,6 +129,9 @@ footer{border-top:1px solid var(--line);padding:22px 0 32px;color:#6f829a;font-s
   if(qr)qr.src="https://api.qrserver.com/v1/create-qr-code/?size=300x300&data="+encodeURIComponent(safe);
   appliedVersion=code;
  }
+ // Show the last confirmed release immediately, even when a host blocks live manifest requests.
+ apply(knownRelease);
+ if(status)status.textContent="● Showing last published build · build "+appliedVersion;
  async function syncLatestBuild(){
   if(checking||document.hidden)return;
   checking=true;
@@ -129,22 +139,18 @@ footer{border-top:1px solid var(--line);padding:22px 0 32px;color:#6f829a;font-s
    let data=null,lastError=null;
    for(const source of manifests){
     try{
-     const response=await fetch(source+"?refresh="+Date.now(),{cache:"no-store",headers:{"Cache-Control":"no-cache","Pragma":"no-cache"}});
+     const response=await fetch(source.url+(source.url.includes("?")?"&":"?")+"refresh="+Date.now(),{cache:"no-store",headers:{"Cache-Control":"no-cache","Pragma":"no-cache"}});
      if(!response.ok)throw new Error("Manifest unavailable");
-     const candidate=await response.json();
+     const candidate=await source.decode(response);
      if(!Number.isFinite(Number(candidate.versionCode))||!candidate.versionName||typeof candidate.apkUrl!=="string")throw new Error("Incomplete release manifest");
      data=candidate;break;
     }catch(error){lastError=error;}
    }
    if(!data)throw lastError||new Error("Release manifest unavailable");
    if(Number(data.versionCode)>=appliedVersion)apply(data);
-   if(status)status.textContent="● Latest app version verified"+(appliedVersion?" · build "+appliedVersion:"");
+   if(status)status.textContent="● Latest app version verified · build "+appliedVersion;
   }catch(_){
-   if(status)status.textContent="● Unable to verify the latest version · retrying";
-   if(!appliedVersion){
-    if(version)version.textContent="Version temporarily unavailable";
-    if(downloadVersion)downloadVersion.textContent="Version temporarily unavailable";
-   }
+   if(status)status.textContent="● Showing last published build · checking for updates";
   }finally{checking=false;}
  }
  syncLatestBuild();
