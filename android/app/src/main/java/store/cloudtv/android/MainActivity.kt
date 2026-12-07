@@ -295,7 +295,7 @@ class MainActivity:ComponentActivity(){
       connection.responseCode
      }finally{connection.disconnect()}
     }}
-    delay(60_000L)
+    delay(240_000L)
    }
   }
  }
