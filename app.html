@@ -45,6 +45,7 @@ h2{font-size:clamp(25px,3.7vw,40px);line-height:1.1;letter-spacing:-.05em;margin
 .download-panel{display:grid;grid-template-columns:1fr auto;gap:24px;align-items:center;padding:27px 30px;border:1px solid rgba(85,234,255,.24);border-radius:23px;background:radial-gradient(ellipse at 0 0,rgba(45,176,205,.17),transparent 55%),linear-gradient(120deg,rgba(17,43,61,.92),rgba(10,20,37,.96));box-shadow:0 24px 65px rgba(0,0,0,.25)}
 .download-copy p{color:#9aabc1;font-size:13px;line-height:1.7;max-width:610px}.download-version{display:inline-flex;align-items:center;gap:8px;margin:4px 0 13px;padding:8px 12px;border:1px solid rgba(85,234,255,.25);border-radius:10px;background:rgba(5,20,34,.62);color:#a9c1d8;font-size:11px;font-weight:750;letter-spacing:.04em}.download-version strong{color:#c9f8ff;font-size:12px}.download-actions{display:flex;gap:10px;flex-wrap:wrap}.qr{padding:11px;background:#fff;color:#152235;border-radius:15px;text-align:center;box-shadow:0 10px 35px rgba(0,0,0,.25)}.qr img{display:block;width:118px;height:118px}.qr small{display:block;margin-top:6px;font-size:10px;font-weight:900}
 .status{margin:12px 0 0;color:#8decc9;font-size:11px}
+.stats-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.stat-card{min-width:0;padding:20px;border:1px solid rgba(85,234,255,.18);border-radius:17px;background:linear-gradient(145deg,rgba(22,38,61,.78),rgba(8,16,31,.78));box-shadow:0 15px 34px rgba(0,0,0,.16)}.stat-card span{display:block;color:#9aabc1;font-size:11px;font-weight:750;letter-spacing:.04em}.stat-card strong{display:block;margin:11px 0 5px;color:#eafaff;font-size:clamp(25px,3vw,35px);font-weight:950;letter-spacing:-.05em;font-variant-numeric:tabular-nums}.stat-card small{display:block;color:#7589a3;font-size:10px;line-height:1.5}.stats-status{text-align:center;color:#7589a3;font-size:10px;margin:14px 0 0}.stats-status[data-state="live"]{color:#8decc9}.stats-status[data-state="error"]{color:#e7b98c}
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:13px}.step{position:relative;padding:20px;border:1px solid var(--line);border-radius:17px;background:linear-gradient(145deg,rgba(22,38,61,.78),rgba(8,16,31,.78));box-shadow:0 15px 34px rgba(0,0,0,.18)}.step-num{color:var(--cyan);font-size:10px;font-weight:950;letter-spacing:.18em}.step h3{margin:9px 0 6px;font-size:15px}.step p{margin:0;color:#91a4bd;font-size:12px;line-height:1.65}
 footer{border-top:1px solid var(--line);padding:22px 0 32px;color:#6f829a;font-size:10px}.footerrow{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 @keyframes beacon{0%,100%{opacity:.55;transform:scale(.85)}50%{opacity:1;transform:scale(1.2)}}
@@ -84,6 +85,17 @@ footer{border-top:1px solid var(--line);padding:22px 0 32px;color:#6f829a;font-s
   </div>
   <div class="qr"><img id="download-qr" src="https://api.qrserver.com/v1/create-qr-code/?size=300x300&amp;data=https%3A%2F%2Fgithub.com%2Fultron3000%2Fultron%2Freleases%2Fdownload%2Fcloudtv-android-latest%2Fapp-debug.apk" alt="QR code to download Cloud TV"><small>SCAN TO DOWNLOAD</small></div>
  </div>
+</section>
+
+<section class="shell section" id="live-stats" aria-labelledby="stats-title">
+ <div class="section-head"><div class="kicker">LIVE CLOUD TV ACTIVITY</div><h2 id="stats-title">Cloud TV in numbers.</h2><p>Live app activity and APK download statistics. Active users are anonymous installations seen in the last five minutes.</p></div>
+ <div class="stats-grid">
+  <article class="stat-card"><span>Total APK downloads</span><strong id="stat-total-downloads">—</strong><small>GitHub release asset download count</small></article>
+  <article class="stat-card"><span>Download requests today</span><strong id="stat-downloads-today">—</strong><small>Download button clicks · UTC</small></article>
+  <article class="stat-card"><span>Active app users</span><strong id="stat-active-users">—</strong><small>Anonymous app heartbeats · last 5 minutes</small></article>
+  <article class="stat-card"><span>Last updated</span><strong id="stat-updated">—</strong><small>Automatic refresh every 30 seconds</small></article>
+ </div>
+ <p class="stats-status" id="stats-status" role="status" aria-live="polite">Connecting to Cloud TV live statistics…</p>
 </section>
 
 <section class="shell section" id="install">
@@ -253,6 +265,48 @@ footer{border-top:1px solid var(--line);padding:22px 0 32px;color:#6f829a;font-s
  window.setInterval(()=>{if(document.visibilityState==='visible')syncCatalogue();},SYNC_MS);
  const universeObserver=new IntersectionObserver(entries=>{inView=entries.some(entry=>entry.isIntersecting);if(inView){draw();if(!raf)raf=requestAnimationFrame(tick);}},{rootMargin:'120px'});universeObserver.observe(canvas);
  window.addEventListener('pagehide',()=>cancelAnimationFrame(raf),{once:true});
+})();
+</script>
+<script>
+(()=> {
+ const API="https://cloudtv-stats.jarfri3000.workers.dev";
+ const total=document.getElementById("stat-total-downloads");
+ const today=document.getElementById("stat-downloads-today");
+ const active=document.getElementById("stat-active-users");
+ const updated=document.getElementById("stat-updated");
+ const status=document.getElementById("stats-status");
+ let busy=false;
+ const fmt=value=>Number(value).toLocaleString();
+ async function refresh(){
+  if(busy||document.hidden)return;
+  busy=true;
+  try{
+   const response=await fetch(API+"/api/stats",{cache:"no-store",mode:"cors"});
+   if(!response.ok)throw new Error("Statistics unavailable");
+   const data=await response.json();
+   if(total)total.textContent=data.totalDownloadsAvailable&&Number.isFinite(Number(data.totalDownloads))?fmt(data.totalDownloads):"Unavailable";
+   if(today)today.textContent=fmt(data.downloadsToday||0);
+   if(active)active.textContent=fmt(data.activeUsers||0);
+   if(updated){const date=new Date(data.updatedAt);updated.textContent=Number.isNaN(date.getTime())?"—":date.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});}
+   if(status){status.dataset.state="live";status.textContent="● Live statistics connected · refreshes automatically";}
+  }catch(_){
+   if(status){status.dataset.state="error";status.textContent="Live statistics temporarily unavailable · retrying automatically";}
+  }finally{busy=false;}
+ }
+ document.querySelectorAll("[data-download]").forEach(link=>{
+  link.addEventListener("click",()=>{
+   try{
+    const payload=new Blob(["{}"],{type:"text/plain"});
+    if(!navigator.sendBeacon||!navigator.sendBeacon(API+"/api/download",payload)){
+     fetch(API+"/api/download",{method:"POST",mode:"cors",keepalive:true,body:"{}"}).catch(()=>{});
+    }
+   }catch(_){}
+  },{passive:true});
+ });
+ refresh();
+ window.setInterval(refresh,30000);
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});
+ window.addEventListener("focus",refresh);
 })();
 </script>
 </body></html>
