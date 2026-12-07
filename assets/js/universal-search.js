@@ -168,14 +168,16 @@
     const card = event.target.closest("a.us-card");
     if (!card || card.dataset.type !== "live") return;
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const channelTitle = card.dataset.channelTitle;
+    const channelTitle = card.dataset.channelTitle || card.querySelector(".us-title")?.textContent?.trim();
     if (!channelTitle) return;
     event.preventDefault();
+    const playerUrl = new URL("tv.html", document.baseURI);
     try {
       sessionStorage.setItem("ultronPendingChannelTitle", channelTitle);
-      window.location.assign(new URL("tv.html", document.baseURI).href);
+      window.location.assign(playerUrl.href);
     } catch (_) {
-      window.location.assign(new URL("tv.html?channel=" + encodeURIComponent(channelTitle), document.baseURI).href);
+      playerUrl.searchParams.set("channel", channelTitle);
+      window.location.assign(playerUrl.href);
     }
   });
   root.querySelector("#usClose").addEventListener("click", close);
