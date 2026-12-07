@@ -1125,7 +1125,7 @@ body{display:flex;align-items:center;justify-content:center}
     // The existing player.html embeds MEGA/TurboEmbed/YouTube providers.
     // Those providers may open their actual player in a user-initiated window.
     // onCreateWindow below rejects non-user-initiated popups for this surface.
-    val moviePlayerSurface=assetName=="player.html"
+    val playbackAdSurface=assetName=="player.html"||assetName=="live-player.html"
     val providerSurface=directUrl!=null
     settings.javaScriptCanOpenWindowsAutomatically=true
     settings.setSupportMultipleWindows(true)
@@ -1147,6 +1147,27 @@ body{display:flex;align-items:center;justify-content:center}
       if(blockedScheme){
        android.util.Log.w("CloudTVPlayer","Blocked unsupported player scheme: "+scheme)
        return true
+      }
+      // A click inside a cross-origin ad iframe cannot bubble to player.html.
+      // When an iframe initiates a real user-gesture navigation during playback,
+      // hand that destination to Android's external browser instead of trapping
+      // it inside the embedded frame. Ordinary iframe resources and script
+      // redirects have no user gesture and remain untouched.
+      if(playbackAdSurface&&Build.VERSION.SDK_INT>=24&&request?.isForMainFrame==false&&request.hasGesture()&&target!=null&&scheme in setOf("http","https")){
+       val host=target.host?.lowercase(Locale.ROOT).orEmpty()
+       if(host.isNotBlank()&&host!="cloudtv.store"&&!host.endsWith(".cloudtv.store")){
+        android.util.Log.i("CloudTVPlayer","Opening user-clicked playback iframe destination externally: "+host)
+        view?.evaluateJavascript("window.__cloudTvSuppressPlaybackAds&&window.__cloudTvSuppressPlaybackAds()",null)
+        runOnUiThread{
+         runCatching{
+          startActivity(Intent(Intent.ACTION_VIEW,target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+          android.widget.Toast.makeText(this@MainActivity,"Ad opened in your browser. Return to Cloud TV to continue watching.",android.widget.Toast.LENGTH_LONG).show()
+         }.onFailure{
+          android.widget.Toast.makeText(this@MainActivity,"Could not open this link. Your player remains open.",android.widget.Toast.LENGTH_LONG).show()
+         }
+        }
+        return true
+       }
       }
       // Provider playback remains inside iframes. A top-level navigation away
       // from the Cloud TV player shell is an ad/pop-up redirect, not the stream.
@@ -1205,6 +1226,7 @@ body{display:flex;align-items:center;justify-content:center}
        if(scheme!="http"&&scheme!="https")return false
        if(sentToBrowser)return true
        sentToBrowser=true
+       mainPlayerWebView.evaluateJavascript("window.__cloudTvSuppressPlaybackAds&&window.__cloudTvSuppressPlaybackAds()",null)
        runOnUiThread{
         runCatching{
          startActivity(Intent(Intent.ACTION_VIEW,uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
