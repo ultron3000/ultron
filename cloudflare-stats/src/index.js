@@ -131,11 +131,8 @@ async function getFcmAccessToken(env) {
   }));
   const unsigned = header + "." + payload;
   const pem = account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g, "");
-  const key = await crypto.subtle.importKey("pkcs8", decodeB64url(btoa(String.fromCharCode(...Uint8Array.from(atob(btoa(String.fromCharCode(...Uint8Array.from(atob(""))))), c=>c.charCodeAt(0))))), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]).catch(async () => {
-    const binary = atob(pem);
-    const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
-    return crypto.subtle.importKey("pkcs8", bytes, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
-  });
+  const keyBytes = Uint8Array.from(atob(pem), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8", keyBytes, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
   const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
   const assertion = unsigned + "." + b64url(signature);
   const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
