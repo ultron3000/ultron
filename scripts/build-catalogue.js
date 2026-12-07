@@ -233,6 +233,9 @@ for (const file of [...htmlFiles, ...jsFiles]) {
 
 for (const file of jsonFiles) {
   const base = path.basename(file).toLowerCase();
+  // Live TV search results must come exclusively from the same source used by tv.html.
+  // Do not index channels.json, channels1.json, or any other channel JSON file.
+  if (/channel/i.test(base) && base !== "channels2.json") continue;
   if (!/(channel|movie|series|catalog|collection|content)/i.test(base)) continue;
   stats.jsonScanned++;
   let parsed;
