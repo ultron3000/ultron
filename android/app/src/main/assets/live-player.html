@@ -363,9 +363,17 @@ const playbackModal = document.getElementById('playbackModal');
       return playerScripts[url];
     }
 
-    function loadPlaybackAds(){
-      if(window.__cloudTvPlaybackAdsLoaded)return;
+    function suppressPlaybackAdsAfterClick(){
+  try{sessionStorage.setItem('cloudTvPlaybackAdClicked','1')}catch(e){}
+  const slot=document.getElementById('cloudtv-playback-ad');
+  if(slot){slot.classList.remove('active');slot.style.display='none';slot.replaceChildren();}
+ }
+ window.__cloudTvSuppressPlaybackAds=suppressPlaybackAdsAfterClick;
+ function loadPlaybackAds(){
+      try{if(sessionStorage.getItem('cloudTvPlaybackAdClicked')==='1')return}catch(e){}
+  if(window.__cloudTvPlaybackAdsLoaded)return;
       window.__cloudTvPlaybackAdsLoaded=true;
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')suppressPlaybackAdsAfterClick()},{once:true});
       const slot=document.getElementById('cloudtv-playback-ad');
       if(slot){
         slot.classList.add('active');
