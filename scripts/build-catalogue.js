@@ -233,6 +233,12 @@ for (const file of [...htmlFiles, ...jsFiles]) {
 
 for (const file of jsonFiles) {
   const base = path.basename(file).toLowerCase();
+  // This generated Android feed contains movies, series, and a channels array.
+  // The generic JSON scanner chooses its channels array first, then used to
+  // misclassify every channel as a movie because the filename says "catalogue".
+  // Skip this derived feed: source HTML files provide movies/series, and
+  // channels2.json is the sole authoritative source for live TV.
+  if (base === "cloudtv-app-catalogue.json") continue;
   // Live TV search results must come exclusively from the same source used by tv.html.
   // Do not index channels.json, channels1.json, or any other channel JSON file.
   if (/channel/i.test(base) && base !== "channels2.json") continue;
