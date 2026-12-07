@@ -779,13 +779,13 @@ class MainActivity:ComponentActivity(){
    var frame by remember(picks){mutableIntStateOf(0)}
    LaunchedEffect(picks,active,drawerMode){
      if(active){
-      val semaphore=Semaphore(if(drawerMode)3 else 4)
+      val semaphore=Semaphore(if(drawerMode)4 else 4)
       coroutineScope{
        picks.map{item->async{
         semaphore.withPermit{
          if(!images.containsKey(item.image)){
           runCatching{
-           val requestSize=if(drawerMode)240 else 360
+           val requestSize=if(drawerMode)200 else 360
            val request=ImageRequest.Builder(context).data(item.image).size(requestSize,requestSize*3/2).allowHardware(false).crossfade(false).build()
            val result=imageLoader.execute(request)
            (result.drawable as? BitmapDrawable)?.bitmap?.asImageBitmap()
