@@ -195,6 +195,8 @@ class MainActivity:ComponentActivity(){
  private val appUpdateUrl=mutableStateOf("")
  private val updateRequiresReinstall=mutableStateOf(false)
  private var updateDownloadId=-1L
+ private var appUpdateCheckInFlight=false
+ private var lastAppUpdateCheckElapsed=0L
  private var pendingUpdateUri:Uri?=null
  private val updateReceiver=object:BroadcastReceiver(){override fun onReceive(context:Context?,intent:Intent?){if(intent?.action==DownloadManager.ACTION_DOWNLOAD_COMPLETE&&intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID,-1L)==updateDownloadId)finishUpdateDownload()}}
  private val selected=mutableStateOf<Media?>(null)
@@ -221,6 +223,7 @@ class MainActivity:ComponentActivity(){
   loadCacheThenRefresh()
   registerUpdateReceiver()
   checkForAppUpdate()
+  lifecycleScope.launch{while(true){delay(60_000);if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)&&!isFinishing)checkForAppUpdate()}}
  }
 
  private fun requestCloudTvNotificationPermission(){
@@ -243,7 +246,7 @@ class MainActivity:ComponentActivity(){
    .build()
   WorkManager.getInstance(this).enqueueUniquePeriodicWork("cloudtv-catalogue-refresh",ExistingPeriodicWorkPolicy.UPDATE,request)
  }
- override fun onResume(){super.onResume();val now=android.os.SystemClock.elapsedRealtime();if(now-lastRefreshElapsed>900000L&&!isPlaybackActive()&&!syncing.value)refreshCatalogue(false);if(pendingUpdateUri!=null&&(Build.VERSION.SDK_INT<26||packageManager.canRequestPackageInstalls()))installPendingUpdate()}
+ override fun onResume(){super.onResume();val now=android.os.SystemClock.elapsedRealtime();if(now-lastRefreshElapsed>900000L&&!isPlaybackActive()&&!syncing.value)refreshCatalogue(false);checkForAppUpdate();if(pendingUpdateUri!=null&&(Build.VERSION.SDK_INT<26||packageManager.canRequestPackageInstalls()))installPendingUpdate()}
  private fun isPlaybackActive():Boolean=playing.value!=null||trailerPlaying.value!=null
  private fun loadCacheThenRefresh(){
   lifecycleScope.launch{
@@ -396,11 +399,16 @@ class MainActivity:ComponentActivity(){
  override fun onDestroy(){runCatching{unregisterReceiver(updateReceiver)};super.onDestroy()}
  @Suppress("DEPRECATION")
  private fun checkForAppUpdate(){
+  val now=android.os.SystemClock.elapsedRealtime()
+  if(appUpdateCheckInFlight||now-lastAppUpdateCheckElapsed<60_000L)return
+  lastAppUpdateCheckElapsed=now
+  appUpdateCheckInFlight=true
   appUpdateStatus.value="Checking for a newer Cloud TV app build…"
   lifecycleScope.launch{
    val result=runCatching{withContext(Dispatchers.IO){
     val connection=URL(UPDATE_FEED+"?refresh="+System.currentTimeMillis()).openConnection() as HttpURLConnection
-    connection.connectTimeout=10000;connection.readTimeout=15000;connection.setRequestProperty("Cache-Control","no-cache")
+    connection.connectTimeout=10000;connection.readTimeout=15000;connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0")
+    connection.setRequestProperty("Pragma","no-cache")
     val body=connection.inputStream.bufferedReader().use{it.readText()};connection.disconnect();JSONObject(body)
    }}
    result.onSuccess{j->
@@ -417,6 +425,7 @@ class MainActivity:ComponentActivity(){
     }
     else{appUpdateAvailable.value=false;appUpdateStatus.value="You’re using the latest installed app ("+packageManager.getPackageInfo(packageName,0).versionName+")."}
    }.onFailure{appUpdateStatus.value="Could not check app updates. Try again when online."}
+   appUpdateCheckInFlight=false
   }
  }
  private fun shareCloudTvApp(){
