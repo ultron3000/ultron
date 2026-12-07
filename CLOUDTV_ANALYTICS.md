@@ -23,7 +23,7 @@ No names, email addresses, passwords, search text, media titles, typed input, pr
 
 ## Metric definitions and limits
 
-- Total APK downloads: GitHub's cumulative release-asset download counters for `CloudTV-App*.apk`; this is not a count of successful installs.
+- Total APK downloads: GitHub's cumulative release-asset download counters for `CloudTV-App-*.apk`; this is not a count of successful installs.
 - Downloads today: download redirects initiated through tracked buttons, not proof that the APK completed downloading.
 - Total installations: distinct anonymous installation IDs seen by the Worker; reinstalling or clearing app data can create a new ID.
 - Active users: installations with a heartbeat in the previous five minutes.
