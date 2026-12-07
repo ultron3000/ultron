@@ -275,47 +275,81 @@ class MainActivity:ComponentActivity(){
    syncing.value=false
   }
  }
- private fun applyCatalogue(j:JSONObject){
-  catalogue=j
-  fun fill(name:String,dest:MutableList<Media>,type:String){
-   dest.clear();val arr=j.optJSONArray(name)?:JSONArray()
-   for(i in 0 until arr.length())arr.optJSONObject(i)?.let{dest.add(toMedia(it,type,i))}
-  }
-  Snapshot.withMutableSnapshot {
-   fill("movies",movies,"movie");fill("series",shows,"series");fill("channels",live,"live")
-   curated.clear();val worldArr=j.optJSONArray("curatedWorlds")?:JSONArray()
-   for(i in 0 until worldArr.length())worldArr.optJSONObject(i)?.let{curated.add(toMedia(it,"world",i))}
-   sequels.clear();val sequelArr=j.optJSONArray("sequels")?:JSONArray()
-   for(i in 0 until sequelArr.length())sequelArr.optJSONObject(i)?.let{sequels.add(toMedia(it,"sequel",i))}
-   studioFranchises.clear();val franchiseArr=j.optJSONArray("studioFranchises")?:JSONArray()
-   for(i in 0 until franchiseArr.length())franchiseArr.optJSONObject(i)?.let{studioFranchises.add(toMedia(it,"franchise",i))}
-   collectionDetails.clear();val detailRoot=j.optJSONObject("collectionDetails")
-   if(detailRoot!=null){val keys=detailRoot.keys();while(keys.hasNext()){val key=keys.next();val detail=detailRoot.optJSONObject(key)?:continue;val arr=detail.optJSONArray("items")?:JSONArray();val entries=mutableListOf<Media>();for(i in 0 until arr.length()){val item=arr.optJSONObject(i)?:continue;val itemType=item.optString("_appType","movie");val media=toMedia(item,itemType,i).copy(id=key+"-"+i+"-"+item.optString("title").hashCode());entries.add(media)};collectionDetails[key]=entries}}
-    // Keep the Veer Savarkar collection mapped to Savarkar film and video material.
-    val savarkarItems=mutableListOf<Media>()
-    movies.firstOrNull{it.title.contains("Swatantrya Veer Savarkar",true)}?.let{film->
-     savarkarItems.add(film.copy(id="savarkar-film",description="2024 biographical film about Vinayak Damodar Savarkar, covering his life and role in the freedom movement."))
-    }
-    val savarkarVideos=listOf(
-     Triple("सावरकरांवरील व्याख्यान – पु. ल. देशपांडे","3OhwGqpBSUw","A Savarkar-related video presentation listed under P. L. Deshpande on the Savarkar page."),
-     Triple("सावरकरांवरील व्याख्यान – शरद पोंक्षे (1)","sEnDbIkJyQY","A Savarkar-related video presentation listed under Sharad Ponkshe."),
-     Triple("सावरकरांवरील व्याख्यान – शरद पोंक्षे (2)","39yFJLJgmIY","A Savarkar-related video presentation listed under Sharad Ponkshe."),
-     Triple("सावरकरांवरील व्याख्यान – शरद पोंक्षे (3)","F82c7IECTIc","A Savarkar-related video presentation listed under Sharad Ponkshe."),
-     Triple("सावरकरांवरील व्याख्यान – चारुदत्त आफळे (1)","GguEIpps3fc","A Savarkar-related video presentation listed under Charudatta Afale."),
-     Triple("सावरकरांवरील व्याख्यान – चारुदत्त आफळे (2)","6VOxG7itlT8","A Savarkar-related video presentation listed under Charudatta Afale.")
-    )
-    savarkarVideos.forEachIndexed{index,video->
-     val raw=JSONObject().put("title",video.first).put("video","https://www.youtube.com/embed/"+video.second)
-      .put("image","https://i.ytimg.com/vi/"+video.second+"/hqdefault.jpg").put("description",video.third)
-      .put("category","Marathi").put("_appType","movie")
-     savarkarItems.add(toMedia(raw,"movie",index).copy(id="savarkar-video-"+index))
-    }
-    if(savarkarItems.isNotEmpty())collectionDetails["savarkar"]=savarkarItems
-   studioCollections.clear();val collections=j.optJSONArray("collections")?:JSONArray()
-   for(i in 0 until collections.length())collections.optJSONObject(i)?.let{o->
-    val names=o.optJSONArray("items")?:JSONArray()
-    studioCollections.add(o.optString("title") to (0 until names.length()).map{names.optString(it)})
+ private suspend fun applyCatalogue(j:JSONObject){
+  data class ParsedCatalogue(
+   val movies:List<Media>,val shows:List<Media>,val live:List<Media>,val curated:List<Media>,
+   val sequels:List<Media>,val franchises:List<Media>,val details:Map<String,List<Media>>,
+   val studioCollections:List<Pair<String,List<String>>>
+  )
+  val parsed=withContext(Dispatchers.Default){
+   fun parseList(name:String,type:String):List<Media>{
+    val arr=j.optJSONArray(name)?:JSONArray()
+    return buildList{for(i in 0 until arr.length())arr.optJSONObject(i)?.let{add(toMedia(it,type,i))}}
    }
+   val parsedMovies=parseList("movies","movie")
+   val parsedShows=parseList("series","series")
+   val parsedLive=parseList("channels","live")
+   val parsedCurated=parseList("curatedWorlds","world")
+   val parsedSequels=parseList("sequels","sequel")
+   val parsedFranchises=parseList("studioFranchises","franchise")
+   val parsedDetails=linkedMapOf<String,List<Media>>()
+   val detailRoot=j.optJSONObject("collectionDetails")
+   if(detailRoot!=null){
+    val keys=detailRoot.keys()
+    while(keys.hasNext()){
+     val key=keys.next()
+     val detail=detailRoot.optJSONObject(key)?:continue
+     val arr=detail.optJSONArray("items")?:JSONArray()
+     val entries=buildList{
+      for(i in 0 until arr.length()){
+       val item=arr.optJSONObject(i)?:continue
+       val itemType=item.optString("_appType","movie")
+       add(toMedia(item,itemType,i).copy(id=key+"-"+i+"-"+item.optString("title").hashCode()))
+      }
+     }
+     parsedDetails[key]=entries
+    }
+   }
+   // Preserve the existing Veer Savarkar collection mapping.
+   val savarkarItems=mutableListOf<Media>()
+   parsedMovies.firstOrNull{it.title.contains("Swatantrya Veer Savarkar",true)}?.let{film->
+    savarkarItems.add(film.copy(id="savarkar-film",description="2024 biographical film about Vinayak Damodar Savarkar, covering his life and role in the freedom movement."))
+   }
+   val savarkarVideos=listOf(
+    Triple("सावरकरांवरील व्याख्यान – पु. ल. देशपांडे","3OhwGqpBSUw","A Savarkar-related video presentation listed under P. L. Deshpande on the Savarkar page."),
+    Triple("सावरकरांवरील व्याख्यान – शरद पोंक्षे (1)","sEnDbIkJyQY","A Savarkar-related video presentation listed under Sharad Ponkshe."),
+    Triple("सावरकरांवरील व्याख्यान – शरद पोंक्षे (2)","39yFJLJgmIY","A Savarkar-related video presentation listed under Sharad Ponkshe."),
+    Triple("सावरकरांवरील व्याख्यान – शरद पोंक्षे (3)","F82c7IECTIc","A Savarkar-related video presentation listed under Sharad Ponkshe."),
+    Triple("सावरकरांवरील व्याख्यान – चारुदत्त आफळे (1)","GguEIpps3fc","A Savarkar-related video presentation listed under Charudatta Afale."),
+    Triple("सावरकरांवरील व्याख्यान – चारुदत्त आफळे (2)","6VOxG7itlT8","A Savarkar-related video presentation listed under Charudatta Afale.")
+   )
+   savarkarVideos.forEachIndexed{index,video->
+    val raw=JSONObject().put("title",video.first).put("video","https://www.youtube.com/embed/"+video.second)
+     .put("image","https://i.ytimg.com/vi/"+video.second+"/hqdefault.jpg").put("description",video.third)
+     .put("category","Marathi").put("_appType","movie")
+    savarkarItems.add(toMedia(raw,"movie",index).copy(id="savarkar-video-"+index))
+   }
+   if(savarkarItems.isNotEmpty())parsedDetails["savarkar"]=savarkarItems
+   val parsedStudioCollections=buildList{
+    val collections=j.optJSONArray("collections")?:JSONArray()
+    for(i in 0 until collections.length()){
+     val item=collections.optJSONObject(i)?:continue
+     val names=item.optJSONArray("items")?:JSONArray()
+     add(item.optString("title") to (0 until names.length()).map{names.optString(it)})
+    }
+   }
+   ParsedCatalogue(parsedMovies,parsedShows,parsedLive,parsedCurated,parsedSequels,parsedFranchises,parsedDetails,parsedStudioCollections)
+  }
+  catalogue=j
+  Snapshot.withMutableSnapshot {
+   movies.clear();movies.addAll(parsed.movies)
+   shows.clear();shows.addAll(parsed.shows)
+   live.clear();live.addAll(parsed.live)
+   curated.clear();curated.addAll(parsed.curated)
+   sequels.clear();sequels.addAll(parsed.sequels)
+   studioFranchises.clear();studioFranchises.addAll(parsed.franchises)
+   collectionDetails.clear();collectionDetails.putAll(parsed.details)
+   studioCollections.clear();studioCollections.addAll(parsed.studioCollections)
    catalogueRevision.intValue++
    status.value=movies.size.toString()+" movies & animation  ·  "+shows.size+" series  ·  "+live.size+" live channels"
    loading.value=false
@@ -774,6 +808,7 @@ class MainActivity:ComponentActivity(){
     val jitterY=(kotlin.random.Random.nextFloat()-.5f)*canvasHeight*.055f
     ExploreNode(item,(a.first*canvasWidth+jitterX).coerceIn(8f,canvasWidth-8f),(a.second*canvasHeight+jitterY).coerceIn(8f,canvasHeight-8f),(kotlin.random.Random.nextFloat()-.5f)*.42f,(kotlin.random.Random.nextFloat()-.5f)*.42f)
    }}
+   var cellPolygons by remember(nodes,canvasWidth,canvasHeight){mutableStateOf(nodes.indices.map{exploreCellPolygon(it,nodes,canvasWidth,canvasHeight)})}
    val images=remember(picks){mutableStateMapOf<String,androidx.compose.ui.graphics.ImageBitmap>()}
    val currentOnSelect by rememberUpdatedState(onSelect)
    var frame by remember(picks){mutableIntStateOf(0)}
@@ -797,7 +832,9 @@ class MainActivity:ComponentActivity(){
      }
     }
    LaunchedEffect(picks,canvasWidth,canvasHeight,active,drawerMode){
-     if(active)while(true){
+     if(active){
+      var polygonRefresh=0
+      while(true){
       delay(if(drawerMode)50 else 33)
       for(i in nodes.indices){
        val a=nodes[i]
@@ -815,7 +852,9 @@ class MainActivity:ComponentActivity(){
        if(a.y<0f||a.y>canvasHeight)a.vy*=-.7f
        a.x=a.x.coerceIn(0f,canvasWidth);a.y=a.y.coerceIn(0f,canvasHeight)
       }
+      if(polygonRefresh++%2==0)cellPolygons=nodes.indices.map{exploreCellPolygon(it,nodes,canvasWidth,canvasHeight)}
       frame++
+      }
      }
     }
    Column(Modifier.fillMaxSize()){
@@ -839,7 +878,7 @@ class MainActivity:ComponentActivity(){
       val tick=frame
       drawRect(Brush.radialGradient(listOf(Color(0xFF163B55),Color(0xFF071425),Color(0xFF030914)),center=Offset(size.width*.5f,size.height*.5f),radius=maxOf(size.width,size.height)))
       nodes.forEachIndexed{index,node->
-       val polygon=exploreCellPolygon(index,nodes,size.width,size.height)
+       val polygon=cellPolygons.getOrNull(index)?:emptyList()
        if(polygon.size>=3){
         val path=Path().apply{moveTo(polygon[0].x,polygon[0].y);for(i in 1 until polygon.size)lineTo(polygon[i].x,polygon[i].y);close()}
         clipPath(path){
