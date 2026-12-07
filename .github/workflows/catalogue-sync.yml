@@ -48,6 +48,9 @@ jobs:
           const ids = new Set();
           for (const record of data.records) {
             if (!record.title || !record.url) throw new Error("Missing title or URL: " + JSON.stringify(record));
+            if (record.type === "live" && record.source !== "channels2.json") {
+              throw new Error("Live channel is not sourced from channels2.json: " + record.title + " (" + record.source + ")");
+            }
             if (ids.has(record.id)) throw new Error("Duplicate record ID: " + record.id);
             ids.add(record.id);
           }
