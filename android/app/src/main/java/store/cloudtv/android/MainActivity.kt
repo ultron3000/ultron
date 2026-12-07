@@ -337,19 +337,16 @@ class MainActivity:ComponentActivity(){
    val detail=catalogue.optJSONObject("seriesDetails")?.optJSONObject(slug)
    val arr=detail?.optJSONArray("items")
    if(arr!=null)for(i in 0 until arr.length())arr.optJSONObject(i)?.let{item->
-    // Mukhbir stores each episode's playable TurboEmbed URL in "provider", not "video".
-    // Map it only for this series so all other catalogue/player behaviour stays unchanged.
-    val episodeRaw=if(slug.equals("mukhbir",ignoreCase=true)&&item.optString("video").isBlank()){
-     val provider=item.optString("provider").trim()
-     if(provider.startsWith("https://",true)||provider.startsWith("http://",true))JSONObject(item.toString()).put("video",provider) else item
-    }else item
-    episodes.add(toMedia(episodeRaw,"episode",i))
+    // All series use the same source resolver as movies; accept common provider/embed URL fields.
+    episodes.add(toMedia(item,"episode",i))
    }
   }
  }
  private fun resolveSource(raw:JSONObject):String{
-  val preferredKeys=listOf("mpd","dash","manifest","high","medium","low","m3u8","hls","url","src","file","stream","playback","embed","iframe","link","streamUrl","playbackUrl")
-  val containerKeys=listOf("video","stream","playback","source","streamUrl","playbackUrl","stream_url","playback_url","src","url","href","link","embed","iframe","file","fileUrl")
+  // Prefer explicitly playable fields over generic URLs, which may be artwork or metadata.
+  // This resolver is shared by movies, series episodes, collections and future catalogue additions.
+  val preferredKeys=listOf("video","provider","videoUrl","video_url","playUrl","play_url","playbackUrl","playback_url","streamUrl","stream_url","mpd","dash","manifest","high","medium","low","m3u8","hls","url","src","file","stream","playback","embedUrl","embed_url","embed","iframeUrl","iframe_url","iframe","link","contentUrl","content_url")
+  val containerKeys=listOf("video","provider","videoUrl","video_url","playUrl","play_url","playbackUrl","playback_url","streamUrl","stream_url","sourceUrl","source_url","contentUrl","content_url","stream","playback","source","src","url","href","link","embedUrl","embed_url","embed","iframeUrl","iframe_url","iframe","file","fileUrl","file_url","mpd","dash","manifest","m3u8","hls")
   fun valid(value:String):String=value.trim().takeIf{it.startsWith("http://",true)||it.startsWith("https://",true)}.orEmpty()
   fun find(value:Any?,depth:Int=0):String{
    if(depth>6)return ""
