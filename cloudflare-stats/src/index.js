@@ -217,7 +217,7 @@ function safeCampaignDestination(value) {
     if (url.pathname === "/api/notifications/list" && request.method === "GET") {
       try {
         await verifyFirebaseAdmin(request, env);
-        const rows = await env.DB.prepare("SELECT campaign_id AS id,title,body,status,topic,created_at,sent_at,message_id,click_count,unique_click_count,tracking_url FROM notification_campaigns ORDER BY created_at DESC LIMIT 50").all();
+        const rows = await env.DB.prepare("SELECT campaign_id AS id,title,body,status,topic,created_at AS createdAt,sent_at AS sentAt,message_id AS messageId,click_count AS clickCount,unique_click_count AS uniqueClickCount,CASE WHEN status='sent' THEN 1 ELSE 0 END AS fcmAccepted,tracking_url AS trackingUrl FROM notification_campaigns ORDER BY created_at DESC LIMIT 50").all();
         return json({ campaigns: rows.results || [] },200,headers);
       } catch (error) {
         return json({ error: String(error?.message || "Not authorised") },403,headers);
