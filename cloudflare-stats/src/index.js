@@ -56,7 +56,7 @@ async function githubApkDownloads() {
     releasesSeen += releases.length;
     for (const release of releases) {
       for (const asset of (release.assets || [])) {
-        if (/\.apk$/i.test(String(asset.name || ""))) total += Number(asset.download_count || 0);
+        if (/^CloudTV-App(?:-[\\w.-]+)?\\.apk$/i.test(String(asset.name || ""))) total += Number(asset.download_count || 0);
       }
     }
     if (releases.length < 100) break;
@@ -96,7 +96,7 @@ export default {
     if (url.pathname === "/download" && request.method === "GET") {
       const source = String(url.searchParams.get("source") || "unknown").slice(0, 40).replace(/[^a-zA-Z0-9_-]/g, "");
       const manifestUrl = "https://raw.githubusercontent.com/ultron3000/ultron/main/android-update.json";
-      let apkUrl = "https://github.com/ultron3000/ultron/releases/download/cloudtv-android-latest/CloudTV-App.apk";
+      let apkUrl = "https://github.com/ultron3000/ultron/releases/download/cloudtv-android-latest/CloudTV-App-3.2.10.apk";
       try {
         const manifestResponse = await fetch(manifestUrl, {
           headers: { "Accept": "application/json", "Cache-Control": "no-cache" }
@@ -190,13 +190,14 @@ export default {
     if (url.pathname === "/api/stats" && request.method === "GET") {
       const now = Math.floor(Date.now() / 1000);
       const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
-      const [active, daily, downloads, installations, events, versions] = await Promise.all([
+      const [active, daily, downloads, installations, events, versions, downloadSources] = await Promise.all([
         env.DB.prepare("SELECT COUNT(*) AS count FROM active_installs WHERE last_seen_at >= ?").bind(now - 300).first(),
         env.DB.prepare("SELECT COUNT(*) AS count FROM download_events WHERE utc_day = ? AND event_type IN ('apk_click','apk_download_redirect')").bind(utcDay).first(),
         githubApkDownloads().catch(() => null),
         env.DB.prepare("SELECT COUNT(*) AS count FROM install_registry").first(),
         env.DB.prepare("SELECT event_type, COUNT(*) AS count, AVG(duration_ms) AS avg_duration_ms FROM app_events WHERE utc_day = ? GROUP BY event_type").bind(utcDay).all(),
-        env.DB.prepare("SELECT app_version, app_version_code, COUNT(*) AS installations FROM install_registry WHERE app_version IS NOT NULL GROUP BY app_version, app_version_code ORDER BY installations DESC LIMIT 5").all()
+        env.DB.prepare("SELECT app_version, app_version_code, COUNT(*) AS installations FROM install_registry WHERE app_version IS NOT NULL GROUP BY app_version, app_version_code ORDER BY installations DESC LIMIT 5").all(),
+        env.DB.prepare("SELECT source, COUNT(*) AS count FROM download_events WHERE utc_day = ? GROUP BY source ORDER BY count DESC").bind(utcDay).all()
       ]);
       return json({
         totalDownloads: downloads?.totalDownloads ?? null,
@@ -205,6 +206,7 @@ export default {
         totalInstallations: Number(installations?.count || 0),
         todayEvents: events?.results || [],
         installedVersions: versions?.results || [],
+        downloadSources: downloadSources?.results || [],
         updatedAt: new Date().toISOString(),
         activeWindowSeconds: 300,
         totalDownloadsSource: "GitHub APK release asset download counts",
@@ -213,5 +215,14 @@ export default {
       }, 200, headers);
     }
     return json({ error: "Not found" }, 404, headers);
+  },
+  async scheduled(controller, env, ctx) {
+    const now = Math.floor(Date.now() / 1000);
+    const retentionCutoff = now - 90 * 86400;
+    ctx.waitUntil(env.DB.batch([
+      env.DB.prepare("DELETE FROM app_events WHERE created_at < ?").bind(retentionCutoff),
+      env.DB.prepare("DELETE FROM download_events WHERE created_at < ?").bind(retentionCutoff),
+      env.DB.prepare("DELETE FROM active_installs WHERE last_seen_at < ?").bind(now - 86400)
+    ]));
   }
 };
