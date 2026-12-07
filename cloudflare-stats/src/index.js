@@ -77,7 +77,7 @@ function b64url(input) {
   const bytes = typeof input === "string" ? new TextEncoder().encode(input) : new Uint8Array(input);
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 function decodeB64url(value) {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
@@ -89,7 +89,7 @@ async function sha256Hex(value) {
   return [...new Uint8Array(digest)].map(v => v.toString(16).padStart(2, "0")).join("");
 }
 async function verifyFirebaseAdmin(request, env) {
-  const match = (request.headers.get("Authorization") || "").match(/^Bearer\\s+(.+)$/i);
+  const match = (request.headers.get("Authorization") || "").match(/^Bearer\s+(.+)$/i);
   if (!match) throw new Error("Authentication required");
   const parts = match[1].split(".");
   if (parts.length !== 3) throw new Error("Invalid authentication token");
@@ -130,7 +130,7 @@ async function getFcmAccessToken(env) {
     exp: now + 3600
   }));
   const unsigned = header + "." + payload;
-  const pem = account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g, "");
+  const pem = account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
   const keyBytes = Uint8Array.from(atob(pem), c => c.charCodeAt(0));
   const key = await crypto.subtle.importKey("pkcs8", keyBytes, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
   const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
@@ -191,7 +191,7 @@ function safeCampaignDestination(value) {
         if (!messageBody) return json({ error: "Add the announcement text first" }, 400, headers);
         const destination = safeCampaignDestination(String(body?.destination || ""));
         const imageUrl = String(body?.imageUrl || "").trim().slice(0, 1500);
-        if (imageUrl && !/^https:\\/\\//i.test(imageUrl)) return json({ error: "Image must be an HTTPS URL" }, 400, headers);
+        if (imageUrl && !/^https:\/\/\//i.test(imageUrl)) return json({ error: "Image must be an HTTPS URL" }, 400, headers);
         const contentId = String(body?.contentId || "").slice(0, 160);
         const campaignId = crypto.randomUUID().replace(/-/g, "");
         const trackingUrl = "https://cloudtv-stats.jarfri3000.workers.dev/r/" + campaignId;
