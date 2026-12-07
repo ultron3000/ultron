@@ -161,16 +161,17 @@
       }
     });
   });
-  // Live-channel results must always open the TV player, never the generic movie route.
-  // Pass the selected title through the same session handoff used by tv.html so its
-  // modal player opens without adding a channel query to the address bar.
-  results.addEventListener("click", event => {
-    const card = event.target.closest("a.us-card");
-    if (!card || card.dataset.type !== "live") return;
+  // Capture live-result clicks before any page-level navigation handler can
+  // redirect them to the generic movie page.
+  document.addEventListener("click", event => {
+    const target = event.target instanceof Element ? event.target : event.target && event.target.parentElement;
+    const card = target && target.closest("#universalSearchLayer a.us-card[data-type='live']");
+    if (!card) return;
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const channelTitle = card.dataset.channelTitle || card.querySelector(".us-title")?.textContent?.trim();
     if (!channelTitle) return;
     event.preventDefault();
+    event.stopImmediatePropagation();
     const playerUrl = new URL("tv.html", document.baseURI);
     try {
       sessionStorage.setItem("ultronPendingChannelTitle", channelTitle);
@@ -179,7 +180,7 @@
       playerUrl.searchParams.set("channel", channelTitle);
       window.location.assign(playerUrl.href);
     }
-  });
+  }, true);
   root.querySelector("#usClose").addEventListener("click", close);
   root.querySelectorAll(".us-filter").forEach(button => button.addEventListener("click", () => {
     state.type = button.dataset.type;
