@@ -215,10 +215,12 @@ class MainActivity:ComponentActivity(){
  private var customPlayerView:View?=null
  private var customPlayerCallback:WebChromeClient.CustomViewCallback?=null
  private var previousSystemUiVisibility=0
+ private var pendingNotificationContentId:String?=null
 
  override fun onCreate(savedInstanceState:Bundle?){
   appLaunchStartedAt=android.os.SystemClock.elapsedRealtime()
   super.onCreate(savedInstanceState)
+  queueNotificationIntent(intent)
   requestCloudTvNotificationPermission()
   window.statusBarColor=android.graphics.Color.rgb(7,11,20)
   window.navigationBarColor=android.graphics.Color.rgb(7,11,20)
@@ -229,6 +231,32 @@ class MainActivity:ComponentActivity(){
   registerUpdateReceiver()
   checkForAppUpdate()
   lifecycleScope.launch{while(true){delay(60_000);if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)&&!isFinishing)checkForAppUpdate()}}
+ }
+
+ override fun onNewIntent(intent:Intent){
+  super.onNewIntent(intent)
+  setIntent(intent)
+  queueNotificationIntent(intent)
+  openPendingNotificationContent()
+ }
+
+ private fun queueNotificationIntent(source:Intent?){
+  val contentId=source?.getStringExtra(CloudTvNotificationClickReceiver.EXTRA_CONTENT_ID)?.trim().orEmpty()
+  if(contentId.isNotBlank())pendingNotificationContentId=contentId
+ }
+
+ private fun openPendingNotificationContent(){
+  val contentId=pendingNotificationContentId?.takeIf{it.isNotBlank()}?:return
+  if(movies.isEmpty()&&shows.isEmpty()&&curated.isEmpty()&&sequels.isEmpty()&&studioFranchises.isEmpty())return
+  val key=contentId.lowercase(Locale.ROOT).substringBeforeLast(".html").substringBeforeLast(".htm")
+  val all=(movies+shows+curated+sequels+studioFranchises+collectionDetails.values.flatten()).distinctBy{it.id}
+  val match=all.firstOrNull{item->
+   val url=item.raw.optString("url",item.raw.optString("href"))
+   val slug=url.substringBefore("?").substringAfterLast("/").substringBeforeLast(".html").substringBeforeLast(".htm")
+   item.id.equals(contentId,true)||item.title.equals(contentId,true)||slug.equals(key,true)
+  }
+  pendingNotificationContentId=null
+  if(match!=null)open(match)
  }
 
  private fun requestCloudTvNotificationPermission(){
@@ -410,6 +438,7 @@ class MainActivity:ComponentActivity(){
    status.value=movies.size.toString()+" movies & animation  ·  "+shows.size+" series  ·  "+live.size+" live channels"
    loading.value=false
   }
+  openPendingNotificationContent()
  }
  private fun toMedia(o:JSONObject,type:String,i:Int):Media{
   val title=o.optString("title",o.optString("name","Untitled"))
