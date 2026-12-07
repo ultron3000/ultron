@@ -101,9 +101,9 @@ async function verifyFirebaseAdmin(request, env) {
       !claims.sub || claims.exp <= now || claims.iat > now + 60) {
     throw new Error("Invalid or expired Firebase login");
   }
-  const allowed = String(env.CLOUDTV_ADMIN_EMAILS || "").split(",").map(v => v.trim().toLowerCase()).filter(Boolean);
-  if (!claims.email || !allowed.includes(String(claims.email).toLowerCase())) {
-    throw new Error("This account is not authorised to manage Cloud TV notifications");
+  const allowedUids = String(env.CLOUDTV_ADMIN_UIDS || "Lr3lMIdPwWbpSpiJ228AFSkC10X2").split(",").map(v => v.trim()).filter(Boolean);
+  if (!allowedUids.includes(String(claims.sub))) {
+    throw new Error("This Firebase account is not authorised to manage Cloud TV notifications");
   }
   const jwksResponse = await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com", { cf: { cacheTtl: 3600, cacheEverything: true } });
   if (!jwksResponse.ok) throw new Error("Unable to verify Firebase login");
