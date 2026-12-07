@@ -310,6 +310,7 @@ class MainActivity:ComponentActivity(){
   }
  }
  private fun refreshCatalogue(showLoading:Boolean=true){
+  val refreshStartedAt=android.os.SystemClock.elapsedRealtime()
   // Keep catalogue refreshes away from active playback and avoid duplicate requests.
   if(syncing.value||isPlaybackActive())return
   lastRefreshElapsed=android.os.SystemClock.elapsedRealtime()
@@ -325,8 +326,8 @@ class MainActivity:ComponentActivity(){
     connection.disconnect()
     JSONObject(body).also{catalogue->catalogue.put("channels",fetchChannels2(forceRefresh=showLoading));File(filesDir,CACHE).writeText(catalogue.toString())}
    }}
-   result.onSuccess{j->lastSynced.value=SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault()).format(Date());repoGeneratedAt.value=j.optString("generatedAt");getSharedPreferences("cloudtv_sync",MODE_PRIVATE).edit().putString("last_synced",lastSynced.value).putString("catalogue_generated_at",repoGeneratedAt.value).apply();applyCatalogue(j)}
-    .onFailure{e->status.value=if(movies.isEmpty())"Offline — showing saved library" else "Sync failed — showing saved library";loading.value=false}
+   result.onSuccess{j->sendStatsEvent("catalogue_refresh",android.os.SystemClock.elapsedRealtime()-refreshStartedAt);lastSynced.value=SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault()).format(Date());repoGeneratedAt.value=j.optString("generatedAt");getSharedPreferences("cloudtv_sync",MODE_PRIVATE).edit().putString("last_synced",lastSynced.value).putString("catalogue_generated_at",repoGeneratedAt.value).apply();applyCatalogue(j)}
+    .onFailure{e->sendStatsEvent("catalogue_error",android.os.SystemClock.elapsedRealtime()-refreshStartedAt);status.value=if(movies.isEmpty())"Offline — showing saved library" else "Sync failed — showing saved library";loading.value=false}
    syncing.value=false
   }
  }
@@ -463,9 +464,10 @@ class MainActivity:ComponentActivity(){
    status.value="No episodes are listed for "+displayTitle(m.title);return
   }
   val src=resolveSource(m.raw)
-  if(src.isBlank()||src=="00"){status.value="No released playable source is listed for "+m.title;return}
+  if(src.isBlank()||src=="00"){sendStatsEvent("playback_error");status.value="No released playable source is listed for "+m.title;return}
   webUrl.value=src
   webConfig.value=m.raw
+  sendStatsEvent("playback_start")
   playing.value=m
  }
  private fun switchLive(delta:Int){
