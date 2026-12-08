@@ -1,0 +1,53 @@
+name: Cloud TV Health Monitor
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 2 * * *"
+  push:
+    branches: [main]
+    paths:
+      - "health.html"
+      - "scripts/cloudtv-health-monitor.js"
+      - ".github/workflows/cloudtv-health-monitor.yml"
+      - "android/app/build.gradle.kts"
+      - "android-update.json"
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: cloudtv-health-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout latest main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Run Cloud TV health checks
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/cloudtv-health-monitor.js
+      - name: Publish dashboard data
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add health-status.json
+          if git diff --cached --quiet; then
+            echo "Health data unchanged; no commit required."
+          else
+            git commit -m "chore(health): refresh Cloud TV health status"
+            git push origin HEAD:main
+          fi
