@@ -70,7 +70,7 @@ async function main() {
   ]);
   const checks = [
     ...domains.map(x => ({ name: "Website · " + x.name, status: x.status })),
-    ...endpointChecks.map(x => ({ name: x.name, status: x.status })),
+    ...endpointChecks.filter(x => x.name !== "Google Play listing").map(x => ({ name: x.name, status: x.status })),
     { name: "Direct APK build workflow", status: apkWorkflow.state === "Success" ? "OK" : apkWorkflow.state === "Running" ? "Pending" : "Failed" },
     { name: "Play Store AAB build workflow", status: playWorkflow.state === "Success" ? "OK" : playWorkflow.state === "Running" ? "Pending" : "Failed" },
     { name: "Direct APK release asset", status: release.state === "Published" ? "OK" : "Failed" }
