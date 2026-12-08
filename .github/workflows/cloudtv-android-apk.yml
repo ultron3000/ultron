@@ -39,22 +39,6 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Configure stable signing key (optional)
-        id: signing
-        env:
-          KEYSTORE_B64: ${{ secrets.CLOUDTV_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.CLOUDTV_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.CLOUDTV_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.CLOUDTV_KEY_PASSWORD }}
-        run: |
-          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$KEYSTORE_B64" | base64 --decode > android/cloudtv-signing.keystore
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "Stable signing secrets are not configured; producing the normal debug artifact only."
-          fi
-
       - name: Generate round launcher icon from the actual Cloud TV logo
         run: |
           python -m pip install --quiet Pillow
@@ -84,10 +68,6 @@ jobs:
           PY
       - name: Build debug APK
         working-directory: android
-        env:
-          CLOUDTV_KEYSTORE_PASSWORD: ${{ secrets.CLOUDTV_KEYSTORE_PASSWORD }}
-          CLOUDTV_KEY_ALIAS: ${{ secrets.CLOUDTV_KEY_ALIAS }}
-          CLOUDTV_KEY_PASSWORD: ${{ secrets.CLOUDTV_KEY_PASSWORD }}
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Prepare clearly named Cloud TV APK
@@ -109,7 +89,6 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          STABLE_SIGNING: ${{ steps.signing.outputs.configured }}
         run: |
           # Never let an older queued build overwrite a newer APK or manifest.
           git fetch origin main
@@ -131,13 +110,8 @@ jobs:
           git fetch origin main
           git checkout main
           git pull --ff-only origin main
-          PREVIOUS_STABLE=$(python3 -c "import json; print(str(json.load(open('android-update.json')).get('stableSigning',False)).lower())" 2>/dev/null || echo false)
-          if [ "$STABLE_SIGNING" = "true" ] && [ "$PREVIOUS_STABLE" = "true" ]; then
-            INSTALL_MODE=in_place
-          else
-            INSTALL_MODE=reinstall
-          fi
-          if [ "$STABLE_SIGNING" = "true" ]; then STABLE_FLAG=true; else STABLE_FLAG=false; fi
+          INSTALL_MODE=reinstall
+          STABLE_FLAG=false
           printf '{\n  "versionCode": %s,\n  "versionName": "%s",\n  "apkUrl": "https://github.com/ultron3000/ultron/releases/download/cloudtv-android-latest/CloudTV-App-%s.apk",\n  "installMode": "%s",\n  "stableSigning": %s,\n  "commit": "%s",\n  "publishedAt": "%s"\n}\n' "$VERSION_CODE" "$VERSION_NAME" "$VERSION_NAME" "$INSTALL_MODE" "$STABLE_FLAG" "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > android-update.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
