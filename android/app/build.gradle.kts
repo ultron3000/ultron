@@ -30,6 +30,7 @@ android {
         create("play") {
             initWith(getByName("release"))
             matchingFallbacks += listOf("release")
+            applicationIdSuffix = ".play"
             buildConfigField("boolean", "PLAY_STORE", "true")
         }
     }
@@ -54,7 +55,8 @@ android {
                 keyPassword = System.getenv("CLOUDTV_KEY_PASSWORD")
             }
         }
-        buildTypes.getByName("debug").signingConfig = signingConfigs.getByName("cloudtvStable")
+        // The permanent upload key belongs ONLY to the Play Store build.
+        // Never change the existing direct-APK/debug signing identity.
         buildTypes.getByName("play").signingConfig = signingConfigs.getByName("cloudtvStable")
     }
 
@@ -83,8 +85,5 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
 
-// Firebase config is added after the dedicated Cloud TV Firebase project is registered.
-// Keeping this conditional lets the existing APK workflow continue to build before setup.
-if (file("google-services.json").exists()) {
-    apply(plugin = "com.google.gms.google-services")
-}
+// Google Services is intentionally deferred until the separate Play package
+// is registered in Firebase and its variant-specific google-services.json is added.
