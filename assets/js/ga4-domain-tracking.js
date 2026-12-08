@@ -30,6 +30,52 @@
     encodeURIComponent(measurementId);
   document.head.appendChild(tag);
 
+  // First-party, privacy-minimised live website presence. Session ID exists only
+  // in sessionStorage and is hashed by the Worker before it is stored.
+  var webSessionId = "";
+  try {
+    webSessionId = sessionStorage.getItem("ctv_web_session") || "";
+    if (!/^[A-Za-z0-9_-]{24,80}$/.test(webSessionId)) {
+      var bytes = new Uint8Array(24);
+      crypto.getRandomValues(bytes);
+      webSessionId = Array.from(bytes, function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+      sessionStorage.setItem("ctv_web_session", webSessionId);
+    }
+  } catch (ignore) {
+    webSessionId = Array.from(crypto.getRandomValues(new Uint8Array(24)), function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+  }
+  var workerBase = "https://cloudtv-stats.jarfri3000.workers.dev";
+  function webPayload(eventType, label) {
+    return {
+      sessionId: webSessionId,
+      domain: host,
+      pagePath: window.location.pathname,
+      pageTitle: document.title.slice(0, 120),
+      eventType: eventType,
+      eventLabel: String(label || "").replace(/[<>]/g, "").slice(0, 100)
+    };
+  }
+  function postWeb(path, payload) {
+    try {
+      fetch(workerBase + path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        keepalive: true,
+        mode: "cors"
+      }).catch(function () {});
+    } catch (ignore) {}
+  }
+  function sendWebEvent(eventType, label) {
+    postWeb("/api/web/event", webPayload(eventType, label));
+  }
+  function heartbeat() {
+    postWeb("/api/web/heartbeat", webPayload("heartbeat", ""));
+  }
+  heartbeat();
+  sendWebEvent("page_view", "");
+  window.setInterval(heartbeat, 60000);
+
   // Privacy-safe engagement diagnostics. Never send entered text, titles,
   // email addresses, query values, or other user-provided content to GA4.
   function sendEvent(name, params) {
@@ -37,6 +83,8 @@
     params = params || {};
     params.page_path = window.location.pathname;
     window.gtag("event", name, params);
+    var label = params.label || params.control_id || "";
+    sendWebEvent(name, label);
   }
 
   function closest(el, selector) {
@@ -50,6 +98,7 @@
     if (!field || !field.matches) return;
     if (field.matches('input[type="search"], input[ type="text" ][placeholder*="search" i], input[placeholder*="search" i], #global-search, #searchInput, #search-input')) {
       sendEvent("site_search", { search_method: "enter" });
+      sendWebEvent("site_search", "search submitted");
     }
   }, true);
 
@@ -63,7 +112,8 @@
     if (playControl) {
       sendEvent("player_open", {
         control_id: (playControl.id || "").slice(0, 80),
-        control_type: playControl.tagName.toLowerCase()
+        control_type: playControl.tagName.toLowerCase(),
+        label: (playControl.getAttribute("aria-label") || playControl.textContent || playControl.id || "play").trim().slice(0, 100)
       });
       return;
     }
@@ -73,7 +123,11 @@
       try {
         var destination = new URL(link.href, window.location.href);
         if (destination.hostname && destination.hostname !== window.location.hostname) {
-          sendEvent("outbound_click", { link_domain: destination.hostname });
+          sendEvent("outbound_click", { link_domain: destination.hostname, label: (link.getAttribute("aria-label") || link.textContent || "external link").trim().slice(0, 100) });
+        } else {
+          var label = (link.getAttribute("aria-label") || link.textContent || "").trim().replace(/\\s+/g, " ").slice(0, 100);
+          if (label) sendWebEvent("content_click", label);
+          if (link.closest("nav, header, .drawer, .navbar, .navigation")) sendWebEvent("navigation_click", label);
         }
       } catch (ignore) {}
     }
