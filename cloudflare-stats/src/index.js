@@ -189,17 +189,22 @@ export default {
         const title = String(body?.title || "Cloud TV Update").trim().slice(0, 80);
         const messageBody = String(body?.body || "").trim().slice(0, 240);
         if (!messageBody) return json({ error: "Add the announcement text first" }, 400, headers);
-        const destination = safeCampaignDestination(String(body?.destination || ""));
+        const destinationInput = String(body?.destination || "").trim();
+        // Destination URLs are optional: Android notifications open Cloud TV directly.
+        const destination = destinationInput ? safeCampaignDestination(destinationInput) : "";
         const imageUrl = String(body?.imageUrl || "").trim().slice(0, 1500);
         if (imageUrl && !/^https:\/\//i.test(imageUrl)) return json({ error: "Image must be an HTTPS URL" }, 400, headers);
         const contentId = String(body?.contentId || "").slice(0, 160);
         const campaignId = crypto.randomUUID().replace(/-/g, "");
-        const trackingUrl = "https://cloudtv-stats.jarfri3000.workers.dev/r/" + campaignId;
+        const trackingUrl = destination ? "https://cloudtv-stats.jarfri3000.workers.dev/r/" + campaignId : "";
         const now = Math.floor(Date.now() / 1000);
         await env.DB.prepare("INSERT INTO notification_campaigns (campaign_id,title,body,destination,tracking_url,image_url,content_id,status,topic,created_at,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
           .bind(campaignId,title,messageBody,destination,trackingUrl,imageUrl || null,contentId || null,"sending","cloudtv_all",now,String(admin.email).slice(0,254)).run();
         try {
-          const messageId = await sendFcmTopic(env, { title, body: messageBody, link: trackingUrl, campaignId, contentId, imageUrl });
+          const messageData = { title, body: messageBody, campaignId, contentId, imageUrl };
+          // Only attach a web tracking link when the admin explicitly supplied a destination.
+          if (trackingUrl) messageData.link = trackingUrl;
+          const messageId = await sendFcmTopic(env, messageData);
           await env.DB.prepare("UPDATE notification_campaigns SET status='sent',message_id=?,sent_at=? WHERE campaign_id=?")
             .bind(messageId,Math.floor(Date.now()/1000),campaignId).run();
           return json({ ok:true,campaignId,trackingUrl,status:"sent",fcmAccepted:true },200,headers);

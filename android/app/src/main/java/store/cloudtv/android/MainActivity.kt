@@ -243,20 +243,39 @@ class MainActivity:ComponentActivity(){
  private fun queueNotificationIntent(source:Intent?){
   val contentId=source?.getStringExtra(CloudTvNotificationClickReceiver.EXTRA_CONTENT_ID)?.trim().orEmpty()
   if(contentId.isNotBlank())pendingNotificationContentId=contentId
+  val campaignId=source?.getStringExtra(CloudTvNotificationClickReceiver.EXTRA_CAMPAIGN_ID)?.trim().orEmpty()
+  if(campaignId.isNotBlank()){
+   runCatching{
+    com.google.firebase.analytics.FirebaseAnalytics.getInstance(this).logEvent("cloudtv_notification_open",android.os.Bundle().apply{
+     putString("campaign_id",campaignId)
+     putString("content_id",contentId)
+    })
+   }
+  }
  }
 
  private fun openPendingNotificationContent(){
   val contentId=pendingNotificationContentId?.takeIf{it.isNotBlank()}?:return
   if(movies.isEmpty()&&shows.isEmpty()&&curated.isEmpty()&&sequels.isEmpty()&&studioFranchises.isEmpty())return
-  val key=contentId.lowercase(Locale.ROOT).substringBeforeLast(".html").substringBeforeLast(".htm")
+  fun normalise(value:String):String=value.trim().lowercase(Locale.ROOT)
+   .substringBefore("?").substringBefore("#").substringAfterLast("/")
+   .removeSuffix(".html").removeSuffix(".htm")
+   .filter{it.isLetterOrDigit()}
+  val key=normalise(contentId)
   val all=(movies+shows+curated+sequels+studioFranchises+collectionDetails.values.flatten()).distinctBy{it.id}
   val match=all.firstOrNull{item->
-   val url=item.raw.optString("url",item.raw.optString("href"))
-   val slug=url.substringBefore("?").substringAfterLast("/").substringBeforeLast(".html").substringBeforeLast(".htm")
-   item.id.equals(contentId,true)||item.title.equals(contentId,true)||slug.equals(key,true)
+   val candidates=listOf(
+    item.id,item.title,
+    item.raw.optString("url"),item.raw.optString("href"),
+    item.raw.optString("slug"),item.raw.optString("page"),
+    item.raw.optString("filename"),item.raw.optString("path")
+   )
+   candidates.any{candidate->candidate.isNotBlank()&&normalise(candidate)==key}
   }
-  pendingNotificationContentId=null
-  if(match!=null)open(match)
+  if(match!=null){
+   pendingNotificationContentId=null
+   open(match)
+  }
  }
 
  private fun requestCloudTvNotificationPermission(){

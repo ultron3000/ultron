@@ -55,13 +55,15 @@ class CloudTvMessagingService : FirebaseMessagingService() {
         val campaignId = data["campaignId"].orEmpty()
         val contentId = data["contentId"].orEmpty()
 
-        val tapIntent = Intent(this, CloudTvNotificationClickReceiver::class.java).apply {
-            putExtra(CloudTvNotificationClickReceiver.EXTRA_LINK, link)
+        // Use an Activity PendingIntent: Android launches Cloud TV directly on tap,
+        // even when the app process is not running. A website destination is not required.
+        val tapIntent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra(CloudTvNotificationClickReceiver.EXTRA_CAMPAIGN_ID, campaignId)
             putExtra(CloudTvNotificationClickReceiver.EXTRA_CONTENT_ID, contentId)
         }
         val notificationId = nextNotificationId()
-        val pendingIntent = PendingIntent.getBroadcast(
+        val pendingIntent = PendingIntent.getActivity(
             this,
             notificationId,
             tapIntent,

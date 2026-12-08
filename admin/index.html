@@ -51,13 +51,10 @@ button.secondary{background:#26364c;color:#e8f1ff}button:disabled{opacity:.5;cur
   <div id="dashboard" class="hidden">
     <section class="panel">
       <div class="row"><h2>Prepare a notification</h2><button class="secondary" id="signoutBtn">Sign out</button></div>
-      <p class="hint">Enter the update and where it should open. The system creates a tracked campaign link and sends it to opted-in Cloud TV devices.</p>
+      <p class="hint">Send an update directly to Cloud TV devices. Tapping the notification opens the app; no website page or destination URL is needed.</p>
       <label for="title">Notification title (optional)</label><input id="title" maxlength="80" placeholder="Cloud TV Update">
       <label for="body">What should viewers know?</label><textarea id="body" maxlength="240" placeholder="Example: Panchayat Season 5 is now available on Cloud TV."></textarea>
-      <div class="grid">
-        <div><label for="destination">Destination URL</label><input id="destination" type="url" placeholder="https://cloudtv.store/series-page.html"></div>
-        <div><label for="contentId">Stable content ID (optional)</label><input id="contentId" maxlength="160" placeholder="panchayat"></div>
-      </div>
+      <label for="contentId">Open a movie or series in the app (optional)</label><input id="contentId" maxlength="160" placeholder="Enter its title or catalogue slug, e.g. Bad Monkey or bad-monkey">
       <label for="imageUrl">Image URL (optional, HTTPS)</label><input id="imageUrl" type="url" placeholder="https://…">
       <button id="sendBtn">Send notification</button><div class="status" id="sendStatus"></div>
     </section>
@@ -107,10 +104,10 @@ button.secondary{background:#26364c;color:#e8f1ff}button:disabled{opacity:.5;cur
    try{
      const result=await api("/api/notifications/send",{method:"POST",body:JSON.stringify({
        title:$("title").value.trim(),body:$("body").value.trim(),
-       destination:$("destination").value.trim(),contentId:$("contentId").value.trim(),
+       contentId:$("contentId").value.trim(),
        imageUrl:$("imageUrl").value.trim()
      })});
-     status("sendStatus","FCM accepted the notification request. Tracked campaign link: "+result.trackingUrl);
+     status("sendStatus",result.trackingUrl ? "FCM accepted. Tapping opens Cloud TV; tracked link: "+result.trackingUrl : "FCM accepted. Tapping opens Cloud TV directly.");
      $("body").value="";await loadCampaigns();
    }catch(e){status("sendStatus",e.message);}
    finally{$("sendBtn").disabled=false;}
