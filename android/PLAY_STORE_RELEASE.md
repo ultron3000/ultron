@@ -34,4 +34,4 @@ Google Play App Signing uses Google's app-signing key for APKs delivered by Play
 
 ## Versioning and live catalogue
 
-The current app version remains `3.2.14` / versionCode `84` until the first Play bundle is verified. Increase versionCode for each later Play release. Catalogue, movie, series, episode and channel data continue to refresh from the repository feeds and do not require a new AAB for ordinary content additions.
+The current app version remains `3.2.15` / versionCode `85` until the first Play bundle is verified. Increase versionCode for each later Play release. Catalogue, movie, series, episode and channel data continue to refresh from the repository feeds and do not require a new AAB for ordinary content additions.
