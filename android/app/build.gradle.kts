@@ -41,12 +41,12 @@ android {
         }
     }
 
-    // Keep the direct APK at version 84 while the Play Store AAB advances to 85.
+    // Keep the direct APK at version 84 while the Play Store AAB advances independently.
     androidComponents {
         onVariants(selector().withBuildType("play")) { variant ->
             variant.outputs.forEach { output ->
-                output.versionCode.set(85)
-                output.versionName.set("3.2.15")
+                output.versionCode.set(86)
+                output.versionName.set("3.2.16")
             }
         }
     }
