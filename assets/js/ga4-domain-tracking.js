@@ -136,6 +136,14 @@
     }
   }, true);
 
+  // Capture category/filter and other non-link controls without collecting form input.
+  document.addEventListener("click", function (event) {
+    var control = closest(event.target, "button, [role='button'], [onclick]");
+    if (!control || closest(control, "a[href]") || control.closest("form")) return;
+    var label = (control.getAttribute("aria-label") || control.getAttribute("data-title") || control.textContent || control.id || "interactive control").trim().replace(/\s+/g, " ").slice(0, 100);
+    if (label && !/play/i.test(label)) sendWebEvent("content_click", label);
+  }, true);
+
   // Native media events provide evidence of actual playback; iframe/embed
   // players remain unverified unless their provider exposes an API.
   var mediaProgress = new WeakSet();
