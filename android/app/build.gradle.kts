@@ -15,6 +15,7 @@ android {
         // Native collection navigation uses page-backed lists from cloudtv-app-catalogue.json.
         versionCode = 84
         versionName = "3.2.14"
+        buildConfigField("boolean", "PLAY_STORE", "false")
         // Keep the Android app player isolated from the website catalogue/player UI.
         // Build 64 uses a version-specific download URL to prevent stale APK caching.
     }
@@ -24,6 +25,12 @@ android {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        // Separate Google Play distribution build. The existing debug/APK build remains unchanged.
+        create("play") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+            buildConfigField("boolean", "PLAY_STORE", "true")
         }
     }
 
@@ -38,6 +45,7 @@ android {
             }
         }
         buildTypes.getByName("debug").signingConfig = signingConfigs.getByName("cloudtvStable")
+        buildTypes.getByName("play").signingConfig = signingConfigs.getByName("cloudtvStable")
     }
 
     compileOptions {
@@ -45,7 +53,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
 }
 
 dependencies {
