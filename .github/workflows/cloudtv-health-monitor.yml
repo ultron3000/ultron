@@ -49,5 +49,19 @@ jobs:
             echo "Health data unchanged; no commit required."
           else
             git commit -m "chore(health): refresh Cloud TV health status"
-            git push origin HEAD:main
+            pushed=false
+            for attempt in 1 2 3 4 5; do
+              git fetch origin main
+              git rebase origin/main
+              if git push origin HEAD:main; then
+                pushed=true
+                break
+              fi
+              echo "Concurrent main update detected; retry $attempt/5."
+              sleep $((attempt * 3))
+            done
+            if [ "$pushed" != "true" ]; then
+              echo "::error::Could not publish health status after five safe retries."
+              exit 1
+            fi
           fi
