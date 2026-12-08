@@ -15,6 +15,12 @@ keytool -genkeypair -v -keystore cloudtv-signing.keystore -alias cloudtv -keyalg
 base64 -w 0 cloudtv-signing.keystore
 ```
 
+On Windows PowerShell, copy the Base64 value with:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("cloudtv-signing.keystore")) | Set-Clipboard
+```
+
 Add these four **repository Actions secrets** in GitHub → Settings → Secrets and variables → Actions:
 
 | Secret | Value |
