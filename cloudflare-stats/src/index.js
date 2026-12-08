@@ -351,6 +351,71 @@ export default {
       return json({ ok: true }, 202, headers);
     }
 
+    if (url.pathname === "/api/web/heartbeat" && request.method === "POST") {
+      let body;
+      try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, headers); }
+      const sessionId = String(body?.sessionId || "");
+      const domain = String(body?.domain || "").toLowerCase();
+      const pagePath = String(body?.pagePath || "/").split("?")[0].split("#")[0].slice(0, 180);
+      const pageTitle = String(body?.pageTitle || "").replace(/[<>]/g, "").slice(0, 120);
+      const allowedDomains = new Set(["cloudtv.store", "cloudtv.site.je", "cloudtv.free.je", "ultron3000.infinityfree.me"]);
+      if (!/^[A-Za-z0-9_-]{24,80}$/.test(sessionId) || !allowedDomains.has(domain) || !pagePath.startsWith("/")) {
+        return json({ error: "Invalid website session" }, 400, headers);
+      }
+      const sessionHash = await sha256Hex(sessionId);
+      const now = Math.floor(Date.now() / 1000);
+      await env.DB.prepare(
+        "INSERT INTO web_sessions (session_hash, domain, page_path, page_title, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?) " +
+        "ON CONFLICT(session_hash) DO UPDATE SET domain=excluded.domain, page_path=excluded.page_path, page_title=excluded.page_title, last_seen_at=excluded.last_seen_at " +
+        "WHERE web_sessions.last_seen_at < excluded.last_seen_at - 45"
+      ).bind(sessionHash, domain, pagePath, pageTitle || null, now, now).run();
+      return json({ ok: true }, 200, headers);
+    }
+
+    if (url.pathname === "/api/web/event" && request.method === "POST") {
+      let body;
+      try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, headers); }
+      const sessionId = String(body?.sessionId || "");
+      const domain = String(body?.domain || "").toLowerCase();
+      const pagePath = String(body?.pagePath || "/").split("?")[0].split("#")[0].slice(0, 180);
+      const eventType = String(body?.eventType || "");
+      const allowedDomains = new Set(["cloudtv.store", "cloudtv.site.je", "cloudtv.free.je", "ultron3000.infinityfree.me"]);
+      const allowedEvents = new Set(["page_view", "content_click", "navigation_click", "site_search", "player_open", "outbound_click", "media_start", "media_error", "scroll_depth"]);
+      const eventLabel = String(body?.eventLabel || "").replace(/[<>]/g, "").trim().slice(0, 100);
+      if (!/^[A-Za-z0-9_-]{24,80}$/.test(sessionId) || !allowedDomains.has(domain) || !pagePath.startsWith("/") || !allowedEvents.has(eventType)) {
+        return json({ error: "Invalid website analytics event" }, 400, headers);
+      }
+      const sessionHash = await sha256Hex(sessionId);
+      const now = Math.floor(Date.now() / 1000);
+      const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
+      await env.DB.prepare(
+        "INSERT INTO web_events (session_hash, domain, page_path, event_type, event_label, created_at, utc_day) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      ).bind(sessionHash, domain, pagePath, eventType, eventLabel || null, now, utcDay).run();
+      return json({ ok: true }, 202, headers);
+    }
+
+    if (url.pathname === "/api/web/stats" && request.method === "GET") {
+      const now = Math.floor(Date.now() / 1000);
+      const since = now - 86400;
+      const [live, domains, totals, pages, events] = await Promise.all([
+        env.DB.prepare("SELECT COUNT(*) AS count FROM web_sessions WHERE last_seen_at >= ?").bind(now - 180).first(),
+        env.DB.prepare("SELECT domain, COUNT(*) AS count FROM web_sessions WHERE last_seen_at >= ? GROUP BY domain ORDER BY count DESC").bind(now - 180).all(),
+        env.DB.prepare("SELECT SUM(CASE WHEN event_type='page_view' THEN 1 ELSE 0 END) AS pageViews, SUM(CASE WHEN event_type IN ('content_click','navigation_click','player_open','outbound_click') THEN 1 ELSE 0 END) AS clicks, COUNT(DISTINCT session_hash) AS visitors FROM web_events WHERE created_at >= ?").bind(since).first(),
+        env.DB.prepare("SELECT domain, page_path AS page, COUNT(*) AS views, COUNT(DISTINCT session_hash) AS visitors FROM web_events WHERE event_type='page_view' AND created_at >= ? GROUP BY domain, page_path ORDER BY views DESC LIMIT 12").bind(since).all(),
+        env.DB.prepare("SELECT event_type AS type, COUNT(*) AS count FROM web_events WHERE created_at >= ? GROUP BY event_type ORDER BY count DESC").bind(since).all()
+      ]);
+      return json({
+        liveVisitors: Number(live?.count || 0),
+        liveWindowSeconds: 180,
+        activeByDomain: domains?.results || [],
+        last24Hours: { pageViews: Number(totals?.pageViews || 0), clicks: Number(totals?.clicks || 0), uniqueSessions: Number(totals?.visitors || 0) },
+        topPages: pages?.results || [],
+        eventBreakdown: events?.results || [],
+        updatedAt: new Date().toISOString(),
+        privacy: "Anonymous, short-lived website session IDs are SHA-256 hashed before storage. No names, emails, search phrases, or query strings are stored."
+      }, 200, headers);
+    }
+
     if (url.pathname === "/api/stats" && request.method === "GET") {
       const now = Math.floor(Date.now() / 1000);
       const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
@@ -391,7 +456,9 @@ export default {
       await env.DB.batch([
         env.DB.prepare("DELETE FROM app_events WHERE created_at < ?").bind(retentionCutoff),
         env.DB.prepare("DELETE FROM download_events WHERE created_at < ?").bind(retentionCutoff),
-        env.DB.prepare("DELETE FROM active_installs WHERE last_seen_at < ?").bind(now - 86400)
+        env.DB.prepare("DELETE FROM active_installs WHERE last_seen_at < ?").bind(now - 86400),
+        env.DB.prepare("DELETE FROM web_events WHERE created_at < ?").bind(retentionCutoff),
+        env.DB.prepare("DELETE FROM web_sessions WHERE last_seen_at < ?").bind(now - 86400)
       ]);
 
       const reportDay = new Date((now - 60) * 1000).toISOString().slice(0, 10);
