@@ -215,6 +215,7 @@ class MainActivity:ComponentActivity(){
  private var customPlayerView:View?=null
  private var customPlayerCallback:WebChromeClient.CustomViewCallback?=null
  private var previousSystemUiVisibility=0
+ private var previousRequestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
  private var pendingNotificationContentId:String?=null
 
  override fun onCreate(savedInstanceState:Bundle?){
@@ -1287,6 +1288,9 @@ body{display:flex;align-items:center;justify-content:center}
       if(view==null)return
       if(customPlayerView!=null){callback?.onCustomViewHidden();return}
       customPlayerView=view;customPlayerCallback=callback;previousSystemUiVisibility=window.decorView.systemUiVisibility
+      // Force landscape for fullscreen playback, even when the device auto-rotate setting is off.
+      previousRequestedOrientation=requestedOrientation
+      requestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
       (window.decorView as? ViewGroup)?.addView(view,ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
       window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
      }
@@ -1294,6 +1298,8 @@ body{display:flex;align-items:center;justify-content:center}
       (customPlayerView?.parent as? ViewGroup)?.removeView(customPlayerView)
       customPlayerView=null;customPlayerCallback?.onCustomViewHidden();customPlayerCallback=null
       window.decorView.systemUiVisibility=previousSystemUiVisibility
+      // Restore the orientation policy that was active before entering fullscreen.
+      requestedOrientation=previousRequestedOrientation
      }
     }
     val tvHtml=ctx.assets.open("tv.html").bufferedReader().use{it.readText()}
@@ -1487,6 +1493,9 @@ body{display:flex;align-items:center;justify-content:center}
       if(view==null)return
       if(customPlayerView!=null){callback?.onCustomViewHidden();return}
       customPlayerView=view;customPlayerCallback=callback;previousSystemUiVisibility=window.decorView.systemUiVisibility
+      // Force landscape for fullscreen playback, even when the device auto-rotate setting is off.
+      previousRequestedOrientation=requestedOrientation
+      requestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
       (window.decorView as? ViewGroup)?.addView(view,ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
       window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
      }
@@ -1494,6 +1503,8 @@ body{display:flex;align-items:center;justify-content:center}
       (customPlayerView?.parent as? ViewGroup)?.removeView(customPlayerView)
       customPlayerView=null;customPlayerCallback?.onCustomViewHidden();customPlayerCallback=null
       window.decorView.systemUiVisibility=previousSystemUiVisibility
+      // Restore the orientation policy that was active before entering fullscreen.
+      requestedOrientation=previousRequestedOrientation
      }
     }
     if(directUrl!=null){
