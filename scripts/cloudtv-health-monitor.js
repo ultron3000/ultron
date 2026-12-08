@@ -1,0 +1,96 @@
+const fs = require("node:fs");
+const { execFileSync } = require("node:child_process");
+
+const repo = "ultron3000/ultron";
+const token = process.env.GITHUB_TOKEN || "";
+const timeoutMs = 15000;
+
+async function checkUrl(name, url) {
+  const start = Date.now();
+  try {
+    const response = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(timeoutMs), headers: { "User-Agent": "CloudTV-Health-Monitor/1.0" } });
+    return { name, url, status: response.ok ? "OK" : "Failed", httpStatus: response.status, durationMs: Date.now() - start };
+  } catch (error) {
+    return { name, url, status: "Failed", httpStatus: null, durationMs: Date.now() - start, error: String(error.message || error).slice(0, 160) };
+  }
+}
+
+async function github(path) {
+  const response = await fetch("https://api.github.com/" + path, {
+    headers: { "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...(token ? { Authorization: "Bearer " + token } : {}) },
+    signal: AbortSignal.timeout(timeoutMs)
+  });
+  if (!response.ok) throw new Error("GitHub API HTTP " + response.status);
+  return response.json();
+}
+
+async function workflow(file) {
+  try {
+    const data = await github("repos/" + repo + "/actions/workflows/" + file + "/runs?branch=main&per_page=1");
+    const run = data.workflow_runs?.[0];
+    if (!run) return { state: "Unknown", url: null, conclusion: null };
+    return { state: run.status === "completed" ? (run.conclusion === "success" ? "Success" : "Failed") : "Running", url: run.html_url, conclusion: run.conclusion, updatedAt: run.updated_at };
+  } catch (error) { return { state: "Unavailable", error: String(error.message || error).slice(0, 140) }; }
+}
+
+async function latestRelease() {
+  try {
+    const r = await github("repos/" + repo + "/releases/tags/cloudtv-android-latest");
+    return { state: r.assets?.some(a => a.name.endsWith(".apk")) ? "Published" : "Missing APK asset", url: r.html_url, assets: (r.assets || []).map(a => a.name) };
+  } catch (error) { return { state: "Unavailable", error: String(error.message || error).slice(0, 140) }; }
+}
+
+function readVersions() {
+  const gradle = fs.readFileSync("android/app/build.gradle.kts", "utf8");
+  const code = gradle.match(/versionCode\s*=\s*(\d+)/)?.[1] || null;
+  const name = gradle.match(/versionName\s*=\s*"([^"]+)"/)?.[1] || null;
+  const playCode = gradle.match(/output\.versionCode\.set\((\d+)\)/)?.[1] || null;
+  const playName = gradle.match(/output\.versionName\.set\("([^"]+)"\)/)?.[1] || null;
+  let manifest = {};
+  try { manifest = JSON.parse(fs.readFileSync("android-update.json", "utf8")); } catch {}
+  return {
+    apk: { packageName: "store.cloudtv.android", version: manifest.versionName || name, versionCode: manifest.versionCode || Number(code), updateManifest: "https://cloudtv.store/android-update.json" },
+    play: { packageName: "store.cloudtv.android.play", version: playName, versionCode: playCode, listingUrl: "https://play.google.com/store/apps/details?id=store.cloudtv.android.play" }
+  };
+}
+
+async function main() {
+  const hosts = ["cloudtv.store", "cloudtv.site.je", "cloudtv.free.je", "ultron3000.infinityfree.me"];
+  const domains = await Promise.all(hosts.map(host => checkUrl(host, "https://" + host + "/")));
+  const urls = [
+    ["APK update manifest", "https://cloudtv.store/android-update.json"],
+    ["App catalogue", "https://raw.githubusercontent.com/" + repo + "/main/cloudtv-app-catalogue.json"],
+    ["Live channel feed", "https://raw.githubusercontent.com/" + repo + "/main/channels2.json"],
+    ["Google Play listing", "https://play.google.com/store/apps/details?id=store.cloudtv.android.play"]
+  ];
+  const endpointChecks = await Promise.all(urls.map(([name, url]) => checkUrl(name, url)));
+  const versions = readVersions();
+  const [apkWorkflow, playWorkflow, release] = await Promise.all([
+    workflow("cloudtv-android-apk.yml"), workflow("cloudtv-android-aab.yml"), latestRelease()
+  ]);
+  const checks = [
+    ...domains.map(x => ({ name: "Website · " + x.name, status: x.status })),
+    ...endpointChecks.map(x => ({ name: x.name, status: x.status })),
+    { name: "Direct APK build workflow", status: apkWorkflow.state === "Success" ? "OK" : apkWorkflow.state === "Running" ? "Pending" : "Failed" },
+    { name: "Play Store AAB build workflow", status: playWorkflow.state === "Success" ? "OK" : playWorkflow.state === "Running" ? "Pending" : "Failed" },
+    { name: "Direct APK release asset", status: release.state === "Published" ? "OK" : "Failed" }
+  ];
+  const data = {
+    schemaVersion: 1,
+    checkedAt: new Date().toISOString(),
+    note: "Public reachability and release-pipeline checks only. Crash, ANR, Android vitals and user analytics are not available until their app/API integrations are configured.",
+    domains: domains.map(x => ({ host: x.name, status: x.status, httpStatus: x.httpStatus, durationMs: x.durationMs })),
+    feeds: {
+      catalogue: endpointChecks.find(x => x.name === "App catalogue")?.status || "Unknown",
+      channels: endpointChecks.find(x => x.name === "Live channel feed")?.status || "Unknown"
+    },
+    apps: {
+      apk: { ...versions.apk, workflow: apkWorkflow.state, workflowUrl: apkWorkflow.url, release: release.state, releaseUrl: release.url },
+      play: { ...versions.play, workflow: playWorkflow.state, workflowUrl: playWorkflow.url, listing: endpointChecks.find(x => x.name === "Google Play listing")?.status || "Unknown" }
+    },
+    checks
+  };
+  fs.writeFileSync("health-status.json", JSON.stringify(data, null, 2) + "\n");
+  console.log(JSON.stringify({ checkedAt: data.checkedAt, checks: data.checks }, null, 2));
+}
+main().catch(error => { console.error(error); process.exit(1); });
