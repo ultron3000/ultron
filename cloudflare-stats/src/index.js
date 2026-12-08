@@ -380,7 +380,7 @@ export default {
       const pagePath = String(body?.pagePath || "/").split("?")[0].split("#")[0].slice(0, 180);
       const eventType = String(body?.eventType || "");
       const allowedDomains = new Set(["cloudtv.store", "cloudtv.site.je", "cloudtv.free.je", "ultron3000.infinityfree.me"]);
-      const allowedEvents = new Set(["page_view", "content_click", "navigation_click", "site_search", "player_open", "outbound_click", "media_start", "media_error", "scroll_depth"]);
+      const allowedEvents = new Set(["page_view", "content_click", "navigation_click", "site_search", "player_open", "outbound_click", "media_start", "media_error", "media_progress", "scroll_depth"]);
       const eventLabel = String(body?.eventLabel || "").replace(/[<>]/g, "").trim().slice(0, 100);
       if (!/^[A-Za-z0-9_-]{24,80}$/.test(sessionId) || !allowedDomains.has(domain) || !pagePath.startsWith("/") || !allowedEvents.has(eventType)) {
         return json({ error: "Invalid website analytics event" }, 400, headers);
