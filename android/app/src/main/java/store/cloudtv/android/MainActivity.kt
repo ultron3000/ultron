@@ -467,7 +467,7 @@ class MainActivity:ComponentActivity(){
   return Media(o.optString("id",type+"-"+i+"-"+title.hashCode()),title,type,
    o.optString("image",o.optString("img",o.optString("poster",o.optString("logo","")))),
    o.optString("description",o.optString("overview",o.optString("subtitle",o.optString("desc","")))),
-   o.optString("category").ifBlank { o.optString("genre").ifBlank { o.optString("language").ifBlank { if(type=="movie") "Marathi" else "" } } },
+   o.optString("category").ifBlank { o.optString("genre").ifBlank { o.optString("language").ifBlank { "" } } },
    o.optString("badge",o.optString("network","")),
    o.optString("year",o.optString("releaseYear","")),
    o.optString("trailerId",""),o)
