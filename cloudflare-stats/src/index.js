@@ -397,12 +397,15 @@ export default {
     if (url.pathname === "/api/web/stats" && request.method === "GET") {
       const now = Math.floor(Date.now() / 1000);
       const since = now - 86400;
-      const [live, domains, totals, pages, events] = await Promise.all([
+      const weekSince = now - 7 * 86400;
+      const [live, domains, totals, pages, events, dailyTrend, domainTotals] = await Promise.all([
         env.DB.prepare("SELECT COUNT(*) AS count FROM web_sessions WHERE last_seen_at >= ?").bind(now - 180).first(),
         env.DB.prepare("SELECT domain, COUNT(*) AS count FROM web_sessions WHERE last_seen_at >= ? GROUP BY domain ORDER BY count DESC").bind(now - 180).all(),
         env.DB.prepare("SELECT SUM(CASE WHEN event_type='page_view' THEN 1 ELSE 0 END) AS pageViews, SUM(CASE WHEN event_type IN ('content_click','navigation_click','player_open','outbound_click') THEN 1 ELSE 0 END) AS clicks, COUNT(DISTINCT session_hash) AS visitors FROM web_events WHERE created_at >= ?").bind(since).first(),
         env.DB.prepare("SELECT domain, page_path AS page, COUNT(*) AS views, COUNT(DISTINCT session_hash) AS visitors FROM web_events WHERE event_type='page_view' AND created_at >= ? GROUP BY domain, page_path ORDER BY views DESC LIMIT 12").bind(since).all(),
-        env.DB.prepare("SELECT event_type AS type, COUNT(*) AS count FROM web_events WHERE created_at >= ? GROUP BY event_type ORDER BY count DESC").bind(since).all()
+        env.DB.prepare("SELECT event_type AS type, COUNT(*) AS count FROM web_events WHERE created_at >= ? GROUP BY event_type ORDER BY count DESC").bind(since).all(),
+        env.DB.prepare("SELECT utc_day AS day, SUM(CASE WHEN event_type='page_view' THEN 1 ELSE 0 END) AS pageViews, COUNT(DISTINCT session_hash) AS visitors FROM web_events WHERE created_at >= ? GROUP BY utc_day ORDER BY utc_day").bind(weekSince).all(),
+        env.DB.prepare("SELECT domain, SUM(CASE WHEN event_type='page_view' THEN 1 ELSE 0 END) AS pageViews, COUNT(DISTINCT session_hash) AS visitors, SUM(CASE WHEN event_type IN ('content_click','navigation_click','player_open','outbound_click') THEN 1 ELSE 0 END) AS clicks FROM web_events WHERE created_at >= ? GROUP BY domain ORDER BY pageViews DESC").bind(weekSince).all()
       ]);
       return json({
         liveVisitors: Number(live?.count || 0),
@@ -411,6 +414,8 @@ export default {
         last24Hours: { pageViews: Number(totals?.pageViews || 0), clicks: Number(totals?.clicks || 0), uniqueSessions: Number(totals?.visitors || 0) },
         topPages: pages?.results || [],
         eventBreakdown: events?.results || [],
+        sevenDayTrend: dailyTrend?.results || [],
+        domainComparison: domainTotals?.results || [],
         updatedAt: new Date().toISOString(),
         privacy: "Anonymous, short-lived website session IDs are SHA-256 hashed before storage. No names, emails, search phrases, or query strings are stored."
       }, 200, headers);
