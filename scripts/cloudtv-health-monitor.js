@@ -86,7 +86,7 @@ async function main() {
     },
     apps: {
       apk: { ...versions.apk, workflow: apkWorkflow.state, workflowUrl: apkWorkflow.url, release: release.state, releaseUrl: release.url },
-      play: { ...versions.play, workflow: playWorkflow.state, workflowUrl: playWorkflow.url, listing: endpointChecks.find(x => x.name === "Google Play listing")?.status || "Unknown" }
+      play: { ...versions.play, workflow: playWorkflow.state, workflowUrl: playWorkflow.url, listing: endpointChecks.find(x => x.name === "Google Play listing")?.status === "OK" ? "OK" : "Unverified" }
     },
     checks
   };
