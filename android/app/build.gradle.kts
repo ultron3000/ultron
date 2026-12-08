@@ -4,13 +4,19 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Apply the higher Android requirement only when Gradle is building the Play Store variant.
+// The existing direct APK workflow continues to build with minSdk 23.
+val isPlayStoreBuild = gradle.startParameter.taskNames.any {
+    it.contains("bundlePlay", ignoreCase = true) || it.contains("compilePlay", ignoreCase = true)
+}
+
 android {
     namespace = "store.cloudtv.android"
     compileSdk = 36
 
     defaultConfig {
         applicationId = "store.cloudtv.android"
-        minSdk = 23
+        minSdk = if (isPlayStoreBuild) 24 else 23
         targetSdk = 36
         // Native collection navigation uses page-backed lists from cloudtv-app-catalogue.json.
         versionCode = 84
