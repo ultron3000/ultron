@@ -2,6 +2,11 @@ name: Build Cloud TV Play Store AAB
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/cloudtv-android-aab.yml"
   pull_request:
     branches:
       - main
@@ -66,7 +71,7 @@ jobs:
         run: gradle --no-daemon :app:compilePlayKotlin
 
       - name: Configure and verify the shared Cloud TV upload key
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name != 'pull_request'
         env:
           KEYSTORE_B64: ${{ secrets.CLOUDTV_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.CLOUDTV_KEYSTORE_PASSWORD }}
@@ -86,7 +91,7 @@ jobs:
           echo "Shared signing keystore verified."
 
       - name: Build signed Play Store Android App Bundle
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name != 'pull_request'
         working-directory: android
         env:
           CLOUDTV_KEYSTORE_PASSWORD: ${{ secrets.CLOUDTV_KEYSTORE_PASSWORD }}
@@ -95,7 +100,7 @@ jobs:
         run: gradle --no-daemon :app:bundlePlay
 
       - name: Verify the AAB signature and output
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name != 'pull_request'
         env:
           KEYSTORE_PASSWORD: ${{ secrets.CLOUDTV_KEYSTORE_PASSWORD }}
         run: |
@@ -106,7 +111,7 @@ jobs:
           echo "Signed AAB verified: $AAB"
 
       - name: Upload Play Store AAB
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: CloudTV-Play-Store-AAB
