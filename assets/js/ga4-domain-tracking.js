@@ -70,8 +70,12 @@
     postWeb("/api/web/event", webPayload(eventType, label));
   }
   function heartbeat() {
+    if (document.visibilityState === "hidden") return;
     postWeb("/api/web/heartbeat", webPayload("heartbeat", ""));
   }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") heartbeat();
+  });
   heartbeat();
   sendWebEvent("page_view", "");
   window.setInterval(heartbeat, 60000);
@@ -98,7 +102,6 @@
     if (!field || !field.matches) return;
     if (field.matches('input[type="search"], input[ type="text" ][placeholder*="search" i], input[placeholder*="search" i], #global-search, #searchInput, #search-input')) {
       sendEvent("site_search", { search_method: "enter" });
-      sendWebEvent("site_search", "search submitted");
     }
   }, true);
 
