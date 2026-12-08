@@ -216,15 +216,15 @@ function renderEpisodes(list){
  grid.innerHTML="";
  if(!list.length){grid.innerHTML='<div style="grid-column:1/-1;padding:25px;border:1px dashed var(--line);border-radius:12px;color:var(--muted)">No CIA episodes match your search.</div>';return}
  list.forEach(function(ep){
-  const released=isReleased(ep),card=document.createElement("article");
+  const released=isReleased(ep),playable=released&&!!ep.video&&ep.video!=="00",card=document.createElement("article");
   card.className="episode-card"+(released?"":" is-upcoming");
-  if(released){card.tabIndex=0;card.setAttribute("role","button");card.setAttribute("aria-label","Play "+ep.title)}
+  if(playable){card.tabIndex=0;card.setAttribute("role","button");card.setAttribute("aria-label","Play "+ep.title)}
   else card.setAttribute("aria-label",ep.title+" — releases "+formatAirDate(ep));
   const imageMarkup=released
    ? '<img class="episode-image" loading="lazy" src="'+episodeImage(ep)+'" alt="'+ep.title.replace(/"/g,"&quot;")+'" onerror="this.onerror=null;this.src=\'https://placehold.co/600x340/101827/93c5fd?text=CIA\'">'
    : '<div class="episode-date-placeholder"><small>UPCOMING · SEASON '+ep.season+'</small><strong>'+formatAirDate(ep)+'</strong><span>'+ep.title+'</span></div>';
-  card.innerHTML='<div class="episode-image-wrap">'+imageMarkup+'<span class="episode-number">S'+ep.season+' · EP '+String(ep.episode).padStart(2,"0")+'</span>'+(released?'<span class="episode-play"><span><i class="fa-solid fa-play"></i></span></span>':'')+'</div><div class="episode-info"><div class="episode-kicker">Season '+ep.season+' · Episode '+ep.episode+'</div><h3 class="episode-title">'+ep.title+'</h3><p class="episode-description">'+ep.description+'</p><div class="episode-runtime"><i class="fa-regular fa-clock"></i> '+(ep.runtime||"Runtime TBA")+' · '+(released?"Available":"Releases "+formatAirDate(ep))+'</div></div>';
-  if(released){const play=function(){openPlayer(list,list.indexOf(ep))};card.addEventListener("click",play);card.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();play()}})}
+  card.innerHTML='<div class="episode-image-wrap">'+imageMarkup+'<span class="episode-number">S'+ep.season+' · EP '+String(ep.episode).padStart(2,"0")+'</span>'+(playable?'<span class="episode-play"><span><i class="fa-solid fa-play"></i></span></span>':'')+'</div><div class="episode-info"><div class="episode-kicker">Season '+ep.season+' · Episode '+ep.episode+'</div><h3 class="episode-title">'+ep.title+'</h3><p class="episode-description">'+ep.description+'</p><div class="episode-runtime"><i class="fa-regular fa-clock"></i> '+(ep.runtime||"Runtime TBA")+' · '+(playable?"Available":(released?"Aired · stream unavailable":"Releases "+formatAirDate(ep)))+'</div></div>';
+  if(playable){const play=function(){openPlayer(list,list.indexOf(ep))};card.addEventListener("click",play);card.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();play()}})}
   grid.appendChild(card);
  });
 }
