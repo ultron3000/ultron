@@ -43,3 +43,14 @@ The Worker and D1 use Cloudflare Free-plan allowances. Cloudflare Workers AI use
 - Worker cron runs daily at 00:17 UTC.
 - The app dashboard refreshes every 30 seconds.
 - Foreground Android heartbeat interval is four minutes; the Worker throttles D1 activity updates to stay within free-tier write allowances.
+
+
+## Website analytics and live presence
+
+- The shared `assets/js/ga4-domain-tracking.js` script reports to a separate GA4 measurement property for each of the four hostnames.
+- It also sends privacy-minimised first-party events to the Cloudflare Worker: page views, content/navigation clicks, search submissions (never the search phrase), player-open attempts, native media events, and scroll milestones.
+- A random per-tab session identifier is stored in sessionStorage only. The Worker stores only its SHA-256 hash, domain, page path without query strings, page title, event category, and timestamps.
+- Website live visitors are anonymous sessions with a heartbeat in the previous 180 seconds. Heartbeats run once per minute and D1 writes are throttled to no more than once per 45 seconds per session.
+- Website insights include active visitors by hostname, page views, unique sessions, top pages, and interaction categories over the previous 24 hours.
+- Website event details are retained for up to 90 days; stale live sessions are removed after 24 hours. No names, emails, typed search phrases, query strings, or precise location are collected by this feature.
+- `health.html` refreshes website live insights every 30 seconds. The existing app dashboard data remains separate.
