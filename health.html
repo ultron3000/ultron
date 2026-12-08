@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Cloud TV | Health Intelligence</title>
+<meta name="description" content="Cloud TV operational health and release monitoring dashboard.">
+<style>
+:root{color-scheme:dark;--bg:#070b14;--panel:#101a2b;--panel2:#142238;--line:#24344b;--text:#edf5ff;--muted:#8fa3bd;--cyan:#67e8f9;--green:#4ade80;--amber:#fbbf24;--red:#fb7185}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% -10%,#173b59 0,transparent 38%),var(--bg);color:var(--text);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1180px;margin:auto;padding:30px 20px 70px}.top{display:flex;justify-content:space-between;gap:18px;align-items:center;flex-wrap:wrap;margin-bottom:26px}
+.brand{display:flex;gap:13px;align-items:center}.orb{width:45px;height:45px;border-radius:15px;background:linear-gradient(135deg,#67e8f9,#7c3aed);display:grid;place-items:center;color:#06101d;font-weight:900;font-size:20px;box-shadow:0 0 30px #22d3ee33}
+h1{font-size:clamp(25px,4vw,38px);letter-spacing:-1.3px;margin:0}.sub{color:var(--muted);margin-top:3px}.statusline{display:flex;gap:10px;align-items:center;color:var(--muted);font-size:13px}
+button{background:#14283e;border:1px solid #2b4b65;color:var(--text);border-radius:11px;padding:10px 14px;font-weight:650;cursor:pointer}button:hover{border-color:var(--cyan)}
+.hero{background:linear-gradient(120deg,#102a3c,#11172b 70%);border:1px solid #2b5067;border-radius:22px;padding:22px;margin-bottom:18px;display:flex;justify-content:space-between;gap:20px;align-items:center}
+.hero h2{margin:0 0 5px;font-size:22px}.hero p{margin:0;color:var(--muted);max-width:720px}.pulse{width:12px;height:12px;border-radius:50%;background:var(--amber);box-shadow:0 0 18px currentColor;flex:none}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;margin:14px 0}.card{background:linear-gradient(160deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:17px;padding:18px;min-width:0}.span6{grid-column:span 6}.span4{grid-column:span 4}.span12{grid-column:span 12}
+.card h3{margin:0 0 13px;font-size:16px}.muted{color:var(--muted)}.metric{font-size:26px;font-weight:750;letter-spacing:-.8px}.small{font-size:12px;color:var(--muted)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid #ffffff0d}.row:first-of-type{border-top:0}.name{font-weight:650;overflow-wrap:anywhere}.pill{font-size:11px;font-weight:750;letter-spacing:.3px;padding:4px 8px;border-radius:99px;background:#64748b22;color:var(--muted);white-space:nowrap}.ok{background:#14532d55;color:var(--green)}.warn{background:#78350f66;color:var(--amber)}.bad{background:#88133766;color:var(--red)}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tile{background:#09132188;border:1px solid #ffffff0c;border-radius:12px;padding:12px}.tile .name{font-size:13px}.tile .small{margin-top:4px}
+.section{font-size:12px;color:var(--cyan);letter-spacing:1.5px;text-transform:uppercase;margin:28px 2px 8px;font-weight:750}
+.notice{border-left:3px solid var(--amber);padding:10px 13px;background:#78350f22;color:#f5d9a0;border-radius:0 10px 10px 0;font-size:13px}
+footer{margin-top:28px;color:var(--muted);font-size:12px;text-align:center}
+@media(max-width:720px){main{padding:20px 13px 50px}.span6,.span4{grid-column:span 12}.hero{align-items:flex-start}.tiles{grid-template-columns:1fr}.statusline{width:100%;justify-content:space-between}}
+</style>
+</head>
+<body>
+<main>
+<header class="top">
+ <div class="brand"><div class="orb">C</div><div><h1>Cloud TV Intelligence</h1><div class="sub">Health · Reliability · Release pulse</div></div></div>
+ <div class="statusline"><span id="updated">Waiting for first monitor run…</span><button id="refresh">Refresh</button></div>
+</header>
+<section class="hero">
+ <div><h2 id="overall">Connecting to monitoring data</h2><p id="summary">This dashboard separates the direct APK, Google Play app and Cloud TV website. Unknown or unconnected telemetry is never presented as healthy.</p></div>
+ <div class="pulse" id="pulse"></div>
+</section>
+<div class="section">Platform overview</div>
+<div class="grid">
+ <section class="card span4"><h3>Direct Android APK</h3><div class="metric" id="apk-version">—</div><div class="small">Version reported by the update manifest</div><div class="row"><span>Build pipeline</span><span class="pill" id="apk-build">—</span></div><div class="row"><span>Download release</span><span class="pill" id="apk-release">—</span></div></section>
+ <section class="card span4"><h3>Google Play app</h3><div class="metric" id="play-version">—</div><div class="small">Separate Play Store application identity</div><div class="row"><span>AAB build pipeline</span><span class="pill" id="play-build">—</span></div><div class="row"><span>Store listing reachability</span><span class="pill" id="play-listing">—</span></div></section>
+ <section class="card span4"><h3>Website & content</h3><div class="metric" id="site-count">—</div><div class="small">Public endpoints checked in latest run</div><div class="row"><span>Catalogue feed</span><span class="pill" id="catalogue">—</span></div><div class="row"><span>Channel feed</span><span class="pill" id="channels">—</span></div></section>
+</div>
+<div class="section">Website availability</div>
+<div class="grid"><section class="card span12"><h3>Independent domain checks</h3><div class="tiles" id="domains"><div class="muted">No monitoring data yet.</div></div></section></div>
+<div class="section">App telemetry & diagnostics</div>
+<div class="grid">
+ <section class="card span6"><h3>Crash, ANR & performance intelligence</h3><div class="row"><span>Crashlytics</span><span class="pill warn">Integration pending</span></div><div class="row"><span>Android vitals</span><span class="pill warn">Play API access pending</span></div><div class="row"><span>Performance Monitoring</span><span class="pill warn">Integration pending</span></div><div class="small">No crash-free rate, ANR rate, startup timing or device-level performance is fabricated. These require SDK/API connections and separate app registration.</div></section>
+ <section class="card span6"><h3>Usage & notification insights</h3><div class="row"><span>Firebase Analytics</span><span class="pill warn">Verify per-app telemetry</span></div><div class="row"><span>FCM delivery diagnostics</span><span class="pill warn">Partial signals only</span></div><div class="row"><span>Active installs & retention</span><span class="pill warn">Play reporting connection pending</span></div><div class="small">The direct and Play Store packages are tracked independently. No personal user data is displayed here.</div></section>
+</div>
+<div class="section">Monitor details</div>
+<div class="grid"><section class="card span12"><h3>Latest automated checks</h3><div id="checks" class="muted">Waiting for the first scheduled GitHub Actions run.</div></section></div>
+<div class="notice">This is an operational overview, not a guarantee that every stream works on every device. Stream-level playback tests and real-device crash/performance telemetry are separate monitoring layers and will be enabled only after their data sources are safely connected.</div>
+<footer>Cloud TV · Free-tier monitoring · No user-level tracking shown · <span id="age">Data not yet received</span></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function pill(el,value){el.textContent=value||"Unknown";el.className="pill "+(value==="OK"||value==="Success"||value==="Published"?"ok":value==="Failed"||value==="Down"?"bad":"warn")}
+function fmtTime(v){if(!v)return"Not available";const d=new Date(v);return isNaN(d)?"Not available":d.toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"})}
+async function load(){
+ $("refresh").disabled=true;
+ try{
+  const r=await fetch("health-status.json?ts="+Date.now(),{cache:"no-store"});
+  if(!r.ok)throw new Error("Monitor data not published yet");
+  const d=await r.json();
+  $("updated").textContent="Last check · "+fmtTime(d.checkedAt);
+  $("age").textContent="Last checked "+fmtTime(d.checkedAt);
+  const failed=(d.checks||[]).filter(x=>x.status!=="OK").length;
+  $("overall").textContent=failed?"Attention required":"Core checks operational";
+  $("summary").textContent=failed?failed+" of "+(d.checks||[]).length+" public checks need attention. App crash/performance telemetry status is shown separately.":"All configured public reachability and release-pipeline checks passed. App-level crash/performance telemetry still requires its dedicated integration.";
+  $("pulse").style.background=failed?"var(--amber)":"var(--green)";
+  $("apk-version").textContent=d.apps?.apk?.version||"Unknown";
+  $("play-version").textContent=d.apps?.play?.version||"Unknown";
+  pill($("apk-build"),d.apps?.apk?.workflow||"Unknown");
+  pill($("play-build"),d.apps?.play?.workflow||"Unknown");
+  pill($("apk-release"),d.apps?.apk?.release||"Unknown");
+  pill($("play-listing"),d.apps?.play?.listing||"Unknown");
+  $("site-count").textContent=(d.domains||[]).filter(x=>x.status==="OK").length+"/"+(d.domains||[]).length;
+  pill($("catalogue"),d.feeds?.catalogue||"Unknown");pill($("channels"),d.feeds?.channels||"Unknown");
+  $("domains").innerHTML=(d.domains||[]).map(x=>'<div class="tile"><div class="row"><span class="name">'+x.host+'</span><span class="pill '+(x.status==="OK"?"ok":"bad")+'">'+x.status+'</span></div><div class="small">HTTP '+(x.httpStatus??"—")+' · '+(x.durationMs??"—")+' ms</div></div>').join("")||'<div class="muted">No domain data.</div>';
+  $("checks").innerHTML=(d.checks||[]).map(x=>'<div class="row"><span class="name">'+x.name+'</span><span class="pill '+(x.status==="OK"?"ok":x.status==="Failed"?"bad":"warn")+'">'+x.status+'</span></div>').join("")||"No checks returned.";
+ }catch(e){$("overall").textContent="Monitoring data not available";$("summary").textContent=e.message+" — the first scheduled monitor run will publish the dashboard data.";$("pulse").style.background="var(--amber)";}
+ finally{$("refresh").disabled=false;}
+}
+$("refresh").addEventListener("click",load);load();setInterval(load,300000);
+</script>
+</body>
+</html>
