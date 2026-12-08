@@ -228,9 +228,11 @@ class MainActivity:ComponentActivity(){
   scheduleCatalogueRefresh()
   setContent{AppScreen()}
   loadCacheThenRefresh()
-  registerUpdateReceiver()
-  checkForAppUpdate()
-  lifecycleScope.launch{while(true){delay(60_000);if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)&&!isFinishing)checkForAppUpdate()}}
+  if (!BuildConfig.PLAY_STORE) {
+   registerUpdateReceiver()
+   checkForAppUpdate()
+   lifecycleScope.launch{while(true){delay(60_000);if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)&&!isFinishing)checkForAppUpdate()}}
+  }
  }
 
  override fun onNewIntent(intent:Intent){
@@ -347,7 +349,7 @@ class MainActivity:ComponentActivity(){
   }
  }
  private fun stopStatsHeartbeat(){statsHeartbeatJob?.cancel();statsHeartbeatJob=null}
- override fun onResume(){super.onResume();val launchDuration=appLaunchStartedAt.takeIf{it>0L}?.let{android.os.SystemClock.elapsedRealtime()-it};appLaunchStartedAt=0L;sendStatsEvent("app_foreground",launchDuration);startStatsHeartbeat();val now=android.os.SystemClock.elapsedRealtime();if(now-lastRefreshElapsed>900000L&&!isPlaybackActive()&&!syncing.value)refreshCatalogue(false);checkForAppUpdate();if(pendingUpdateUri!=null&&(Build.VERSION.SDK_INT<26||packageManager.canRequestPackageInstalls()))installPendingUpdate()}
+ override fun onResume(){super.onResume();val launchDuration=appLaunchStartedAt.takeIf{it>0L}?.let{android.os.SystemClock.elapsedRealtime()-it};appLaunchStartedAt=0L;sendStatsEvent("app_foreground",launchDuration);startStatsHeartbeat();val now=android.os.SystemClock.elapsedRealtime();if(now-lastRefreshElapsed>900000L&&!isPlaybackActive()&&!syncing.value)refreshCatalogue(false);if(!BuildConfig.PLAY_STORE){checkForAppUpdate();if(pendingUpdateUri!=null&&(Build.VERSION.SDK_INT<26||packageManager.canRequestPackageInstalls()))installPendingUpdate()}}
  override fun onPause(){stopStatsHeartbeat();super.onPause()}
  private fun isPlaybackActive():Boolean=playing.value!=null||trailerPlaying.value!=null
  private fun loadCacheThenRefresh(){
@@ -535,7 +537,7 @@ class MainActivity:ComponentActivity(){
   val filter=IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
   if(Build.VERSION.SDK_INT>=33)registerReceiver(updateReceiver,filter,Context.RECEIVER_EXPORTED) else registerReceiver(updateReceiver,filter)
  }
- override fun onDestroy(){stopStatsHeartbeat();runCatching{unregisterReceiver(updateReceiver)};super.onDestroy()}
+ override fun onDestroy(){stopStatsHeartbeat();if(!BuildConfig.PLAY_STORE)runCatching{unregisterReceiver(updateReceiver)};super.onDestroy()}
  @Suppress("DEPRECATION")
  private fun checkForAppUpdate(force:Boolean=false){
   val now=android.os.SystemClock.elapsedRealtime()
@@ -669,6 +671,7 @@ class MainActivity:ComponentActivity(){
        DrawerAction(if(syncing.value)"SYNCING…" else "SYNC NOW","Refresh library",Icons.Default.Sync,Modifier.weight(1f),enabled=!syncing.value){refreshCatalogue(true)}
        DrawerAction("SHARE APP","Invite friends",Icons.Default.Share,Modifier.weight(1f)){shareCloudTvApp();drawerScope.launch{drawerState.close()}}
       }
+      if (!BuildConfig.PLAY_STORE) {
       val updateSummary=when{
        appUpdateAvailable.value->if(updateRequiresReinstall.value)"v${appUpdateVersion.value} ready · reinstall" else "v${appUpdateVersion.value} ready"
        appUpdateStatus.value.startsWith("Checking")->"Checking for updates…"
@@ -708,6 +711,7 @@ class MainActivity:ComponentActivity(){
          Icon(Icons.Default.Refresh,null,tint=cyan,modifier=Modifier.size(13.dp));Spacer(Modifier.width(4.dp));Text("CHECK UPDATES",fontSize=8.sp,fontWeight=FontWeight.Bold,letterSpacing=.3.sp)
         }
        }
+      }
       }
      }
     }
