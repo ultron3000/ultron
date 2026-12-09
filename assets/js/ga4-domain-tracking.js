@@ -45,6 +45,16 @@
     webSessionId = Array.from(crypto.getRandomValues(new Uint8Array(24)), function (b) { return b.toString(16).padStart(2, "0"); }).join("");
   }
   var workerBase = "https://cloudtv-stats.jarfri3000.workers.dev";
+  var referrerHost = "", sourceType = "direct";
+  try {
+    referrerHost = document.referrer ? new URL(document.referrer).hostname.toLowerCase().replace(/^www\\./, "").slice(0, 120) : "";
+    if (referrerHost) {
+      if (referrerHost === host || /(^|\\.)cloudtv\\.(store|site\\.je|free\\.je)$/.test(referrerHost) || referrerHost === "ultron3000.infinityfree.me") sourceType = "internal";
+      else if (/(google|bing|yahoo|duckduckgo|baidu|yandex)\\./i.test(referrerHost)) sourceType = "search";
+      else if (/(facebook|instagram|tiktok|youtube|youtu\\.be|x\\.com|twitter|reddit|pinterest|linkedin)\\./i.test(referrerHost)) sourceType = "social";
+      else sourceType = "referral";
+    }
+  } catch (ignore) {}
   function webPayload(eventType, label) {
     return {
       sessionId: webSessionId,
@@ -52,7 +62,9 @@
       pagePath: window.location.pathname,
       pageTitle: document.title.slice(0, 120),
       eventType: eventType,
-      eventLabel: String(label || "").replace(/[<>]/g, "").slice(0, 100)
+      eventLabel: String(label || "").replace(/[<>]/g, "").slice(0, 100),
+      sourceType: sourceType,
+      referrerHost: referrerHost
     };
   }
   function postWeb(path, payload) {
