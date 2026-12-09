@@ -406,7 +406,7 @@ export default {
       catch (error) { return json({ error: String(error?.message || "Not authorised") }, 403, headers); }
       const now = Math.floor(Date.now() / 1000);
       const since = now - 86400, weekSince = now - 7 * 86400, monthSince = now - 30 * 86400, liveSince = now - 180;
-      const [live, domains, livePages, totals, pages, events, dailyTrend, domainTotals, sources, sourceDomains, hourlyTrend, liveRecent] = await Promise.all([
+      const [live, domains, livePages, totals, pages, events, dailyTrend, domainTotals, sources, sourceDomains, topReferrers, topInteractions, hourlyTrend, liveRecent] = await Promise.all([
         env.DB.prepare("SELECT COUNT(*) AS count FROM web_sessions WHERE last_seen_at >= ?").bind(liveSince).first(),
         env.DB.prepare("SELECT domain, COUNT(*) AS count FROM web_sessions WHERE last_seen_at >= ? GROUP BY domain ORDER BY count DESC").bind(liveSince).all(),
         env.DB.prepare("SELECT domain, page_path AS page, page_title AS title, COUNT(*) AS active FROM web_sessions WHERE last_seen_at >= ? GROUP BY domain, page_path, page_title ORDER BY active DESC LIMIT 18").bind(liveSince).all(),
@@ -417,6 +417,8 @@ export default {
         env.DB.prepare("SELECT domain, SUM(CASE WHEN event_type='page_view' THEN 1 ELSE 0 END) AS pageViews, COUNT(DISTINCT session_hash) AS visitors, SUM(CASE WHEN event_type IN ('content_click','navigation_click','player_open','outbound_click') THEN 1 ELSE 0 END) AS clicks FROM web_events WHERE created_at >= ? GROUP BY domain ORDER BY pageViews DESC").bind(weekSince).all(),
         env.DB.prepare("SELECT source_type AS source, COUNT(*) AS visits, COUNT(DISTINCT session_hash) AS visitors FROM web_events WHERE event_type='page_view' AND created_at >= ? GROUP BY source_type ORDER BY visits DESC").bind(weekSince).all(),
         env.DB.prepare("SELECT domain, source_type AS source, COUNT(*) AS visits FROM web_events WHERE event_type='page_view' AND created_at >= ? GROUP BY domain, source_type ORDER BY domain, visits DESC").bind(weekSince).all(),
+        env.DB.prepare("SELECT referrer_host AS host, source_type AS source, COUNT(*) AS visits, COUNT(DISTINCT session_hash) AS visitors FROM web_events WHERE event_type='page_view' AND created_at >= ? AND referrer_host IS NOT NULL AND source_type IN ('search','social','referral') GROUP BY referrer_host, source_type ORDER BY visits DESC LIMIT 12").bind(weekSince).all(),
+        env.DB.prepare("SELECT domain, event_type AS type, event_label AS label, COUNT(*) AS count FROM web_events WHERE created_at >= ? AND event_type IN ('content_click','navigation_click','player_open','outbound_click') AND event_label IS NOT NULL AND event_label <> '' GROUP BY domain, event_type, event_label ORDER BY count DESC LIMIT 12").bind(weekSince).all(),
         env.DB.prepare("SELECT strftime('%H', datetime(created_at,'unixepoch')) AS hour, SUM(CASE WHEN event_type='page_view' THEN 1 ELSE 0 END) AS pageViews FROM web_events WHERE created_at >= ? GROUP BY hour ORDER BY hour").bind(since).all(),
         env.DB.prepare("SELECT domain, page_path AS page, event_type AS type, created_at AS at FROM web_events WHERE created_at >= ? ORDER BY created_at DESC LIMIT 14").bind(now - 900).all()
       ]);
@@ -427,6 +429,7 @@ export default {
         topPages: pages?.results || [], eventBreakdown: events?.results || [],
         sevenDayTrend: dailyTrend?.results || [], domainComparison: domainTotals?.results || [],
         trafficSources: sources?.results || [], sourceByDomain: sourceDomains?.results || [],
+        topReferrers: topReferrers?.results || [], topInteractions: topInteractions?.results || [],
         hourlyTrend: hourlyTrend?.results || [], liveActivity: liveRecent?.results || [],
         updatedAt: new Date().toISOString(),
         privacy: "Aggregate activity only. Session identifiers are hashed; referrer URLs and query strings are not stored."
