@@ -824,16 +824,19 @@ class MainActivity:ComponentActivity(){
   var sort by remember(title){mutableStateOf("Recommended")}
   var category by remember(title){mutableStateOf("All")}
   var sortOpen by remember{mutableStateOf(false)}
-  val filtered=remember(entries.size,query,sort,category){val list=entries.filter{(category=="All"||it.category.equals(category,true))&&(query.isBlank()||it.title.contains(query,true)||it.category.contains(query,true)||it.badge.contains(query,true))};when(sort){"A–Z"->list.sortedBy{it.title.lowercase()};"Newest"->list.sortedByDescending{it.year.toIntOrNull()?:0};"Z–A"->list.sortedByDescending{it.title.lowercase()};else->list}}
+   // Search combines multiple content types whose source IDs are not globally unique.
+   // Deduplicate exact records and qualify card keys to avoid LazyGrid duplicate-key crashes.
+   val uniqueEntries=entries.distinctBy{"${it.type}|${it.id}|${it.title}"}
+   val filtered=remember(uniqueEntries,query,sort,category){val list=uniqueEntries.filter{(category=="All"||it.category.equals(category,true))&&(query.isBlank()||it.title.contains(query,true)||it.category.contains(query,true)||it.badge.contains(query,true))};when(sort){"A–Z"->list.sortedBy{it.title.lowercase()};"Newest"->list.sortedByDescending{it.year.toIntOrNull()?:0};"Z–A"->list.sortedByDescending{it.title.lowercase()};else->list}}
   Column(Modifier.fillMaxSize()){
    Row(Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){Text(title+"  ·  "+filtered.size,Modifier.weight(1f),color=cyan,fontWeight=FontWeight.Bold,fontSize=11.sp);Box{Text("SORT  ▾  "+sort,Modifier.clip(RoundedCornerShape(8.dp)).background(panel).clickable{sortOpen=true}.padding(9.dp),color=Color.White,fontSize=10.sp);DropdownMenu(sortOpen,{sortOpen=false}){listOf("Recommended","A–Z","Z–A","Newest").forEach{DropdownMenuItem(text={Text(it)},onClick={sort=it;sortOpen=false})}}}}
-   val discovered=entries.map{it.category}.filter{it.isNotBlank()}.distinct()
+    val discovered=uniqueEntries.map{it.category}.filter{it.isNotBlank()}.distinct()
    val categories=if(title=="MOVIES"){
     val priority=listOf("All","English","Hindi","Marathi","Animation")
     priority.filter{it=="All"||discovered.any{value->value.equals(it,true)}}+discovered.filterNot{value->priority.any{it.equals(value,true)}}.sorted()
    }else listOf("All")+discovered.sorted()
    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=10.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){categories.forEach{c->FilterChip(selected=category==c,onClick={category=c},label={Text(c,fontSize=9.sp)})}}
-   LazyVerticalGrid(columns=GridCells.Adaptive(104.dp),modifier=Modifier.weight(1f),contentPadding=PaddingValues(10.dp),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){items(filtered,key={it.id}){MediaCard(it,grid=true){if(it.type=="live")onPlay(it)else onOpen(it)}}}
+   LazyVerticalGrid(columns=GridCells.Adaptive(104.dp),modifier=Modifier.weight(1f),contentPadding=PaddingValues(10.dp),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){items(filtered,key={"${it.type}|${it.id}|${it.title}"}){MediaCard(it,grid=true){if(it.type=="live")onPlay(it)else onOpen(it)}}}
   }
  }
  @Composable private fun UniverseGame(pool:List<Media>,revision:Int,active:Boolean,onOpen:(Media)->Unit){
