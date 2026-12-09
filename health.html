@@ -140,7 +140,7 @@ async function adminFetch(url,options={}){
  const token=await auth.currentUser.getIdToken();
  return fetch(url,{...options,headers:{...(options.headers||{}),"Authorization":"Bearer "+token},cache:"no-store"});
 }
-function pill(el,value){el.textContent=value||"Unknown";el.className="pill "+(value==="OK"||value==="Success"||value==="Published"?"ok":value==="Failed"||value==="Down"?"bad":"warn")}
+function pill(el,value){el.textContent=value||"Unknown";el.className="pill "+(value==="OK"||value==="Success"||value==="Published"||value==="Operational"||value==="Stable"?"ok":value==="Failed"||value==="Down"||value==="Attention"?"bad":"warn")}
 function fmtTime(v){if(!v)return"Not available";const d=new Date(v);return isNaN(d)?"Not available":d.toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"})}
 async function load(){
  $("refresh").disabled=true;
@@ -161,7 +161,7 @@ async function load(){
   $("site-count").textContent=(d.domains||[]).filter(x=>x.status==="OK").length+"/"+(d.domains||[]).length;
   pill($("network-state"),(d.domains||[]).every(x=>x.status==="OK")?"Stable":"Attention");
   $("domains").innerHTML=(d.domains||[]).map(x=>'<div class="tile"><div class="row"><span class="name">'+x.host+'</span><span class="pill '+(x.status==="OK"?"ok":"bad")+'">'+x.status+'</span></div><div class="small">HTTP '+(x.httpStatus??"—")+' · '+(x.durationMs??"—")+' ms</div></div>').join("")||'<div class="muted">No domain data.</div>';
-  $("checks").innerHTML=(d.checks||[]).map(x=>'<div class="row"><span class="name">'+x.name+'</span><span class="pill '+(x.status==="OK"?"ok":x.status==="Failed"?"bad":"warn")+'">'+x.status+'</span></div>').join("")||"No checks returned.";
+
  }catch(e){$("overall").textContent="Monitoring data not available";$("summary").textContent=e.message+" — the first scheduled monitor run will publish the dashboard data.";$("pulse").style.background="var(--amber)";}
  finally{$("refresh").disabled=false;}
 }
