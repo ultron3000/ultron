@@ -22,11 +22,15 @@ button{background:#14283e;border:1px solid #2b4b65;color:var(--text);border-radi
 .section{font-size:12px;color:var(--cyan);letter-spacing:1.5px;text-transform:uppercase;margin:28px 2px 8px;font-weight:750}
 .notice{border-left:3px solid var(--amber);padding:10px 13px;background:#78350f22;color:#f5d9a0;border-radius:0 10px 10px 0;font-size:13px}
 footer{margin-top:28px;color:var(--muted);font-size:12px;text-align:center}
+[hidden]{display:none!important}.login-card{max-width:470px;margin:35px auto;background:linear-gradient(160deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:18px;padding:22px}.login-card h2{margin:0 0 7px}.login-card p{color:var(--muted);font-size:13px}.login-card input{width:100%;padding:12px 13px;margin:7px 0 12px;border-radius:10px;border:1px solid var(--line);background:#081321;color:var(--text);font:inherit}.login-card button{width:100%}.login-status{font-size:13px;color:var(--amber);min-height:22px;margin-top:10px}
 @media(max-width:720px){main{padding:20px 13px 50px}.span6,.span4{grid-column:span 12}.hero{align-items:flex-start}.tiles{grid-template-columns:1fr}.statusline{width:100%;justify-content:space-between}}
 .web-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.web-kpi{background:#09132188;border:1px solid #ffffff12;border-radius:14px;padding:16px}.web-kpi strong{display:block;font-size:28px;letter-spacing:-.8px}.web-kpi span{font-size:12px;color:var(--muted)}.insight-list{display:grid;gap:8px}.insight-item{display:flex;justify-content:space-between;gap:14px;align-items:center;padding:10px 12px;background:#09132166;border:1px solid #ffffff0c;border-radius:10px}.insight-item .path{min-width:0;overflow-wrap:anywhere;font-size:13px}.insight-item b{white-space:nowrap}.domain-pulse{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.domain-pulse .tile{min-width:0}.live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green);margin-right:7px}.empty-state{color:var(--muted);font-size:13px;padding:12px}@media(max-width:720px){.web-kpis,.domain-pulse{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:420px){.web-kpis{grid-template-columns:1fr 1fr}.web-kpi{padding:12px}.web-kpi strong{font-size:23px}}
 .trend-bars{height:145px;display:flex;align-items:end;gap:8px;padding:10px 4px 0;border-bottom:1px solid #ffffff18}.trend-day{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:end;align-items:center;gap:6px;height:100%}.trend-bar{width:min(100%,32px);min-height:3px;border-radius:7px 7px 2px 2px;background:linear-gradient(180deg,#67e8f9,#818cf8)}.trend-day small{font-size:10px;color:var(--muted)}.domain-table{width:100%;border-collapse:collapse;font-size:12px}.domain-table th,.domain-table td{text-align:left;padding:9px 6px;border-bottom:1px solid #ffffff12}.domain-table th{color:var(--muted)}.insight-card{background:linear-gradient(135deg,#112d3b,#171b34);border:1px solid #39718a66;border-radius:14px;padding:14px}.insight-card b{display:block;margin-bottom:5px}.insight-card p{font-size:13px;color:#b2c4d8;margin:0}
 </style>
 <script src="/assets/js/ga4-domain-tracking.js" defer></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="/admin/firebase-config.js"></script>
 <link rel="canonical" href="https://cloudtv.store/health.html">
 <meta property="og:title" content="Cloud TV | Health Intelligence">
 <meta property="og:description" content="Private operational dashboard for Cloud TV website traffic, live visitor activity, content engagement, app health and release monitoring.">
@@ -47,6 +51,15 @@ footer{margin-top:28px;color:var(--muted);font-size:12px;text-align:center}
  <div class="brand"><img class="orb cloudtv-logo" src="https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png" alt="Cloud TV" width="45" height="45"><div><h1>Cloud TV Intelligence</h1><div class="sub">Health · Reliability · Release pulse</div></div></div>
  <div class="statusline"><a class="visitor-link" href="/explore.html">Explore Cloud TV ↗</a><span id="updated">Waiting for first monitor run…</span><button id="refresh">Refresh</button></div>
 </header>
+<section class="login-card" id="loginPanel">
+ <h2>Private operations access</h2>
+ <p>Sign in with the authorised Cloud TV administrator account to view website and app telemetry.</p>
+ <label for="adminEmail">Email</label><input id="adminEmail" type="email" autocomplete="username" placeholder="Admin email">
+ <label for="adminPassword">Password</label><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Password">
+ <button id="adminLogin">Sign in securely</button>
+ <div class="login-status" id="loginStatus">Checking Firebase Authentication…</div>
+</section>
+<div id="dashboardContent" hidden>
 <section class="hero">
  <div><h2 id="overall">Connecting to monitoring data</h2><p id="summary">Live website activity, content engagement, app reliability and release signals across Cloud TV. Analytics are anonymous and aggregate-only.</p></div>
  <div class="pulse" id="pulse"></div>
@@ -125,10 +138,22 @@ footer{margin-top:28px;color:var(--muted);font-size:12px;text-align:center}
 <div class="section">Monitor details</div>
 <div class="grid"><section class="card span12"><h3>Latest automated checks</h3><div id="checks" class="muted">Waiting for the first scheduled GitHub Actions run.</div></section></div>
 <div class="notice">SDK configuration is now in the Android source. Data is not considered live until the new APK and Play builds have been tested and Firebase has received real diagnostic events. This dashboard does not fabricate crash counts or performance metrics.</div>
-<footer>Cloud TV · Free-tier monitoring · No user-level tracking shown · <span id="age">Data not yet received</span></footer>
+<footer>Cloud TV · Free-tier monitoring · Anonymous aggregate metrics · <span id="age">Data not yet received</span> · <button id="adminSignOut" style="margin-left:8px">Sign out</button></footer>
+</div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
+let auth=null;
+try{
+ if(!window.CLOUDTV_FIREBASE_CONFIG)throw new Error("Firebase web configuration is missing.");
+ firebase.initializeApp(window.CLOUDTV_FIREBASE_CONFIG);
+ auth=firebase.auth();
+}catch(e){$("loginStatus").textContent="Authentication setup error: "+e.message;$("adminLogin").disabled=true;}
+async function adminFetch(url,options={}){
+ if(!auth?.currentUser)throw new Error("Please sign in again.");
+ const token=await auth.currentUser.getIdToken();
+ return fetch(url,{...options,headers:{...(options.headers||{}),"Authorization":"Bearer "+token},cache:"no-store"});
+}
 function pill(el,value){el.textContent=value||"Unknown";el.className="pill "+(value==="OK"||value==="Success"||value==="Published"?"ok":value==="Failed"||value==="Down"?"bad":"warn")}
 function fmtTime(v){if(!v)return"Not available";const d=new Date(v);return isNaN(d)?"Not available":d.toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"})}
 async function load(){
@@ -168,7 +193,7 @@ async function load(){
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function loadAppAnalytics(){
  try{
-  const r=await fetch("https://cloudtv-stats.jarfri3000.workers.dev/api/stats?ts="+Date.now(),{cache:"no-store"});
+  const r=await adminFetch("https://cloudtv-stats.jarfri3000.workers.dev/api/stats?ts="+Date.now());
   if(!r.ok)throw new Error("App analytics service returned HTTP "+r.status);
   const d=await r.json();
   const active=Object.fromEntries((d.activeByDistribution||[]).map(x=>[x.distribution,Number(x.count||0)]));
@@ -193,7 +218,7 @@ async function loadAppAnalytics(){
 }
 async function loadWebAnalytics(){
  try{
-  const r=await fetch("https://cloudtv-stats.jarfri3000.workers.dev/api/web/stats?ts="+Date.now(),{cache:"no-store"});
+  const r=await adminFetch("https://cloudtv-stats.jarfri3000.workers.dev/api/web/stats?ts="+Date.now());
   if(!r.ok)throw new Error("Website analytics service returned HTTP "+r.status);
   const d=await r.json();
   $("web-live").textContent=Number(d.liveVisitors||0).toLocaleString();
@@ -223,7 +248,23 @@ async function loadWebAnalytics(){
   $("web-live").textContent="—";$("web-pages").textContent="—";$("web-clicks").textContent="—";$("web-unique").textContent="—";
  }
 }
-loadWebAnalytics();loadAppAnalytics();setInterval(loadWebAnalytics,30000);setInterval(loadAppAnalytics,30000);$("refresh").addEventListener("click",()=>{load();loadWebAnalytics();loadAppAnalytics();});load();setInterval(load,300000);
+$("adminLogin").addEventListener("click",async()=>{
+ $("adminLogin").disabled=true;$("loginStatus").textContent="Signing in…";
+ try{await auth.signInWithEmailAndPassword($("adminEmail").value.trim(),$("adminPassword").value);$("adminPassword").value="";}
+ catch(e){$("loginStatus").textContent=e.message;}
+ finally{$("adminLogin").disabled=false;}
+});
+$("adminSignOut").addEventListener("click",()=>auth.signOut());
+auth?.onAuthStateChanged(user=>{
+ $("loginPanel").hidden=!!user;
+ $("dashboardContent").hidden=!user;
+ if(user){$("loginStatus").textContent="Authenticated.";load();loadWebAnalytics();loadAppAnalytics();}
+ else{$("loginStatus").textContent="Sign in with your authorised Cloud TV administrator account.";}
+});
+setInterval(()=>{if(auth?.currentUser)loadWebAnalytics();},30000);
+setInterval(()=>{if(auth?.currentUser)loadAppAnalytics();},30000);
+$("refresh").addEventListener("click",()=>{if(auth?.currentUser){load();loadWebAnalytics();loadAppAnalytics();}});
+setInterval(()=>{if(auth?.currentUser)load();},300000);
 </script>
 </body>
 </html>
