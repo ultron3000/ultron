@@ -302,6 +302,7 @@ export default {
       const appVersion = String(body?.appVersion || "").slice(0, 24);
       const appVersionCode = Number.isInteger(Number(body?.appVersionCode)) ? Math.max(0, Math.min(2147483647, Number(body.appVersionCode))) : null;
       const androidSdk = Number.isInteger(Number(body?.androidSdk)) ? Math.max(0, Math.min(100, Number(body.androidSdk))) : null;
+      const distribution = ["apk","play"].includes(String(body?.distribution || "").toLowerCase()) ? String(body.distribution).toLowerCase() : "unknown";
       const installHash = await hashInstallId(installId);
       const now = Math.floor(Date.now() / 1000);
       await env.DB.prepare(
@@ -310,14 +311,15 @@ export default {
         "WHERE active_installs.last_seen_at < excluded.last_seen_at - 180"
       ).bind(installHash, now, now).run();
       await env.DB.prepare(
-        "INSERT INTO install_registry (install_hash, first_seen_at, last_seen_at, app_version, app_version_code, android_sdk) " +
-        "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(install_hash) DO UPDATE SET " +
+        "INSERT INTO install_registry (install_hash, first_seen_at, last_seen_at, app_version, app_version_code, android_sdk, distribution) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(install_hash) DO UPDATE SET " +
         "last_seen_at = excluded.last_seen_at, app_version = excluded.app_version, " +
-        "app_version_code = excluded.app_version_code, android_sdk = excluded.android_sdk " +
+        "app_version_code = excluded.app_version_code, android_sdk = excluded.android_sdk, distribution = excluded.distribution " +
         "WHERE install_registry.app_version IS NOT excluded.app_version " +
         "OR install_registry.app_version_code IS NOT excluded.app_version_code " +
-        "OR install_registry.android_sdk IS NOT excluded.android_sdk"
-      ).bind(installHash, now, now, appVersion || null, appVersionCode, androidSdk).run();
+        "OR install_registry.android_sdk IS NOT excluded.android_sdk " +
+        "OR install_registry.distribution IS NOT excluded.distribution"
+      ).bind(installHash, now, now, appVersion || null, appVersionCode, androidSdk, distribution).run();
       return json({ ok: true }, 200, headers);
     }
 
@@ -327,6 +329,7 @@ export default {
       const installId = String(body?.installId || "");
       const allowedEvents = new Set(["app_foreground", "catalogue_refresh", "catalogue_error", "playback_start", "playback_error"]);
       const eventType = String(body?.eventType || "");
+      const distribution = ["apk","play"].includes(String(body?.distribution || "").toLowerCase()) ? String(body.distribution).toLowerCase() : "unknown";
       if (!/^[A-Za-z0-9_-]{20,80}$/.test(installId) || !allowedEvents.has(eventType)) {
         return json({ error: "Invalid analytics event" }, 400, headers);
       }
@@ -337,8 +340,8 @@ export default {
       const now = Math.floor(Date.now() / 1000);
       const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
       await env.DB.prepare(
-        "INSERT INTO app_events (install_hash, created_at, utc_day, event_type, app_version, app_version_code, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?)"
-      ).bind(installHash, now, utcDay, eventType, appVersion || null, appVersionCode, durationMs).run();
+        "INSERT INTO app_events (install_hash, created_at, utc_day, event_type, app_version, app_version_code, duration_ms, distribution) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(installHash, now, utcDay, eventType, appVersion || null, appVersionCode, durationMs, distribution).run();
       return json({ ok: true }, 202, headers);
     }
 
@@ -424,13 +427,15 @@ export default {
     if (url.pathname === "/api/stats" && request.method === "GET") {
       const now = Math.floor(Date.now() / 1000);
       const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
-      const [active, daily, downloads, installations, events, versions, downloadSources, aiInsight] = await Promise.all([
+      const [active, activeByDistribution, daily, downloads, installations, installsByDistribution, events, versions, downloadSources, aiInsight] = await Promise.all([
         env.DB.prepare("SELECT COUNT(*) AS count FROM active_installs WHERE last_seen_at >= ?").bind(now - 300).first(),
+        env.DB.prepare("SELECT COALESCE(ir.distribution,'unknown') AS distribution, COUNT(*) AS count FROM active_installs ai LEFT JOIN install_registry ir ON ir.install_hash=ai.install_hash WHERE ai.last_seen_at >= ? GROUP BY COALESCE(ir.distribution,'unknown')").bind(now - 300).all(),
         env.DB.prepare("SELECT COUNT(*) AS count FROM download_events WHERE utc_day = ? AND event_type IN ('apk_click','apk_download_redirect')").bind(utcDay).first(),
         githubApkDownloads().catch(() => null),
         env.DB.prepare("SELECT COUNT(*) AS count FROM install_registry").first(),
-        env.DB.prepare("SELECT event_type, COUNT(*) AS count, AVG(duration_ms) AS avg_duration_ms FROM app_events WHERE utc_day = ? GROUP BY event_type").bind(utcDay).all(),
-        env.DB.prepare("SELECT app_version, app_version_code, COUNT(*) AS installations FROM install_registry WHERE app_version IS NOT NULL GROUP BY app_version, app_version_code ORDER BY installations DESC LIMIT 5").all(),
+        env.DB.prepare("SELECT COALESCE(distribution,'unknown') AS distribution, COUNT(*) AS count FROM install_registry GROUP BY COALESCE(distribution,'unknown')").all(),
+        env.DB.prepare("SELECT event_type, COALESCE(distribution,'unknown') AS distribution, COUNT(*) AS count, AVG(duration_ms) AS avg_duration_ms FROM app_events WHERE utc_day = ? GROUP BY event_type, COALESCE(distribution,'unknown')").bind(utcDay).all(),
+        env.DB.prepare("SELECT COALESCE(distribution,'unknown') AS distribution, app_version, app_version_code, COUNT(*) AS installations FROM install_registry WHERE app_version IS NOT NULL GROUP BY COALESCE(distribution,'unknown'), app_version, app_version_code ORDER BY installations DESC LIMIT 10").all(),
         env.DB.prepare("SELECT source, COUNT(*) AS count FROM download_events WHERE utc_day = ? GROUP BY source ORDER BY count DESC").bind(utcDay).all(),
         env.DB.prepare("SELECT summary, model, utc_day, created_at FROM ai_insights ORDER BY utc_day DESC LIMIT 1").first()
       ]);
@@ -438,7 +443,9 @@ export default {
         totalDownloads: downloads?.totalDownloads ?? null,
         downloadsToday: Number(daily?.count || 0),
         activeUsers: Number(active?.count || 0),
+        activeByDistribution: activeByDistribution?.results || [],
         totalInstallations: Number(installations?.count || 0),
+        installsByDistribution: installsByDistribution?.results || [],
         todayEvents: events?.results || [],
         installedVersions: versions?.results || [],
         downloadSources: downloadSources?.results || [],
