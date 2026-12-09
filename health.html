@@ -94,6 +94,8 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
  <section class="card span6"><h3>Most explored content · 24 hours</h3><div id="web-top-pages" class="insight-list"><div class="empty-state">No page data yet.</div></div></section>
  <section class="card span6"><h3>Discovery channels · 7 days</h3><div id="web-sources" class="insight-list"><div class="empty-state">Source intelligence is collecting.</div></div></section>
  <section class="card span12"><h3>Discovery mix across the four properties</h3><div id="web-source-domains" class="insight-list"><div class="empty-state">Awaiting traffic source signals.</div></div></section>
+ <section class="card span6"><h3>Leading external referrers · 7 days</h3><div id="web-referrers" class="insight-list"><div class="empty-state">Referrer intelligence is collecting.</div></div></section>
+ <section class="card span6"><h3>Most engaged controls · 7 days</h3><div id="web-interactions" class="insight-list"><div class="empty-state">Interaction signals are collecting.</div></div></section>
  <section class="card span6"><h3>Audience rhythm · last 24 hours</h3><div id="web-hourly" class="trend-bars"><div class="empty-state">Collecting hourly traffic.</div></div><div class="small">Page views by hour · UTC</div></section>
  <section class="card span6"><h3>Momentum · last 30 days</h3><div id="web-trend" class="trend-bars"><div class="empty-state">Collecting daily traffic.</div></div><div class="small">Daily page views · UTC</div></section>
  <section class="card span12"><h3>Four-property performance</h3><div id="web-domain-compare"><div class="empty-state">Collecting domain comparison.</div></div></section>
@@ -214,6 +216,8 @@ async function loadWebAnalytics(){
    const rows=byDomain.filter(x=>x.domain===host);
    return '<div class="insight-item"><span class="path"><b>Property '+(i+1)+'</b><span class="small"> · '+esc(host)+'</span><br>'+rows.map(x=>esc(sourceNames[x.source]||x.source)+': '+n(x.visits)).join(' · ')+'</span><b>'+n(rows.reduce((a,x)=>a+Number(x.visits||0),0))+'</b></div>';
   }).join("");
+  $("web-referrers").innerHTML=(d.topReferrers||[]).length?d.topReferrers.map(x=>'<div class="insight-item"><span class="path">'+esc(x.host)+'<span class="small"> · '+esc(sourceNames[x.source]||x.source)+'</span></span><b>'+n(x.visits)+' visits</b></div>').join(""):'<div class="empty-state">No external referrers recorded yet. Direct visits are not included here.</div>';
+  $("web-interactions").innerHTML=(d.topInteractions||[]).length?d.topInteractions.map(x=>'<div class="insight-item"><span class="path">'+esc(x.label)+'<span class="small"> · '+esc(x.domain)+' · '+esc(x.type)+'</span></span><b>'+n(x.count)+'</b></div>').join(""):'<div class="empty-state">No labelled content interactions recorded yet.</div>';
   const renderBars=(items,key,labelFn)=>{if(!items.length)return '<div class="empty-state">Not enough traffic history yet.</div>';const max=Math.max(1,...items.map(x=>Number(x[key]||0)));return items.map(x=>'<div class="trend-day" title="'+esc(labelFn(x))+' · '+n(x[key])+' views"><b style="font-size:10px">'+n(x[key])+'</b><div class="trend-bar" style="height:'+Math.max(3,Number(x[key]||0)/max*100)+'%"></div><small>'+esc(labelFn(x))+'</small></div>').join("");};
   $("web-trend").innerHTML=renderBars(d.sevenDayTrend||[],"pageViews",x=>String(x.day||"").slice(5));
   $("web-hourly").innerHTML=renderBars(d.hourlyTrend||[],"pageViews",x=>String(x.hour||"")+"h");
