@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.os.Build
 import android.util.Log
 import com.google.firebase.FirebaseApp
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.google.firebase.messaging.FirebaseMessaging
 
 /**
@@ -22,9 +23,29 @@ class CloudTvApplication : Application() {
         val firebaseApp = FirebaseApp.getApps(this).firstOrNull()
             ?: runCatching { FirebaseApp.initializeApp(this) }.getOrNull()
         if (firebaseApp != null) {
+            configureCrashReporting()
             ensureCloudTvTopicSubscription()
         } else {
             Log.w(TAG, "Firebase is not configured; push subscription skipped")
+        }
+    }
+
+    /**
+     * Add safe environment metadata to every Crashlytics report.
+     * No account identifiers, search terms, or personal content are collected here.
+     */
+    private fun configureCrashReporting() {
+        runCatching {
+            FirebaseCrashlytics.getInstance().apply {
+                setCrashlyticsCollectionEnabled(true)
+                setCustomKey("app_package", packageName)
+                setCustomKey("distribution", if (BuildConfig.PLAY_STORE) "play_store" else "direct_apk")
+                setCustomKey("app_version", BuildConfig.VERSION_NAME)
+                setCustomKey("android_sdk", Build.VERSION.SDK_INT)
+                log("Cloud TV process started")
+            }
+        }.onFailure { error ->
+            Log.w(TAG, "Crash reporting initialization could not be completed", error)
         }
     }
 
