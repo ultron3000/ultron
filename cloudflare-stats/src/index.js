@@ -361,6 +361,8 @@ export default {
       const domain = String(body?.domain || "").toLowerCase();
       const pagePath = String(body?.pagePath || "/").split("?")[0].split("#")[0].slice(0, 180);
       const pageTitle = String(body?.pageTitle || "").replace(/[<>]/g, "").slice(0, 120);
+      const sourceType = ["direct","search","social","referral","internal","unknown"].includes(String(body?.sourceType || "")) ? String(body.sourceType) : "unknown";
+      const referrerHost = String(body?.referrerHost || "").toLowerCase().replace(/[^a-z0-9.-]/g, "").slice(0, 120) || null;
       const allowedDomains = new Set(["cloudtv.store", "cloudtv.site.je", "cloudtv.free.je", "ultron3000.infinityfree.me"]);
       if (!/^[A-Za-z0-9_-]{24,80}$/.test(sessionId) || !allowedDomains.has(domain) || !pagePath.startsWith("/")) {
         return json({ error: "Invalid website session" }, 400, headers);
@@ -368,10 +370,10 @@ export default {
       const sessionHash = await sha256Hex(sessionId);
       const now = Math.floor(Date.now() / 1000);
       await env.DB.prepare(
-        "INSERT INTO web_sessions (session_hash, domain, page_path, page_title, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?) " +
-        "ON CONFLICT(session_hash) DO UPDATE SET domain=excluded.domain, page_path=excluded.page_path, page_title=excluded.page_title, last_seen_at=excluded.last_seen_at " +
+        "INSERT INTO web_sessions (session_hash, domain, page_path, page_title, first_seen_at, last_seen_at, source_type, referrer_host) VALUES (?, ?, ?, ?, ?, ?, ?, ?) " +
+        "ON CONFLICT(session_hash) DO UPDATE SET domain=excluded.domain, page_path=excluded.page_path, page_title=excluded.page_title, last_seen_at=excluded.last_seen_at, source_type=excluded.source_type, referrer_host=excluded.referrer_host " +
         "WHERE web_sessions.last_seen_at < excluded.last_seen_at - 45"
-      ).bind(sessionHash, domain, pagePath, pageTitle || null, now, now).run();
+      ).bind(sessionHash, domain, pagePath, pageTitle || null, now, now, sourceType, referrerHost).run();
       return json({ ok: true }, 200, headers);
     }
 
@@ -385,6 +387,8 @@ export default {
       const allowedDomains = new Set(["cloudtv.store", "cloudtv.site.je", "cloudtv.free.je", "ultron3000.infinityfree.me"]);
       const allowedEvents = new Set(["page_view", "content_click", "navigation_click", "site_search", "player_open", "outbound_click", "media_start", "media_error", "media_progress", "scroll_depth"]);
       const eventLabel = String(body?.eventLabel || "").replace(/[<>]/g, "").trim().slice(0, 100);
+      const sourceType = ["direct","search","social","referral","internal","unknown"].includes(String(body?.sourceType || "")) ? String(body.sourceType) : "unknown";
+      const referrerHost = String(body?.referrerHost || "").toLowerCase().replace(/[^a-z0-9.-]/g, "").slice(0, 120) || null;
       if (!/^[A-Za-z0-9_-]{24,80}$/.test(sessionId) || !allowedDomains.has(domain) || !pagePath.startsWith("/") || !allowedEvents.has(eventType)) {
         return json({ error: "Invalid website analytics event" }, 400, headers);
       }
@@ -392,8 +396,8 @@ export default {
       const now = Math.floor(Date.now() / 1000);
       const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
       await env.DB.prepare(
-        "INSERT INTO web_events (session_hash, domain, page_path, event_type, event_label, created_at, utc_day) VALUES (?, ?, ?, ?, ?, ?, ?)"
-      ).bind(sessionHash, domain, pagePath, eventType, eventLabel || null, now, utcDay).run();
+        "INSERT INTO web_events (session_hash, domain, page_path, event_type, event_label, created_at, utc_day, source_type, referrer_host) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(sessionHash, domain, pagePath, eventType, eventLabel || null, now, utcDay, sourceType, referrerHost).run();
       return json({ ok: true }, 202, headers);
     }
 
@@ -401,31 +405,33 @@ export default {
       try { await verifyFirebaseAdmin(request, env); }
       catch (error) { return json({ error: String(error?.message || "Not authorised") }, 403, headers); }
       const now = Math.floor(Date.now() / 1000);
-      const since = now - 86400;
-      const weekSince = now - 7 * 86400;
-      const [live, domains, totals, pages, events, dailyTrend, domainTotals] = await Promise.all([
-        env.DB.prepare("SELECT COUNT(*) AS count FROM web_sessions WHERE last_seen_at >= ?").bind(now - 180).first(),
-        env.DB.prepare("SELECT domain, COUNT(*) AS count FROM web_sessions WHERE last_seen_at >= ? GROUP BY domain ORDER BY count DESC").bind(now - 180).all(),
+      const since = now - 86400, weekSince = now - 7 * 86400, monthSince = now - 30 * 86400, liveSince = now - 180;
+      const [live, domains, livePages, totals, pages, events, dailyTrend, domainTotals, sources, sourceDomains, hourlyTrend, liveRecent] = await Promise.all([
+        env.DB.prepare("SELECT COUNT(*) AS count FROM web_sessions WHERE last_seen_at >= ?").bind(liveSince).first(),
+        env.DB.prepare("SELECT domain, COUNT(*) AS count FROM web_sessions WHERE last_seen_at >= ? GROUP BY domain ORDER BY count DESC").bind(liveSince).all(),
+        env.DB.prepare("SELECT domain, page_path AS page, page_title AS title, COUNT(*) AS active FROM web_sessions WHERE last_seen_at >= ? GROUP BY domain, page_path, page_title ORDER BY active DESC LIMIT 18").bind(liveSince).all(),
         env.DB.prepare("SELECT SUM(CASE WHEN event_type='page_view' THEN 1 ELSE 0 END) AS pageViews, SUM(CASE WHEN event_type IN ('content_click','navigation_click','player_open','outbound_click') THEN 1 ELSE 0 END) AS clicks, COUNT(DISTINCT session_hash) AS visitors FROM web_events WHERE created_at >= ?").bind(since).first(),
-        env.DB.prepare("SELECT domain, page_path AS page, COUNT(*) AS views, COUNT(DISTINCT session_hash) AS visitors FROM web_events WHERE event_type='page_view' AND created_at >= ? GROUP BY domain, page_path ORDER BY views DESC LIMIT 12").bind(since).all(),
+        env.DB.prepare("SELECT domain, page_path AS page, COUNT(*) AS views, COUNT(DISTINCT session_hash) AS visitors, SUM(CASE WHEN event_type IN ('content_click','navigation_click','player_open','outbound_click') THEN 1 ELSE 0 END) AS actions FROM web_events WHERE event_type='page_view' AND created_at >= ? GROUP BY domain, page_path ORDER BY views DESC LIMIT 18").bind(since).all(),
         env.DB.prepare("SELECT event_type AS type, COUNT(*) AS count FROM web_events WHERE created_at >= ? GROUP BY event_type ORDER BY count DESC").bind(since).all(),
-        env.DB.prepare("SELECT utc_day AS day, SUM(CASE WHEN event_type='page_view' THEN 1 ELSE 0 END) AS pageViews, COUNT(DISTINCT session_hash) AS visitors FROM web_events WHERE created_at >= ? GROUP BY utc_day ORDER BY utc_day").bind(weekSince).all(),
-        env.DB.prepare("SELECT domain, SUM(CASE WHEN event_type='page_view' THEN 1 ELSE 0 END) AS pageViews, COUNT(DISTINCT session_hash) AS visitors, SUM(CASE WHEN event_type IN ('content_click','navigation_click','player_open','outbound_click') THEN 1 ELSE 0 END) AS clicks FROM web_events WHERE created_at >= ? GROUP BY domain ORDER BY pageViews DESC").bind(weekSince).all()
+        env.DB.prepare("SELECT utc_day AS day, SUM(CASE WHEN event_type='page_view' THEN 1 ELSE 0 END) AS pageViews, COUNT(DISTINCT session_hash) AS visitors FROM web_events WHERE created_at >= ? GROUP BY utc_day ORDER BY utc_day").bind(monthSince).all(),
+        env.DB.prepare("SELECT domain, SUM(CASE WHEN event_type='page_view' THEN 1 ELSE 0 END) AS pageViews, COUNT(DISTINCT session_hash) AS visitors, SUM(CASE WHEN event_type IN ('content_click','navigation_click','player_open','outbound_click') THEN 1 ELSE 0 END) AS clicks FROM web_events WHERE created_at >= ? GROUP BY domain ORDER BY pageViews DESC").bind(weekSince).all(),
+        env.DB.prepare("SELECT source_type AS source, COUNT(*) AS visits, COUNT(DISTINCT session_hash) AS visitors FROM web_events WHERE event_type='page_view' AND created_at >= ? GROUP BY source_type ORDER BY visits DESC").bind(weekSince).all(),
+        env.DB.prepare("SELECT domain, source_type AS source, COUNT(*) AS visits FROM web_events WHERE event_type='page_view' AND created_at >= ? GROUP BY domain, source_type ORDER BY domain, visits DESC").bind(weekSince).all(),
+        env.DB.prepare("SELECT strftime('%H', datetime(created_at,'unixepoch')) AS hour, SUM(CASE WHEN event_type='page_view' THEN 1 ELSE 0 END) AS pageViews FROM web_events WHERE created_at >= ? GROUP BY hour ORDER BY hour").bind(since).all(),
+        env.DB.prepare("SELECT domain, page_path AS page, event_type AS type, created_at AS at FROM web_events WHERE created_at >= ? ORDER BY created_at DESC LIMIT 14").bind(now - 900).all()
       ]);
       return json({
-        liveVisitors: Number(live?.count || 0),
-        liveWindowSeconds: 180,
-        activeByDomain: domains?.results || [],
+        liveVisitors: Number(live?.count || 0), liveWindowSeconds: 180,
+        activeByDomain: domains?.results || [], activeByPage: livePages?.results || [],
         last24Hours: { pageViews: Number(totals?.pageViews || 0), clicks: Number(totals?.clicks || 0), uniqueSessions: Number(totals?.visitors || 0) },
-        topPages: pages?.results || [],
-        eventBreakdown: events?.results || [],
-        sevenDayTrend: dailyTrend?.results || [],
-        domainComparison: domainTotals?.results || [],
+        topPages: pages?.results || [], eventBreakdown: events?.results || [],
+        sevenDayTrend: dailyTrend?.results || [], domainComparison: domainTotals?.results || [],
+        trafficSources: sources?.results || [], sourceByDomain: sourceDomains?.results || [],
+        hourlyTrend: hourlyTrend?.results || [], liveActivity: liveRecent?.results || [],
         updatedAt: new Date().toISOString(),
-        privacy: "Anonymous, short-lived website session IDs are SHA-256 hashed before storage. No names, emails, search phrases, or query strings are stored."
+        privacy: "Aggregate activity only. Session identifiers are hashed; referrer URLs and query strings are not stored."
       }, 200, headers);
     }
-
     if (url.pathname === "/api/stats" && request.method === "GET") {
       try { await verifyFirebaseAdmin(request, env); }
       catch (error) { return json({ error: String(error?.message || "Not authorised") }, 403, headers); }
