@@ -47,11 +47,11 @@
   var workerBase = "https://cloudtv-stats.jarfri3000.workers.dev";
   var referrerHost = "", sourceType = "direct";
   try {
-    referrerHost = document.referrer ? new URL(document.referrer).hostname.toLowerCase().replace(/^www\\./, "").slice(0, 120) : "";
+    referrerHost = document.referrer ? new URL(document.referrer).hostname.toLowerCase().replace(/^www\./, "").slice(0, 120) : "";
     if (referrerHost) {
-      if (referrerHost === host || /(^|\\.)cloudtv\\.(store|site\\.je|free\\.je)$/.test(referrerHost) || referrerHost === "ultron3000.infinityfree.me") sourceType = "internal";
-      else if (/(google|bing|yahoo|duckduckgo|baidu|yandex)\\./i.test(referrerHost)) sourceType = "search";
-      else if (/(facebook|instagram|tiktok|youtube|youtu\\.be|x\\.com|twitter|reddit|pinterest|linkedin)\\./i.test(referrerHost)) sourceType = "social";
+      if (referrerHost === host || /(^|\.)cloudtv\.(store|site\.je|free\.je)$/.test(referrerHost) || referrerHost === "ultron3000.infinityfree.me") sourceType = "internal";
+      else if (/(google|bing|yahoo|duckduckgo|baidu|yandex)\./i.test(referrerHost)) sourceType = "search";
+      else if (/(facebook|instagram|tiktok|youtube|youtu\.be|x\.com|twitter|reddit|pinterest|linkedin)\./i.test(referrerHost)) sourceType = "social";
       else sourceType = "referral";
     }
   } catch (ignore) {}
@@ -140,7 +140,7 @@
         if (destination.hostname && destination.hostname !== window.location.hostname) {
           sendEvent("outbound_click", { link_domain: destination.hostname, label: (link.getAttribute("aria-label") || link.textContent || "external link").trim().slice(0, 100) });
         } else {
-          var label = (link.getAttribute("aria-label") || link.textContent || "").trim().replace(/\\s+/g, " ").slice(0, 100);
+          var label = (link.getAttribute("aria-label") || link.textContent || "").trim().replace(/\s+/g, " ").slice(0, 100);
           if (label) sendWebEvent("content_click", label);
           if (link.closest("nav, header, .drawer, .navbar, .navigation")) sendWebEvent("navigation_click", label);
         }
