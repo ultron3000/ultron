@@ -58,6 +58,7 @@ async function main() {
   const hosts = ["cloudtv.store", "cloudtv.site.je", "cloudtv.free.je", "ultron3000.infinityfree.me"];
   const domains = await Promise.all(hosts.map(host => checkUrl(host, "https://" + host + "/")));
   const urls = [
+    ["Cloud TV statistics Worker", "https://cloudtv-stats.jarfri3000.workers.dev/health"],
     ["APK update manifest", "https://cloudtv.store/android-update.json"],
     ["App catalogue", "https://raw.githubusercontent.com/" + repo + "/main/cloudtv-app-catalogue.json"],
     ["Live channel feed", "https://raw.githubusercontent.com/" + repo + "/main/channels2.json"],
@@ -65,6 +66,27 @@ async function main() {
   ];
   const endpointChecks = await Promise.all(urls.map(([name, url]) => checkUrl(name, url)));
   const versions = readVersions();
+  let contentInventory = {};
+  try {
+    const catalogue = JSON.parse(fs.readFileSync("cloudtv-app-catalogue.json", "utf8"));
+    const channels = JSON.parse(fs.readFileSync("channels2.json", "utf8"));
+    const counts = catalogue.counts || {};
+    const htmlPages = execFileSync("git", ["ls-files", "*.html"], { encoding: "utf8" }).trim().split(/\r?\n/).filter(Boolean);
+    contentInventory = {
+      generatedAt: catalogue.generatedAt || null,
+      htmlPages: htmlPages.length,
+      movies: Number(counts.movies || (catalogue.movies || []).length),
+      series: Number(counts.series || (catalogue.series || []).length),
+      channels: Array.isArray(channels) ? channels.length : Number(counts.channels || 0),
+      animations: Number(counts.animations || 0),
+      curatedWorlds: Number(counts.curatedWorlds || 0),
+      sequels: Number(counts.sequels || 0),
+      studioFranchises: Number(counts.studioFranchises || 0),
+      collectionDetails: Number(counts.collectionDetails || 0)
+    };
+  } catch (error) {
+    contentInventory = { error: String(error.message || error).slice(0, 140) };
+  }
   const [apkWorkflow, playWorkflow, release] = await Promise.all([
     workflow("cloudtv-android-apk.yml"), workflow("cloudtv-android-aab.yml"), latestRelease()
   ]);
@@ -84,6 +106,7 @@ async function main() {
       catalogue: endpointChecks.find(x => x.name === "App catalogue")?.status || "Unknown",
       channels: endpointChecks.find(x => x.name === "Live channel feed")?.status || "Unknown"
     },
+    contentInventory,
     apps: {
       apk: { ...versions.apk, workflow: apkWorkflow.state, workflowUrl: apkWorkflow.url, release: release.state, releaseUrl: release.url },
       play: { ...versions.play, workflow: playWorkflow.state, workflowUrl: playWorkflow.url, listing: endpointChecks.find(x => x.name === "Google Play listing")?.status === "OK" ? "OK" : "Unverified" }
