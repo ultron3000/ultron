@@ -84,10 +84,12 @@ private const val CACHE="cloudtv-app-catalogue.json"
 private const val STATS_HEARTBEAT_URL="https://cloudtv-stats.jarfri3000.workers.dev/api/heartbeat"
 
 private fun fetchChannels2(forceRefresh:Boolean=true):JSONArray {
- val url=if(forceRefresh)CHANNELS2+"?refresh="+System.currentTimeMillis() else CHANNELS2
+ val url=CHANNELS2+"?cloudtv_sync="+System.currentTimeMillis()
  val connection=URL(url).openConnection() as HttpURLConnection
  connection.connectTimeout=15000;connection.readTimeout=45000
- if(forceRefresh)connection.setRequestProperty("Cache-Control","no-cache")
+ connection.useCaches=false
+ connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0")
+ connection.setRequestProperty("Pragma","no-cache")
  return try { JSONArray(connection.inputStream.bufferedReader().use{it.readText()}) } finally { connection.disconnect() }
 }
 private const val CLOUD_TV_LOGO="https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png"
@@ -164,8 +166,11 @@ private fun pointInsidePolygon(x:Float,y:Float,polygon:List<Offset>):Boolean{
 class CatalogueRefreshWorker(context:android.content.Context,params:WorkerParameters):CoroutineWorker(context,params){
  override suspend fun doWork():Result=withContext(Dispatchers.IO){
   try{
-   val connection=URL(FEED).openConnection() as HttpURLConnection
+   val connection=URL(FEED+"?cloudtv_sync="+System.currentTimeMillis()).openConnection() as HttpURLConnection
    connection.connectTimeout=12000;connection.readTimeout=30000
+   connection.useCaches=false
+   connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0")
+   connection.setRequestProperty("Pragma","no-cache")
    val body=connection.inputStream.bufferedReader().use{it.readText()}
    connection.disconnect()
    val catalogue=JSONObject(body)
@@ -368,10 +373,12 @@ class MainActivity:ComponentActivity(){
   syncing.value=true
   lifecycleScope.launch{
    val result=runCatching{withContext(Dispatchers.IO){
-    val feedUrl=if(showLoading)FEED+"?refresh="+System.currentTimeMillis() else FEED
+    val feedUrl=FEED+"?cloudtv_sync="+System.currentTimeMillis()
     val connection=URL(feedUrl).openConnection() as HttpURLConnection
     connection.connectTimeout=12000;connection.readTimeout=30000
-    if(showLoading)connection.setRequestProperty("Cache-Control","no-cache")
+    connection.useCaches=false
+    connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0")
+    connection.setRequestProperty("Pragma","no-cache")
     val body=connection.inputStream.bufferedReader().use{it.readText()}
     connection.disconnect()
     JSONObject(body).also{catalogue->catalogue.put("channels",fetchChannels2(forceRefresh=showLoading));File(filesDir,CACHE).writeText(catalogue.toString())}
