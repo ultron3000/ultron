@@ -100,6 +100,7 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
  <section class="card span6"><h3>Momentum · last 30 days</h3><div id="web-trend" class="trend-bars"><div class="empty-state">Collecting daily traffic.</div></div><div class="small">Daily page views · UTC</div></section>
  <section class="card span12"><h3>Four-property performance</h3><div id="web-domain-compare"><div class="empty-state">Collecting domain comparison.</div></div></section>
  <section class="card span6"><h3>Live activity stream</h3><div id="web-events" class="insight-list"><div class="empty-state">Waiting for recent activity.</div></div></section>
+ <section class="card span12"><h3>AI audience briefing</h3><div class="insight-card" id="web-ai-briefing"><b>Daily intelligence</b><p>Waiting for the first complete daily audience analysis.</p></div></section>
  <section class="card span6"><h3>Intelligence signals</h3><div id="web-recommendations" class="insight-list"><div class="empty-state">Signals will appear as activity accumulates.</div></div></section>
 </div>
 <div class="section">App telemetry & diagnostics</div>
@@ -226,6 +227,7 @@ async function loadWebAnalytics(){
   const labels={page_view:"Viewed a page",content_click:"Content interaction",navigation_click:"Navigation",site_search:"Search submitted",player_open:"Player opened",outbound_click:"External destination",media_start:"Media started",media_error:"Media error",media_progress:"Playback milestone",scroll_depth:"Page depth"};
   const recent=d.liveActivity||[];
   $("web-events").innerHTML=recent.length?recent.slice(0,12).map(x=>'<div class="insight-item"><span class="path">'+esc(labels[x.type]||x.type)+'<span class="small"> · '+esc(x.page)+' · '+esc(x.domain)+'</span></span><span class="small">'+fmtTime(Number(x.at)*1000)+'</span></div>').join(""):'<div class="empty-state">No activity in the last 15 minutes.</div>';
+  $("web-ai-briefing").innerHTML=d.aiInsight?'<b>Daily intelligence · '+esc(d.aiInsightDay||"latest")+'</b><p>'+esc(d.aiInsight)+'</p>':'<b>Daily intelligence</b><p>The first AI briefing will appear after the next completed daily analysis. Live traffic metrics and rule-based signals are already updating.</p>';
   const recs=[],top=pages[0],source=sources[0],leader=comparisons.slice().sort((a,b)=>Number(b.pageViews||0)-Number(a.pageViews||0))[0];
   if(top)recs.push({title:"Content attracting attention",body:top.page+" leads with "+n(top.views)+" views and "+n(top.visitors)+" sessions in the last 24 hours."});
   if(source)recs.push({title:"Audience discovery pattern",body:(sourceNames[source.source]||source.source)+" is the strongest measured discovery group over the last seven days. Use tagged campaign links to distinguish campaigns."});
