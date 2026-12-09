@@ -1087,7 +1087,7 @@ class MainActivity:ComponentActivity(){
  }
  @Composable private fun CollectionView(collection:Media,entries:List<Media>,back:()->Unit,onOpen:(Media)->Unit){
   var query by remember(collection.id){mutableStateOf("")}
-  val filtered=remember(collection.id,entries,query){entries.filter{query.isBlank()||it.title.contains(query,true)||it.description.contains(query,true)||it.category.contains(query,true)}}
+  val filtered=remember(collection.id,entries,query){entries.distinctBy{"${it.type}|${it.id}|${it.title}"}.filter{query.isBlank()||it.title.contains(query,true)||it.description.contains(query,true)||it.category.contains(query,true)}}
   val collectionLabel=when(collection.type){"franchise"->"STUDIO & FRANCHISE COLLECTION";"sequel"->"SEQUEL COLLECTION";else->if(collection.category=="animation-studios")"ANIMATION STUDIO COLLECTION" else "CURATED WORLD"}
   LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=26.dp)){
    item{Row(Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically){Text("‹",color=cyan,fontSize=27.sp);Text("BACK TO DISCOVERY",Modifier.clickable{back()}.padding(start=7.dp,top=8.dp,bottom=8.dp),color=cyan,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)}}
@@ -1140,7 +1140,7 @@ class MainActivity:ComponentActivity(){
   val seasons=remember(m.id,eps.size){eps.map{it.raw.optInt("season",1)}.distinct().sorted()}
   var selectedSeason by remember(m.id){mutableIntStateOf(seasons.firstOrNull()?:1)}
   var seasonMenu by remember(m.id){mutableStateOf(false)}
-  val seasonEpisodes=remember(m.id,eps.size,selectedSeason){eps.filter{it.raw.optInt("season",1)==selectedSeason}.sortedBy{it.raw.optInt("episode",0)}}
+  val seasonEpisodes=remember(m.id,eps.size,selectedSeason){eps.filter{it.raw.optInt("season",1)==selectedSeason}.distinctBy{"${it.type}|${it.id}|${it.title}|${it.raw.optInt("season",1)}|${it.raw.optInt("episode",0)}"}.sortedBy{it.raw.optInt("episode",0)}}
   LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=18.dp)){
    item{Text("‹  BACK TO DISCOVERY",Modifier.clickable{back()}.padding(15.dp),color=cyan,fontSize=11.sp,fontWeight=FontWeight.Bold)}
    item{AsyncImage(m.image,m.title,Modifier.fillMaxWidth().height(235.dp).padding(horizontal=13.dp).clip(RoundedCornerShape(18.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop)}
@@ -1183,11 +1183,11 @@ class MainActivity:ComponentActivity(){
  }
  @Composable private fun Shelf(title:String,entries:List<Media>,onOpen:(Media)->Unit){
   if(entries.isNotEmpty()){
-   Column{Text(displayTitle(title),Modifier.padding(start=16.dp,top=15.dp,bottom=9.dp),color=cyan,fontSize=12.sp,fontWeight=FontWeight.Bold,letterSpacing=.3.sp);LazyRow(contentPadding=PaddingValues(horizontal=13.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(entries,key={"shelf-v2|${it.type}|${it.id}|${it.title}"}){m->MediaCard(m){onOpen(m)}}}}
+   Column{Text(displayTitle(title),Modifier.padding(start=16.dp,top=15.dp,bottom=9.dp),color=cyan,fontSize=12.sp,fontWeight=FontWeight.Bold,letterSpacing=.3.sp);LazyRow(contentPadding=PaddingValues(horizontal=13.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(entries.distinctBy{"${it.type}|${it.id}|${it.title}"},key={"shelf-v3|${it.type}|${it.id}|${it.title}"}){m->MediaCard(m){onOpen(m)}}}}
   }
  }
  @Composable private fun WorldShelf(title:String,entries:List<Media>,onOpen:(Media)->Unit){
-  if(entries.isNotEmpty()){Column{Text(displayTitle(title),Modifier.padding(start=16.dp,top=15.dp,bottom=9.dp),color=cyan,fontSize=12.sp,fontWeight=FontWeight.Bold);LazyRow(contentPadding=PaddingValues(horizontal=13.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(entries,key={"shelf-v2|${it.type}|${it.id}|${it.title}"}){m->Column(Modifier.width(150.dp).clickable{onOpen(m)}){AsyncImage(m.image,m.title,Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(12.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop);Text(displayTitle(m.title),Modifier.padding(top=6.dp),color=Color.White,fontSize=11.sp,fontWeight=FontWeight.Bold);Text(m.description,color=Color.Gray,fontSize=9.sp,maxLines=1)}}}}}
+  if(entries.isNotEmpty()){Column{Text(displayTitle(title),Modifier.padding(start=16.dp,top=15.dp,bottom=9.dp),color=cyan,fontSize=12.sp,fontWeight=FontWeight.Bold);LazyRow(contentPadding=PaddingValues(horizontal=13.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(entries.distinctBy{"${it.type}|${it.id}|${it.title}"},key={"shelf-v3|${it.type}|${it.id}|${it.title}"}){m->Column(Modifier.width(150.dp).clickable{onOpen(m)}){AsyncImage(m.image,m.title,Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(12.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop);Text(displayTitle(m.title),Modifier.padding(top=6.dp),color=Color.White,fontSize=11.sp,fontWeight=FontWeight.Bold);Text(m.description,color=Color.Gray,fontSize=9.sp,maxLines=1)}}}}}
  }
  @Composable private fun MediaCard(m:Media,grid:Boolean=false,onClick:()->Unit){
   Column(Modifier.then(if(grid)Modifier.fillMaxWidth() else Modifier.width(112.dp)).clickable{onClick()}){
