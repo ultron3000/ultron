@@ -871,7 +871,7 @@ class MainActivity:ComponentActivity(){
     priority.filter{it=="All"||discovered.any{value->value.equals(it,true)}}+discovered.filterNot{value->priority.any{it.equals(value,true)}}.sorted()
    }else listOf("All")+discovered.sorted()
    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=10.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){categories.forEach{c->FilterChip(selected=category==c,onClick={category=c},label={Text(c,fontSize=9.sp)})}}
-   LazyVerticalGrid(columns=GridCells.Adaptive(104.dp),modifier=Modifier.weight(1f),contentPadding=PaddingValues(10.dp),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){items(filtered,key={"${it.type}|${it.id}|${it.title}"}){MediaCard(it,grid=true){if(it.type=="live")onPlay(it)else onOpen(it)}}}
+   LazyVerticalGrid(columns=GridCells.Adaptive(104.dp),modifier=Modifier.weight(1f),contentPadding=PaddingValues(10.dp),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){items(filtered,key={"cloudtv-search-v2|${it.type}|${it.id}|${it.title}"}){MediaCard(it,grid=true){if(it.type=="live")onPlay(it)else onOpen(it)}}}
   }
  }
  @Composable private fun UniverseGame(pool:List<Media>,revision:Int,active:Boolean,onOpen:(Media)->Unit){
@@ -1117,7 +1117,7 @@ class MainActivity:ComponentActivity(){
    }
    if(entries.isEmpty())item{Text("This collection has no indexed titles yet.",Modifier.padding(18.dp),color=Color.LightGray,fontSize=12.sp)}
    else if(filtered.isEmpty())item{Text("No titles match your search.",Modifier.padding(18.dp),color=Color.Gray,fontSize=12.sp)}
-   items(filtered.chunked(3),key={row->row.joinToString("|"){it.id}}){row->
+   items(filtered.chunked(3),key={row->"collection-v2|${collection.type}|${collection.id}|"+row.joinToString("|"){ "${it.type}:${it.id}:${it.title}" }}){row->
     Row(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(9.dp)){
      row.forEach{entry->
       val playable=resolveSource(entry.raw).isNotBlank()&&!entry.raw.optBoolean("upcoming",false)
@@ -1165,7 +1165,7 @@ class MainActivity:ComponentActivity(){
       Text("${seasonEpisodes.size} Episodes",Modifier.padding(top=7.dp),color=Color.Gray,fontSize=11.sp)
      }
     }
-    items(seasonEpisodes,key={it.id}){e->
+    items(seasonEpisodes,key={"episode-v2|${it.type}|${it.id}|${it.title}|${it.raw.optInt("season",1)}|${it.raw.optInt("episode",0)}"}){e->
      Row(Modifier.fillMaxWidth().clickable{onPlay(e)}.padding(horizontal=15.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
       Box(Modifier.size(112.dp,67.dp).clip(RoundedCornerShape(9.dp)).background(panel)){
        AsyncImage(e.image,e.title,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
@@ -1183,11 +1183,11 @@ class MainActivity:ComponentActivity(){
  }
  @Composable private fun Shelf(title:String,entries:List<Media>,onOpen:(Media)->Unit){
   if(entries.isNotEmpty()){
-   Column{Text(displayTitle(title),Modifier.padding(start=16.dp,top=15.dp,bottom=9.dp),color=cyan,fontSize=12.sp,fontWeight=FontWeight.Bold,letterSpacing=.3.sp);LazyRow(contentPadding=PaddingValues(horizontal=13.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(entries,key={it.id}){m->MediaCard(m){onOpen(m)}}}}
+   Column{Text(displayTitle(title),Modifier.padding(start=16.dp,top=15.dp,bottom=9.dp),color=cyan,fontSize=12.sp,fontWeight=FontWeight.Bold,letterSpacing=.3.sp);LazyRow(contentPadding=PaddingValues(horizontal=13.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(entries,key={"shelf-v2|${it.type}|${it.id}|${it.title}"}){m->MediaCard(m){onOpen(m)}}}}
   }
  }
  @Composable private fun WorldShelf(title:String,entries:List<Media>,onOpen:(Media)->Unit){
-  if(entries.isNotEmpty()){Column{Text(displayTitle(title),Modifier.padding(start=16.dp,top=15.dp,bottom=9.dp),color=cyan,fontSize=12.sp,fontWeight=FontWeight.Bold);LazyRow(contentPadding=PaddingValues(horizontal=13.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(entries,key={it.id}){m->Column(Modifier.width(150.dp).clickable{onOpen(m)}){AsyncImage(m.image,m.title,Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(12.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop);Text(displayTitle(m.title),Modifier.padding(top=6.dp),color=Color.White,fontSize=11.sp,fontWeight=FontWeight.Bold);Text(m.description,color=Color.Gray,fontSize=9.sp,maxLines=1)}}}}}
+  if(entries.isNotEmpty()){Column{Text(displayTitle(title),Modifier.padding(start=16.dp,top=15.dp,bottom=9.dp),color=cyan,fontSize=12.sp,fontWeight=FontWeight.Bold);LazyRow(contentPadding=PaddingValues(horizontal=13.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(entries,key={"shelf-v2|${it.type}|${it.id}|${it.title}"}){m->Column(Modifier.width(150.dp).clickable{onOpen(m)}){AsyncImage(m.image,m.title,Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(12.dp)),contentScale=androidx.compose.ui.layout.ContentScale.Crop);Text(displayTitle(m.title),Modifier.padding(top=6.dp),color=Color.White,fontSize=11.sp,fontWeight=FontWeight.Bold);Text(m.description,color=Color.Gray,fontSize=9.sp,maxLines=1)}}}}}
  }
  @Composable private fun MediaCard(m:Media,grid:Boolean=false,onClick:()->Unit){
   Column(Modifier.then(if(grid)Modifier.fillMaxWidth() else Modifier.width(112.dp)).clickable{onClick()}){
