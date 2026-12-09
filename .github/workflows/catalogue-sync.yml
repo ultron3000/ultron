@@ -37,6 +37,33 @@ jobs:
         run: node scripts/build-catalogue.js
       - name: Build native Android catalogue
         run: node scripts/build-android-catalogue.js
+      - name: Validate native series and episode coverage
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+          const feed = JSON.parse(fs.readFileSync("cloudtv-app-catalogue.json", "utf8"));
+          const slug = value => String(value || "").split("?")[0].split("/").pop()
+            .replace(/\\.html?$/i, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+          const series = feed.series || [];
+          const details = feed.seriesDetails || {};
+          if (!series.length) throw new Error("Native catalogue contains no series.");
+          for (const show of series) {
+            const key = slug(show.url || show.href || show.page);
+            const detail = details[key];
+            if (!key || !detail || !Array.isArray(detail.items) || !detail.items.length) {
+              throw new Error("Missing native episode data for series: " + (show.title || key));
+            }
+            if (!detail.page || !fs.existsSync(detail.page)) {
+              throw new Error("Missing source page for native series: " + show.title);
+            }
+            for (const episode of detail.items) {
+              if (!episode || !episode.title) throw new Error("Invalid episode in " + show.title);
+            }
+          }
+          console.log("Validated " + series.length + " series and " +
+            Object.values(details).reduce((sum, detail) => sum + (detail.items || []).length, 0) +
+            " native episode records.");
+          NODE
       - name: Validate generated catalogue
         run: |
           node <<'NODE'
