@@ -58,7 +58,13 @@ for(const file of htmlFiles()){
   const isSeries=seriesPages.has(base);
   if(isSeries){
     const candidates=["episodes","episodeData","episodeList","seasonData","seasons","movies","seriesData"];
-    for(const name of candidates){const arr=extractArray(src,name);if(arr&&arr.length){details[base]={page:file,series:seriesPages.get(base),arrayName:name,items:arr};break;}}
+    for(const name of candidates){const arr=extractArray(src,name);if(arr&&arr.length){details[base]={page:file,series:seriesPages.get(base),arrayName:name,items:arr.map(item=>{
+        if(!item||typeof item!=="object"||Array.isArray(item))return item;
+        const normalized={...item};
+        if(normalized.episode==null)normalized.episode=normalized.episodeNumber??normalized.epNum??normalized.ep??null;
+        if(normalized.season==null)normalized.season=normalized.seasonNumber??1;
+        return normalized;
+      })};break;}}
   } else if(/animation|pixar|dreamworks|disney|sony|illumination|anime/i.test(file)){
     const arr=extractArray(src,"movies")||extractArray(src,"animationMovies")||extractArray(src,"films");
     if(arr) for(const row of arr) if(row&&typeof row==="object") animationRows.push({...row,category:row.category||"Animation",_source:file});
