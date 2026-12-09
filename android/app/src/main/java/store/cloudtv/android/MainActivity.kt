@@ -322,6 +322,7 @@ class MainActivity:ComponentActivity(){
     val (version,code)=statsAppVersion()
     val payload=JSONObject().put("installId",statsInstallId()).put("eventType",eventType)
      .put("appVersion",version).put("appVersionCode",code)
+     .put("distribution",if(BuildConfig.PLAY_STORE) "play" else "apk")
     if(durationMs!=null)payload.put("durationMs",durationMs.coerceIn(0L,600000L))
     val connection=URL("https://cloudtv-stats.jarfri3000.workers.dev/api/event").openConnection() as HttpURLConnection
     try{
@@ -343,6 +344,7 @@ class MainActivity:ComponentActivity(){
      val (version,code)=statsAppVersion()
      val payload=JSONObject().put("installId",installId).put("appVersion",version)
       .put("appVersionCode",code).put("androidSdk",Build.VERSION.SDK_INT)
+      .put("distribution",if(BuildConfig.PLAY_STORE) "play" else "apk")
      val connection=URL(STATS_HEARTBEAT_URL).openConnection() as HttpURLConnection
      try{
       connection.requestMethod="POST";connection.doOutput=true
