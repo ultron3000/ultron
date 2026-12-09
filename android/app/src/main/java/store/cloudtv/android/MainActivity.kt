@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
 import androidx.work.*
+import com.google.firebase.crashlytics.FirebaseCrashlytics
+import com.google.firebase.analytics.FirebaseAnalytics
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -384,7 +386,20 @@ class MainActivity:ComponentActivity(){
     JSONObject(body).also{catalogue->catalogue.put("channels",fetchChannels2(forceRefresh=showLoading));File(filesDir,CACHE).writeText(catalogue.toString())}
    }}
    result.onSuccess{j->sendStatsEvent("catalogue_refresh",android.os.SystemClock.elapsedRealtime()-refreshStartedAt);lastSynced.value=SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault()).format(Date());repoGeneratedAt.value=j.optString("generatedAt");getSharedPreferences("cloudtv_sync",MODE_PRIVATE).edit().putString("last_synced",lastSynced.value).putString("catalogue_generated_at",repoGeneratedAt.value).apply();applyCatalogue(j)}
-    .onFailure{e->sendStatsEvent("catalogue_error",android.os.SystemClock.elapsedRealtime()-refreshStartedAt);status.value=if(movies.isEmpty())"Offline — showing saved library" else "Sync failed — showing saved library";loading.value=false}
+    .onFailure{e->
+     sendStatsEvent("catalogue_error",android.os.SystemClock.elapsedRealtime()-refreshStartedAt)
+     runCatching{
+      FirebaseCrashlytics.getInstance().apply{
+       setCustomKey("diagnostic_operation","catalogue_refresh")
+       setCustomKey("catalogue_movies",movies.size)
+       setCustomKey("catalogue_series",shows.size)
+       setCustomKey("catalogue_channels",live.size)
+       recordException(e)
+      }
+     }
+     status.value=if(movies.isEmpty())"Offline — showing saved library" else "Sync failed — showing saved library"
+     loading.value=false
+    }
    syncing.value=false
   }
  }
@@ -828,6 +843,26 @@ class MainActivity:ComponentActivity(){
    // Deduplicate exact records and qualify card keys to avoid LazyGrid duplicate-key crashes.
    val uniqueEntries=entries.distinctBy{"${it.type}|${it.id}|${it.title}"}
    val filtered=remember(uniqueEntries,query,sort,category){val list=uniqueEntries.filter{(category=="All"||it.category.equals(category,true))&&(query.isBlank()||it.title.contains(query,true)||it.category.contains(query,true)||it.badge.contains(query,true))};when(sort){"A–Z"->list.sortedBy{it.title.lowercase()};"Newest"->list.sortedByDescending{it.year.toIntOrNull()?:0};"Z–A"->list.sortedByDescending{it.title.lowercase()};else->list}}
+  val diagnosticContext=LocalContext.current
+  LaunchedEffect(query,title,filtered.size){
+   if(query.isNotBlank()){
+    delay(650)
+    runCatching{
+     val crash=FirebaseCrashlytics.getInstance()
+     crash.setCustomKey("last_screen",title)
+     crash.setCustomKey("last_search_length",query.length)
+     crash.setCustomKey("last_search_results",filtered.size)
+     crash.setCustomKey("last_search_catalogue_size",uniqueEntries.size)
+     FirebaseAnalytics.getInstance(diagnosticContext).logEvent("search_performed",Bundle().apply{
+      putString("screen",title.take(32))
+      putInt("query_length",query.length.coerceAtMost(100))
+      putInt("result_count",filtered.size.coerceAtMost(10000))
+      putInt("catalogue_size",uniqueEntries.size.coerceAtMost(10000))
+     })
+     crash.log("Search completed on "+title+"; query length "+query.length+"; "+filtered.size+" results")
+    }
+   }
+  }
   Column(Modifier.fillMaxSize()){
    Row(Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){Text(title+"  ·  "+filtered.size,Modifier.weight(1f),color=cyan,fontWeight=FontWeight.Bold,fontSize=11.sp);Box{Text("SORT  ▾  "+sort,Modifier.clip(RoundedCornerShape(8.dp)).background(panel).clickable{sortOpen=true}.padding(9.dp),color=Color.White,fontSize=10.sp);DropdownMenu(sortOpen,{sortOpen=false}){listOf("Recommended","A–Z","Z–A","Newest").forEach{DropdownMenuItem(text={Text(it)},onClick={sort=it;sortOpen=false})}}}}
     val discovered=uniqueEntries.map{it.category}.filter{it.isNotBlank()}.distinct()
