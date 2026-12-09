@@ -100,7 +100,7 @@ async function main() {
   const data = {
     schemaVersion: 1,
     checkedAt: new Date().toISOString(),
-    note: "Public reachability and release-pipeline checks only. Crash, ANR, Android vitals and user analytics are not available until their app/API integrations are configured.",
+    note: "Includes public reachability, release pipeline and repository inventory. Anonymous app presence and app events are available from the Cloud TV statistics Worker. Firebase Crashlytics, Performance Monitoring and Play Android vitals remain console-native and are not represented as fabricated dashboard counts.",
     domains: domains.map(x => ({ host: x.name, status: x.status, httpStatus: x.httpStatus, durationMs: x.durationMs })),
     feeds: {
       catalogue: endpointChecks.find(x => x.name === "App catalogue")?.status || "Unknown",
