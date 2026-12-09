@@ -398,6 +398,8 @@ export default {
     }
 
     if (url.pathname === "/api/web/stats" && request.method === "GET") {
+      try { await verifyFirebaseAdmin(request, env); }
+      catch (error) { return json({ error: String(error?.message || "Not authorised") }, 403, headers); }
       const now = Math.floor(Date.now() / 1000);
       const since = now - 86400;
       const weekSince = now - 7 * 86400;
@@ -425,6 +427,8 @@ export default {
     }
 
     if (url.pathname === "/api/stats" && request.method === "GET") {
+      try { await verifyFirebaseAdmin(request, env); }
+      catch (error) { return json({ error: String(error?.message || "Not authorised") }, 403, headers); }
       const now = Math.floor(Date.now() / 1000);
       const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
       const [active, activeByDistribution, daily, downloads, installations, installsByDistribution, events, versions, downloadSources, aiInsight] = await Promise.all([
