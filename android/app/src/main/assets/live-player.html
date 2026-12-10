@@ -343,6 +343,19 @@ const playbackModal = document.getElementById('playbackModal');
         /\/index-f\d+-v\d+-a\d+\.txt(?:$|[?#])/i.test(url) ||
         /index-/i.test(url) || /manifest|master/i.test(url);
     }
+    // Automatically embed new provider pages without maintaining a hostname list.
+    // Recognized HLS/DASH/direct media URLs still use their existing native paths.
+    function isDirectMediaUrl(url) {
+      if (!url) return false;
+      if (isHls(url) || /\.mpd(?:$|[?#])/i.test(url)) return true;
+      try {
+        const path = new URL(url, window.location.href).pathname;
+        return /\.(?:mp4|m4v|webm|mov|mkv|ts|m4s|mp3|m4a|aac)$/i.test(path);
+      } catch (_) { return false; }
+    }
+    function isEmbedPage(url) {
+      return /^https?:\/\//i.test(url || '') && !isYouTube(url) && !isDirectMediaUrl(url);
+    }
     function isYouTube(url) {
       if (!url) return false;
       return url.includes('youtube.com') || url.includes('youtu.be') || url.includes('youtube-nocookie.com') || url.includes('/embed/');
@@ -495,11 +508,9 @@ const playbackModal = document.getElementById('playbackModal');
         }
       }
 
-      // Live TV web frame links handler logic block
-      if (lc.includes('waptv.wapka.xyz') || lc.includes('tv4wab.pages.dev') || lc.includes('tv4wav1.pages.dev') || lc.includes('trend8.st') || lc.includes('trend48.st') || lc.includes('24spn-webhost8.blogspot.com') ||
-          lc.includes('livesportz.cfd') || lc.includes('tvwap.pages.dev') || lc.includes('sonucdn-v3.pages.dev') || lc.includes('live4wab.pages.dev') ||
-          lc.includes('joplay.lrl45.workers.dev') || lc.includes('jiogo.pages.dev') || lc.includes('tvgotk.wapka.site') || 
-          lc.includes('dood') || lc.includes('vidcdn') || lc.includes('ok.ru') || lc.includes('livecricketsl.cc.nf') || lc.includes('mega.nz') || lc.includes('mega.co.nz') || lc.includes('turboembed.com') || lc.includes('pijirege.st') || lc.includes('lizer123.site') || lc.includes('/embed/')) {
+      // Provider/embed pages are detected by URL type, not a hard-coded host list.
+      // This lets newly added channel hosts work in the Android app without an APK update.
+      if (isEmbedPage(src)) {
         playerWrapper.innerHTML = `<iframe src="${src}" width="100%" height="100%" frameborder="0" allowfullscreen allow="autoplay; encrypted-media" style="background:#000"></iframe>`;
         playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
         return;
