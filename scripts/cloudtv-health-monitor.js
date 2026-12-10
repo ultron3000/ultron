@@ -91,25 +91,19 @@ async function main() {
     workflow("cloudtv-android-apk.yml"), workflow("cloudtv-android-aab.yml"), latestRelease()
   ]);
   const checks = [
-    ...domains.map(x => ({ name: "Website · " + x.name, status: x.status })),
-    ...endpointChecks.filter(x => x.name !== "Google Play listing").map(x => ({ name: x.name, status: x.status })),
-    { name: "Direct APK build workflow", status: apkWorkflow.state === "Success" ? "OK" : apkWorkflow.state === "Running" ? "Pending" : "Failed" },
-    { name: "Play Store AAB build workflow", status: playWorkflow.state === "Success" ? "OK" : playWorkflow.state === "Running" ? "Pending" : "Failed" },
-    { name: "Direct APK release asset", status: release.state === "Published" ? "OK" : "Failed" }
+    ...domains.map(x => ({ name: "Network node", status: x.status })),
+    { name: "Content delivery", status: endpointChecks.filter(x => x.name === "App catalogue" || x.name === "Live channel feed").every(x => x.status === "OK") ? "OK" : "Failed" },
+    { name: "Direct experience", status: apkWorkflow.state === "Success" ? "OK" : apkWorkflow.state === "Running" ? "Pending" : "Failed" },
+    { name: "Play experience", status: playWorkflow.state === "Success" ? "OK" : playWorkflow.state === "Running" ? "Pending" : "Failed" },
+    { name: "Distribution availability", status: release.state === "Published" ? "OK" : "Failed" }
   ];
   const data = {
     schemaVersion: 1,
     checkedAt: new Date().toISOString(),
-    note: "Includes public reachability, release pipeline and repository inventory. Anonymous app presence and app events are available from the Cloud TV statistics Worker. Firebase Crashlytics, Performance Monitoring and Play Android vitals remain console-native and are not represented as fabricated dashboard counts.",
     domains: domains.map(x => ({ host: x.name, status: x.status, httpStatus: x.httpStatus, durationMs: x.durationMs })),
-    feeds: {
-      catalogue: endpointChecks.find(x => x.name === "App catalogue")?.status || "Unknown",
-      channels: endpointChecks.find(x => x.name === "Live channel feed")?.status || "Unknown"
-    },
-    contentInventory,
     apps: {
-      apk: { ...versions.apk, workflow: apkWorkflow.state, workflowUrl: apkWorkflow.url, release: release.state, releaseUrl: release.url },
-      play: { ...versions.play, workflow: playWorkflow.state, workflowUrl: playWorkflow.url, listing: endpointChecks.find(x => x.name === "Google Play listing")?.status === "OK" ? "OK" : "Unverified" }
+      apk: { version: versions.apk.version, workflow: apkWorkflow.state, release: release.state },
+      play: { version: versions.play.version, workflow: playWorkflow.state, listing: endpointChecks.find(x => x.name === "Google Play listing")?.status === "OK" ? "OK" : "Unverified" }
     },
     checks
   };
