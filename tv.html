@@ -482,9 +482,22 @@
         }
       }
 
-      // Provider/embed pages are detected by URL type, not a hard-coded host list.
-      // This lets newly added channel hosts work in the website without code edits.
-      if (isEmbedPage(src)) {
+      // Preserve the established provider exceptions for legacy live-channel URLs.
+      // Keep these alongside URL-type detection: known embed hosts retain their
+      // original iframe behavior, while new ordinary embed hosts are auto-detected.
+      const legacyEmbedProvider =
+        lc.includes('waptv.wapka.xyz') || lc.includes('tv4wab.pages.dev') ||
+        lc.includes('tv4wav2.pages.dev') || lc.includes('tv4wav1.pages.dev') ||
+        lc.includes('pijirege.st') || lc.includes('trend8.st') ||
+        lc.includes('trend48.st') || lc.includes('24spn-webhost8.blogspot.com') ||
+        lc.includes('livesportz.cfd') || lc.includes('tvwap.pages.dev') ||
+        lc.includes('sonucdn-v3.pages.dev') || lc.includes('live4wab.pages.dev') ||
+        lc.includes('joplay.lrl45.workers.dev') || lc.includes('jiogo.pages.dev') ||
+        lc.includes('tvgotk.wapka.site') || lc.includes('dood') ||
+        lc.includes('vidcdn') || lc.includes('ok.ru') ||
+        lc.includes('livecricketsl.cc.nf');
+
+      if (legacyEmbedProvider || isEmbedPage(src)) {
         playerWrapper.innerHTML = `<iframe src="${src}" width="100%" height="100%" frameborder="0" allowfullscreen allow="autoplay; encrypted-media" style="background:#000"></iframe>`;
         playPauseBtn.innerHTML = '<i class="fas fa-pause"></i><span>Pause</span>';
         return;
