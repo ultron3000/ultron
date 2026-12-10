@@ -66,7 +66,7 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
  <label for="adminEmail">Email</label><input id="adminEmail" type="email" autocomplete="username" placeholder="Admin email">
  <label for="adminPassword">Password</label><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Password">
  <button id="adminLogin">Sign in securely</button>
- <div class="login-status" id="loginStatus">Checking Firebase Authentication…</div>
+ <div class="login-status" id="loginStatus">Checking secure access…</div>
 </section>
 <div id="dashboardContent" hidden>
 <section class="hero">
@@ -105,8 +105,8 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
 </div>
 <div class="section">App telemetry & diagnostics</div>
 <div class="grid">
- <section class="card span6"><h3>Crash, ANR & performance intelligence</h3><div class="row"><span>Crashlytics SDK</span><span class="pill warn">Configured · awaiting delivery test</span></div><div class="row"><span>Android vitals</span><span class="pill warn">Play API access pending</span></div><div class="row"><span>Performance Monitoring SDK</span><span class="pill warn">Configured · awaiting trace</span></div><div class="small">Both Android package IDs are now included in Firebase configuration. Crash-free rates, ANR rates and device-level trends will be shown only after Firebase/Play data is verified.</div><p><a href="https://console.firebase.google.com/project/cloud-tv-c7c99/crashlytics">Open Crashlytics</a> · <a href="https://console.firebase.google.com/project/cloud-tv-c7c99/performance">Open Performance Monitoring</a></p></section>
-  <section class="card span6"><h3>Usage & notification insights</h3><div class="row"><span>Firebase Analytics</span><span class="pill warn">SDK configured · awaiting event verification</span></div><div class="row"><span>FCM delivery diagnostics</span><span class="pill warn">Partial signals only</span></div><div class="row"><span>Active installs & retention</span><span class="pill warn">Play reporting connection pending</span></div><div class="small">Search diagnostics record query length and result counts, not typed search phrases. The direct and Play Store packages remain separate.</div><p><a href="https://console.firebase.google.com/project/cloud-tv-c7c99/analytics">Open Firebase Analytics</a></p></section>
+ <section class="card span6"><h3>Stability & performance signals</h3><div class="row"><span>Crash and ANR reporting</span><span class="pill warn">Awaiting fresh diagnostic events</span></div><div class="row"><span>Device performance</span><span class="pill warn">Awaiting verified traces</span></div><div class="row"><span>Release health</span><span class="pill warn">Store-side reporting not connected</span></div><div class="small">Crash-free rates, ANR rates and device-level trends will appear only when verified diagnostic data is available. No estimates are substituted for real measurements.</div></section>
+  <section class="card span6"><h3>Usage & delivery signals</h3><div class="row"><span>Audience measurement</span><span class="pill warn">Event verification in progress</span></div><div class="row"><span>Notification delivery</span><span class="pill warn">Partial delivery signals</span></div><div class="row"><span>Active installs & retention</span><span class="pill warn">Store-side reporting not connected</span></div><div class="small">Search diagnostics record query length and result counts, not typed search phrases. Direct and Play distributions remain separate.</div></section>
 </div>
 <div class="section">Native app telemetry · both distributions</div>
 <div class="grid"><section class="card span12"><h3>App activity from anonymous installation telemetry</h3>
@@ -134,10 +134,10 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
 const $=id=>document.getElementById(id);
 let auth=null;
 try{
- if(!window.CLOUDTV_FIREBASE_CONFIG)throw new Error("Firebase web configuration is missing.");
+ if(!window.CLOUDTV_FIREBASE_CONFIG)throw new Error("Secure access configuration is missing.");
  firebase.initializeApp(window.CLOUDTV_FIREBASE_CONFIG);
  auth=firebase.auth();
-}catch(e){$("loginStatus").textContent="Authentication setup error: "+e.message;$("adminLogin").disabled=true;}
+}catch(e){$("loginStatus").textContent="Secure access setup unavailable.";$("adminLogin").disabled=true;}
 async function adminFetch(url,options={}){
  if(!auth?.currentUser)throw new Error("Please sign in again.");
  const token=await auth.currentUser.getIdToken();
@@ -188,7 +188,7 @@ async function loadAppAnalytics(){
   ];
   $("app-variants").innerHTML=cards.map(x=>'<div class="tile"><div class="name">'+esc(x.name)+'</div><div class="metric">'+x.active.toLocaleString()+'</div><div class="small">active now · '+x.installs.toLocaleString()+' observed installs</div><div class="small">'+esc(x.version)+'</div></div>').join("");
   $("app-versions").innerHTML=(d.installedVersions||[]).length?(d.installedVersions||[]).map(x=>'<div class="insight-item"><span class="path">'+esc(x.distribution||"unknown")+' · '+esc(x.app_version||"unknown")+' (code '+esc(x.app_version_code??"—")+')</span><b>'+Number(x.installations||0).toLocaleString()+'</b></div>').join(""):'<div class="empty-state">No version heartbeats received yet.</div>';
-  const insight=d.aiInsight||"The scheduled Cloudflare AI report will appear here after the first successful daily run.";
+  const insight=d.aiInsight||"The daily system analysis will appear here after the next scheduled intelligence cycle.";
   $("app-ai-insight").innerHTML='<b>Daily operations insight'+(d.aiInsightDay?' · '+esc(d.aiInsightDay):'')+'</b><p>'+esc(insight)+'</p>';
  }catch(e){
   $("app-versions").innerHTML='<div class="empty-state">App telemetry unavailable: '+esc(e.message)+'</div>';
