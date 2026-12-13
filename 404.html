@@ -46,23 +46,7 @@
       opacity:0.4; text-transform:uppercase; text-decoration:none;
     }
   </style>
- <script src="/assets/js/ga4-domain-tracking.js" defer></script>
-<title>404 | Cloud TV</title>
-<meta name="description" content="Browse 404 on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.">
-<link rel="canonical" href="https://cloudtv.store/404.html">
-<meta property="og:title" content="404 | Cloud TV">
-<meta property="og:description" content="Browse 404 on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.">
-<meta property="og:type" content="website">
-<meta property="og:url" content="https://cloudtv.store/404.html">
-<meta property="og:site_name" content="Cloud TV">
-<meta property="og:image" content="https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png">
-<meta property="og:image:alt" content="404 | Cloud TV — Cloud TV">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="404 | Cloud TV">
-<meta name="twitter:description" content="Browse 404 on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.">
-<meta name="twitter:image" content="https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"404 | Cloud TV","description":"Browse 404 on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.","url":"https://cloudtv.store/404.html","inLanguage":"hi","isPartOf":{"@type":"WebSite","name":"Cloud TV","url":"https://cloudtv.store/"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png"}}</script>
-</head>
+ </head>
  <body>
 
   <div class="shaka-video-container" data-shaka-player id="pc">
@@ -74,6 +58,7 @@
 
   <script>
     const MASTER_JSON_URL = "https://raw.githubusercontent.com/Tvwap/links/refs/heads/main/Tv4wap"; 
+    const SPORTS_JSON_URL = "https://sonujson-v7.pages.dev/Data/sports.json";
     const PROXY_URL = "https://tv1.wapgotube.workers.dev/proxy/";
 
     const getPrefix = () => String.fromCharCode(67,76,79,85,68,32,84,86,32,69,82,82,79,82,58,32);
@@ -246,17 +231,43 @@
         try {
             let parsed = JSON.parse(rawText);
             let items = Array.isArray(parsed) ? parsed : (parsed.channels || parsed.data || parsed.failed_results || []);
-            let tId = String(targetId).trim();
+            let tId = String(targetId).trim().toLowerCase();
             for (let item of items) {
-                if (String(item.id).trim() === tId) {
+                if (String(item.id || "").trim().toLowerCase() === tId) {
                     let cUrl = item.stream_url || item.url || item.link || item.final_url || "";
                     if (cUrl) {
-                        return { url: cUrl.replace(/([^:]\/)\/+/g, "$1"), clearKeys: buildClearKeys(item) };
+                        return { 
+                            url: cUrl.replace(/([^:]\/)\/+/g, "$1"), 
+                            clearKeys: buildClearKeys(item),
+                            cookie: item.cookie || null,
+                            name: item.name || ""
+                        };
                     }
                 }
             }
         } catch (e) {}
         return null;
+    }
+
+    async function tryPlayFromSportsJson(targetId) {
+        trackLine1 = `ID ${targetId}: SEARCHING IN SPORTS...`;
+        showThreeLines();
+        let sportsRaw = await robustFetch(SPORTS_JSON_URL);
+        if (!sportsRaw) return false;
+
+        let sportsData = getChannelFromMain(sportsRaw, targetId);
+        if (!sportsData || !sportsData.url) return false;
+
+        if (sportsData.name) document.title = sportsData.name + " - Cloud TV";
+        trackLine1 = `ID ${targetId}: MATCHED (SPORTS)`;
+        trackLine2 = Object.keys(sportsData.clearKeys).length > 0 ? `KEYS: FOUND (SPORTS)` : `KEYS: NOT FOUND`;
+        trackLine3 = sportsData.cookie ? `COOKIES: FOUND (SPORTS)` : `COOKIES: NOT FOUND`;
+        showThreeLines();
+
+        if (sportsData.cookie || Object.keys(sportsData.clearKeys).length > 0) {
+            return await executePlayerLoad({ url: sportsData.url, clearKeys: sportsData.clearKeys }, sportsData.cookie);
+        }
+        return false;
     }
 
     function getKeyFromSingleText(rawText, targetUrl) {
@@ -368,7 +379,7 @@
 
         for (let [pKey] of urlParams.entries()) {
             let lowerP = pKey.toLowerCase();
-            if (COOKIE_SOURCES[lowerP] || ['id', 'mb', 'pl', 'auto'].includes(lowerP) || /^mb\d+$/.test(lowerP) || /^pl\d+$/.test(lowerP) || /^auto\d*$/.test(lowerP)) {
+            if (COOKIE_SOURCES[lowerP] || ['id', 'mb', 'pl', 'auto', 'sports'].includes(lowerP) || /^mb\d+$/.test(lowerP) || /^pl\d+$/.test(lowerP) || /^auto\d*$/.test(lowerP)) {
                 targetId = urlParams.get(pKey);
                 queryKey = lowerP;
                 foundInQuery = true;
@@ -386,7 +397,7 @@
                 targetId = decodeURIComponent(segments[0]);
             } else if (segments.length >= 2) {
                 let possibleKey = segments[0].toLowerCase();
-                if (COOKIE_SOURCES[possibleKey] || ['id', 'mb', 'pl', 'auto'].includes(possibleKey) || /^mb\d+$/.test(possibleKey) || /^pl\d+$/.test(possibleKey) || /^auto\d*$/.test(possibleKey)) {
+                if (COOKIE_SOURCES[possibleKey] || ['id', 'mb', 'pl', 'auto', 'sports'].includes(possibleKey) || /^mb\d+$/.test(possibleKey) || /^pl\d+$/.test(possibleKey) || /^auto\d*$/.test(possibleKey)) {
                     queryKey = possibleKey;
                     targetId = decodeURIComponent(segments[1]);
                 } else {
@@ -421,6 +432,7 @@
           
           if (activeCookie && (type === shaka.net.NetworkingEngine.RequestType.MANIFEST || type === shaka.net.NetworkingEngine.RequestType.SEGMENT)) {
             let cookieString = activeCookie.startsWith('__hdnea__=') ? activeCookie : '__hdnea__=' + activeCookie;
+            request.headers['Cookie'] = cookieString;
             if (request.uris[0].includes('__hdnea__=')) {
                 request.uris[0] = request.uris[0].replace(/__hdnea__=[^&]*/, cookieString);
             } else {
@@ -462,10 +474,24 @@
               autoHide: false 
           });
 
+          const preRoute = resolveRouteParams();
+
+          // Fast-path if explicitly requested via /cloud/sports/ST1HD or ?sports=ST1HD
+          if (preRoute.queryKey === 'sports') {
+              let okSports = await tryPlayFromSportsJson(preRoute.targetId);
+              if (okSports) return;
+              return updateState("CHANNEL NOT FOUND", "error");
+          }
+
           trackLine1 = "FETCHING MASTER JSON...";
           showThreeLines();
           let masterRaw = await robustFetch(MASTER_JSON_URL);
-          if (!masterRaw) { return updateState("MASTER JSON FAILED", "error"); }
+          if (!masterRaw) { 
+              // Fallback to sports JSON if master JSON fails
+              let okSports = await tryPlayFromSportsJson(preRoute.targetId);
+              if (okSports) return;
+              return updateState("MASTER JSON FAILED", "error"); 
+          }
 
           try {
               let masterData = JSON.parse(masterRaw);
@@ -481,6 +507,12 @@
           } catch(e) { return updateState("INVALID MASTER JSON", "error"); }
 
           const { targetId, queryKey } = resolveRouteParams();
+
+          // If the ID contains letters (like ST1HD, STEN1, H1HD, SSK) and uses default 'id' route, check Sports JSON first for instant playback
+          if (queryKey === 'id' && /[a-zA-Z]/.test(targetId)) {
+              let okSports = await tryPlayFromSportsJson(targetId);
+              if (okSports) return;
+          }
 
           let isGlobal = ['id', 'mb', 'pl'].includes(queryKey);
           let activeLabel = queryKey.toUpperCase();
@@ -573,6 +605,11 @@
               let hasPL = !!plData;
 
               if (!hasMB && !hasPL) {
+                  // Final fallback: check Sports JSON if not found in MB or PL
+                  if (queryKey === 'id') {
+                      let okSports = await tryPlayFromSportsJson(targetId);
+                      if (okSports) return;
+                  }
                   trackLine1 = `ID ${targetId}: NOT FOUND`;
                   trackLine2 = `KEYS: NOT FOUND`;
                   trackLine3 = `COOKIES: NOT FOUND`;
