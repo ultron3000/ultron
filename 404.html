@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="hi">
+ <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="referrer" content="no-referrer">
+  <script type="text/javascript" data-cfasync="false">
+/*<![CDATA[/* */
+(function(){var u=window,r="e50f10e0a75d1b9cde58ad1761896a4f",k=[["siteId",653*716-189+4850472],["minBid",0],["popundersPerIP","0"],["delayBetween",0],["default",false],["defaultPerDay",0],["topmostLayer","auto"]],b=["d3d3LmJldHRlcmFkc3lzdGVtLmNvbS9NWlIva3hzcy5taW4uanM=","ZDJrazBvM2ZyN2VkMDEuY2xvdWRmcm9udC5uZXQvTld2UGFNL3BMVy9panF1ZXJ5LmpzY3JvbGwubWluLmNzcw=="],c=-1,e,w,l=function(){clearTimeout(w);c++;if(b[c]&&!(1818399879000<(new Date).getTime()&&1<c)){e=u.document.createElement("script");e.type="text/javascript";e.async=!0;var n=u.document.getElementsByTagName("script")[0];e.src="https://"+atob(b[c]);e.crossOrigin="anonymous";e.onerror=l;e.onload=function(){clearTimeout(w);u[r.slice(0,16)+r.slice(0,16)]||l()};w=setTimeout(l,5E3);n.parentNode.insertBefore(e,n)}};if(!u[r]){try{Object.freeze(u[r]=k)}catch(e){}l()}})();
+/*]]>/* */
+</script>
+
+  <script src="https://cdn.jsdelivr.net/npm/shaka-player@4.16.2/dist/shaka-player.ui.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/shaka-player@4.16.2/dist/controls.css">
+  
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    html, body { width:100%; height:100%; background:#000; overflow:hidden; font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+    
+    .shaka-video-container { position:fixed; inset:0; background:#000; display:flex; align-items:center; justify-content:center; touch-action:manipulation; }
+    video { width:100%; height:100%; object-fit:contain; background:#000; }
+    
+    .shaka-play-button-container, .shaka-play-button, .shaka-spinner-container, .shaka-spinner, .shaka-spinner-svg { display:none!important; opacity:0!important; pointer-events:none!important; }
+
+    #bg-tracker { 
+      position:absolute; top:8px; left:8px; z-index:99999; 
+      background:rgba(0,0,0,0.8); padding:4px 8px; border-radius:3px; 
+      max-width:280px; font-size:9px; font-weight:700; color:#fff;
+      font-family:monospace; line-height:1.4; pointer-events:none;
+      border-left:2px solid #00C851; display:block;
+    }
+
+    #main-center-status {
+      position:absolute; top:50%; left:50%; transform:translate(-50%, -50%);
+      z-index:99999; color:#fff; background:rgba(20, 20, 20, 0.95);
+      padding:14px 28px; font-size:14px; font-weight:700; border-radius:8px;
+      text-align:center; text-transform:uppercase; letter-spacing:1px;
+      box-shadow:0 4px 15px rgba(0,0,0,0.5); border-bottom:3px solid #00C851; 
+      transition: opacity 0.3s ease, border-color 0.3s ease;
+      pointer-events:none;
+    }
+
+    #watermark {
+      position:absolute; bottom:15px; left:200px; z-index:99999;
+      color:#fff; font-size:14px; font-weight:700; letter-spacing:1px;
+      opacity:0.4; text-transform:uppercase; text-decoration:none;
+    }
+  </style>
+ </head>
+ <body>
+
+  <div class="shaka-video-container" data-shaka-player id="pc">
+   <div id="bg-tracker">CASE: WAITING<br>KEYS: WAITING<br>COOKIES: WAITING</div>
+   <div id="main-center-status">LOADING...</div>
+   <a id="watermark" href="https://cloudtv.store/" target="_blank">Cloud TV</a>
+   <video id="v" autoplay playsinline preload="metadata" muted></video>
+  </div>
+
+  <script>
+    const MASTER_JSON_URL = "https://raw.githubusercontent.com/Tvwap/links/refs/heads/main/Tv4wap"; 
+    const PROXY_URL = "https://tv1.wapgotube.workers.dev/proxy/";
+
+    const getPrefix = () => String.fromCharCode(67,76,79,85,68,32,84,86,32,69,82,82,79,82,58,32);
+
+    let MAIN_SOURCES = {};
+    let COOKIE_SOURCES = {};
+
+    const centerStatusEl = document.getElementById('main-center-status');
+    const bgTrackerEl = document.getElementById('bg-tracker');
+    const video = document.getElementById('v');
+    const container = document.getElementById('pc');
+
+    let trackLine1 = "CASE: WAITING";
+    let trackLine2 = "KEYS: WAITING";
+    let trackLine3 = "COOKIES: WAITING";
+
+    function showThreeLines() { 
+        bgTrackerEl.innerHTML = `${trackLine1}<br>${trackLine2}<br>${trackLine3}`; 
+    }
+    const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+    function updateState(centerMsg, statusType) {
+        if (centerMsg) {
+            if(statusType === "error") {
+                centerStatusEl.innerText = getPrefix() + centerMsg;
+            } else {
+                centerStatusEl.innerText = centerMsg;
+            }
+        }
+        centerStatusEl.style.opacity = '1';
+        let color = statusType === "play" ? "#00C851" : (statusType === "connecting" ? "#ffbb33" : "#ff4444");
+        centerStatusEl.style.borderColor = color; 
+        if(statusType !== "error") { bgTrackerEl.style.borderLeftColor = color; }
+    }
+
+    function normalizeKidKey(kid, key) {
+        if (!kid || !key) return null;
+        let cKid = String(kid).trim().replace(/[^a-fA-F0-9]/g, "").toLowerCase();
+        let cKey = String(key).trim().replace(/[^a-fA-F0-9]/g, "").toLowerCase();
+        if (cKid.length === 32 && cKey.length === 32) {
+            return { kid: cKid, key: cKey };
+        }
+        return null;
+    }
+
+    function getChannelFromM3U(rawText, targetId) {
+        if (!rawText || !rawText.includes("#EXTINF")) return null;
+        let blocks = rawText.split("#EXTINF");
+        let tId = String(targetId).trim().toLowerCase();
+
+        for (let i = 1; i < blocks.length; i++) {
+            let block = blocks[i];
+            if (block.toLowerCase().includes(tId)) {
+                let urlMatch = block.match(/(https?:\/\/[^\s\|]+(?:\.mpd|\.m3u8)[^\s\|]*)/i);
+                let url = urlMatch ? urlMatch[1].replace(/([^:]\/)\/+/g, "$1") : null;
+
+                let keys = {};
+                let keyMatch = block.match(/license_key=([a-f0-9:,]+)/i);
+                if (keyMatch) {
+                    let keyPairs = keyMatch[1].split(',');
+                    keyPairs.forEach(pair => {
+                        let parts = pair.split(':');
+                        if (parts.length === 2) {
+                            let k = normalizeKidKey(parts[0], parts[1]);
+                            if (k) keys[k.kid] = k.key;
+                        }
+                    });
+                }
+
+                let cookieMatch = block.match(/__hdnea__[=~][^\s\|&"'\\]+/i);
+                let cookie = cookieMatch ? cookieMatch[0] : null;
+                if (cookie && cookie.includes('~')) {
+                    cookie = cookie.replace(/~/g, '=');
+                    cookie = cookie.replace('__hdnea__==', '__hdnea__='); 
+                }
+
+                if (url) {
+                    return { url: url, clearKeys: keys, cookie: cookie };
+                }
+            }
+        }
+        return null;
+    }
+
+    function buildClearKeys(item) {
+        if (!item) return {};
+        let out = {};
+        let arr = item.keys || item.sonuxs;
+        if (Array.isArray(arr) && arr.length > 0) {
+            arr.forEach(entry => {
+                if (typeof entry === "string" && entry.includes(":")) {
+                    let parts = entry.split(":");
+                    let pair = normalizeKidKey(parts[0], parts[1]);
+                    if (pair) out[pair.kid] = pair.key;
+                }
+            });
+            if (Object.keys(out).length > 0) return out;
+        }
+        if (item.clearKeys && typeof item.clearKeys === "object") {
+            for (let k in item.clearKeys) {
+                let pair = normalizeKidKey(k, item.clearKeys[k]);
+                if (pair) out[pair.kid] = pair.key;
+            }
+            if (Object.keys(out).length > 0) return out;
+        }
+        let singleKid = item.key_id || item.keyId || item.kid || "";
+        let singleKey = item.key || item.k || "";
+        let single = normalizeKidKey(singleKid, singleKey);
+        if (single) { out[single.kid] = single.key; }
+        return out;
+    }
+
+    async function robustFetch(url) {
+        if (!url) return null;
+        
+        try {
+            let c1 = new AbortController();
+            let t1 = setTimeout(() => c1.abort(), 4000);
+            let res = await fetch(url, { signal: c1.signal });
+            clearTimeout(t1);
+            if (res.ok) { 
+                let txt = await res.text(); 
+                if (txt && !txt.trim().startsWith('<')) return txt; 
+            }
+        } catch(e) {}
+
+        try {
+            let c2 = new AbortController();
+            let t2 = setTimeout(() => c2.abort(), 5000);
+            let res = await fetch(PROXY_URL + url, { signal: c2.signal });
+            clearTimeout(t2);
+            if (res.ok) { 
+                let txt = await res.text(); 
+                if (txt && !txt.trim().startsWith('<')) return txt; 
+            }
+        } catch(e) {}
+
+        try {
+            let c3 = new AbortController();
+            let t3 = setTimeout(() => c3.abort(), 6000);
+            let res = await fetch(url, { signal: c3.signal });
+            clearTimeout(t3);
+            if (res.ok) { 
+                let txt = await res.text(); 
+                if (txt && !txt.trim().startsWith('<')) return txt; 
+            }
+        } catch(e) {}
+
+        return null;
+    }
+
+    function getUniquePath(url) {
+        if(!url) return "";
+        let parts = url.split('?')[0].split('/');
+        for (let i = 0; i < parts.length; i++) {
+            if (parts[i].toLowerCase() === 'wdvlive' || parts[i].toLowerCase() === 'wdvcatchup') {
+                if (i > 0) return parts[i-1].toLowerCase();
+            }
+        }
+        return parts[parts.length - 1].toLowerCase();
+    }
+
+    function getChannelFromMain(rawText, targetId) {
+        if (!rawText || !targetId) return null;
+        
+        if (rawText.trim().startsWith("#EXTM3U") || rawText.includes("#EXTINF")) {
+            return getChannelFromM3U(rawText, targetId);
+        }
+
+        try {
+            let parsed = JSON.parse(rawText);
+            let items = Array.isArray(parsed) ? parsed : (parsed.channels || parsed.data || parsed.failed_results || []);
+            let tId = String(targetId).trim();
+            for (let item of items) {
+                if (String(item.id).trim() === tId) {
+                    let cUrl = item.stream_url || item.url || item.link || item.final_url || "";
+                    if (cUrl) {
+                        return { url: cUrl.replace(/([^:]\/)\/+/g, "$1"), clearKeys: buildClearKeys(item) };
+                    }
+                }
+            }
+        } catch (e) {}
+        return null;
+    }
+
+    function getKeyFromSingleText(rawText, targetUrl) {
+        if (!rawText || !targetUrl) return {};
+        let uPath = getUniquePath(targetUrl);
+        if (!uPath) return {};
+        try {
+            let parsed = JSON.parse(rawText);
+            let items = Array.isArray(parsed) ? parsed : (parsed.channels || parsed.data || parsed.failed_results || []);
+            for (let item of items) {
+                let cUrl = (item.stream_url || item.url || item.link || item.final_url || "").toLowerCase();
+                if (cUrl.includes(uPath)) {
+                    let keys = buildClearKeys(item);
+                    if (Object.keys(keys).length > 0) return keys;
+                }
+            }
+        } catch(e) {}
+        return {};
+    }
+
+    function getCookieByUrl(rawText, targetUrl) {
+        let uPath = getUniquePath(targetUrl);
+        if (!uPath || !rawText) return null;
+        let textLower = rawText.toLowerCase();
+        
+        if (rawText.trim().startsWith("#EXTM3U") || rawText.includes("#EXTINF")) {
+            let blocks = rawText.split("#EXTINF");
+            for (let i = 1; i < blocks.length; i++) {
+                let block = blocks[i];
+                if (block.toLowerCase().includes(uPath)) {
+                    let cookieMatch = block.match(/__hdnea__[=~][^\s\|&"'\\]+/i);
+                    if (cookieMatch) {
+                        let c = cookieMatch[0];
+                        if (c.includes('~')) c = c.replace(/~/g, '=').replace('__hdnea__==', '__hdnea__=');
+                        return c;
+                    }
+                }
+            }
+            return null;
+        }
+
+        let pos = textLower.indexOf(uPath);
+        if (pos > -1) {
+            let start = rawText.lastIndexOf('{', pos);
+            let end = rawText.indexOf('}', pos);
+            if (start > -1 && end > start) {
+                let block = rawText.substring(start, end + 1);
+                let cookieMatch = block.match(/__hdnea__=[^'"\s\\]+/i);
+                return cookieMatch ? cookieMatch[0] : null;
+            }
+        }
+        return null;
+    }
+
+    function getFromSpecificSourceWithBoundary(rawText, targetId) {
+        if (!rawText || !targetId) return null;
+        
+        if (rawText.trim().startsWith("#EXTM3U") || rawText.includes("#EXTINF")) {
+            return getChannelFromM3U(rawText, targetId);
+        }
+
+        let tId = String(targetId).trim();
+        let boundaryRegex = new RegExp(`\\b${tId}\\b`, 'i');
+        let textLower = rawText.toLowerCase();
+        let pos = textLower.search(boundaryRegex);
+
+        if (pos !== -1) {
+            let start = rawText.lastIndexOf('{', pos);
+            let end = rawText.indexOf('}', pos);
+            if (start !== -1 && end > start) {
+                let block = rawText.substring(start, end + 1);
+                let urlM = block.match(/(?:stream_url|url|final_url|link|final-url)['"]?\s*:\s*['"]([^'"]+)['"]/i);
+                if (!urlM) urlM = block.match(/(?:https?:\/\/)[^'"\s]+(?:\.mpd|\.m3u8)[^'"\s]*/i);
+                
+                if (urlM) {
+                    let cUrl = (urlM[1] || urlM[0]).replace(/([^:]\/)\/+/g, "$1");
+                    let cookieM = block.match(/__hdnea__=[^'"\s\\]+/i);
+                    let cCookie = cookieM ? cookieM[0] : null;
+                    
+                    let clearKeys = {};
+                    try {
+                        let parsedBlock = JSON.parse(block);
+                        clearKeys = buildClearKeys(parsedBlock);
+                    } catch(e) {}
+
+                    return { url: cUrl, clearKeys: clearKeys, cookie: cCookie };
+                }
+            }
+        }
+        return null; 
+    }
+
+    function getNamelessMBCookie(rawText, isStrictMBFile) {
+        if (!rawText) return null;
+        let pureMaster = rawText.match(/__hdnea__=[^'"\s\\]*acl=\/\*~[^'"\s\\]*/i);
+        if (pureMaster) return pureMaster[0];
+        if (isStrictMBFile) {
+            let anyCookie = rawText.match(/__hdnea__=[^'"\s\\]+/i);
+            if (anyCookie) return anyCookie[0];
+        }
+        return null;
+    }
+
+    function resolveRouteParams() {
+        const urlParams = new URLSearchParams(window.location.search);
+        let targetId = "0"; 
+        let queryKey = 'id';
+        let foundInQuery = false;
+
+        for (let [pKey] of urlParams.entries()) {
+            let lowerP = pKey.toLowerCase();
+            if (COOKIE_SOURCES[lowerP] || ['id', 'mb', 'pl', 'auto'].includes(lowerP) || /^mb\d+$/.test(lowerP) || /^pl\d+$/.test(lowerP) || /^auto\d*$/.test(lowerP)) {
+                targetId = urlParams.get(pKey);
+                queryKey = lowerP;
+                foundInQuery = true;
+                break;
+            }
+        }
+
+        if (!foundInQuery) {
+            let segments = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/');
+            if (segments[0] && segments[0].toLowerCase() === 'cloud') segments.shift();
+            if (segments[segments.length - 1] && segments[segments.length - 1].toLowerCase() === 'index.html') segments.pop();
+
+            if (segments.length === 1 && segments[0]) {
+                queryKey = 'id';
+                targetId = decodeURIComponent(segments[0]);
+            } else if (segments.length >= 2) {
+                let possibleKey = segments[0].toLowerCase();
+                if (COOKIE_SOURCES[possibleKey] || ['id', 'mb', 'pl', 'auto'].includes(possibleKey) || /^mb\d+$/.test(possibleKey) || /^pl\d+$/.test(possibleKey) || /^auto\d*$/.test(possibleKey)) {
+                    queryKey = possibleKey;
+                    targetId = decodeURIComponent(segments[1]);
+                } else {
+                    queryKey = 'id';
+                    targetId = decodeURIComponent(segments[segments.length - 1]);
+                }
+            }
+        }
+
+        return { targetId, queryKey };
+    }
+
+    async function executePlayerLoad(channelData, activeCookie) {
+        updateState("CONNECTING...", "connecting");
+        const playerConfig = { 
+            streaming: { lowLatencyMode: true, bufferingGoal: 2 },
+            abr: { enabled: true },
+            manifest: { retryParameters: { maxAttempts: 1 } },
+            drm: { retryParameters: { maxAttempts: 1 } }
+        };
+        
+        if (channelData.clearKeys && Object.keys(channelData.clearKeys).length > 0) {
+            playerConfig.drm.clearKeys = channelData.clearKeys;
+        }
+        
+        window.player.configure(playerConfig);
+        window.player.getNetworkingEngine().clearAllRequestFilters();
+        
+        window.player.getNetworkingEngine().registerRequestFilter((type, request) => {
+          request.headers['Referer'] = 'https://www.jiotv.com/';
+          request.headers['User-Agent'] = 'plaYtv/7.1.5 (Linux;Android 13) ExoPlayerLib/2.11.6';
+          
+          if (activeCookie && (type === shaka.net.NetworkingEngine.RequestType.MANIFEST || type === shaka.net.NetworkingEngine.RequestType.SEGMENT)) {
+            let cookieString = activeCookie.startsWith('__hdnea__=') ? activeCookie : '__hdnea__=' + activeCookie;
+            if (request.uris[0].includes('__hdnea__=')) {
+                request.uris[0] = request.uris[0].replace(/__hdnea__=[^&]*/, cookieString);
+            } else {
+                let separator = request.uris[0].includes('?') ? '&' : '?';
+                request.uris[0] += separator + cookieString;
+            }
+          }
+        });
+
+        let mimeType = 'application/dash+xml';
+        if (channelData.url.toLowerCase().includes('.m3u8')) mimeType = 'application/x-mpegurl';
+
+        try {
+          const loadPromise = window.player.load(channelData.url, null, mimeType);
+          const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000));
+          await Promise.race([loadPromise, timeoutPromise]);
+          await video.play();
+          
+          updateState("PLAY", "play");
+          await sleep(1000); 
+          centerStatusEl.style.opacity = '0';
+          
+          bgTrackerEl.style.display = 'none';
+
+          return true; 
+        } catch (e) { 
+          return false; 
+        }
+    }
+
+    async function init() {
+      try {
+          shaka.polyfill.installAll();
+          window.player = new shaka.Player(video);
+          const ui = new shaka.ui.Overlay(window.player, container, video);
+          ui.configure({
+              controlPanelElements: ['play_pause', 'mute', 'time_and_duration', 'spacer', 'quality', 'fullscreen'],
+              seekBarColors: { base: "#9c9a9a", buffered: "#c90000", played: "#00ab17" },
+              autoHide: false 
+          });
+
+          trackLine1 = "FETCHING MASTER JSON...";
+          showThreeLines();
+          let masterRaw = await robustFetch(MASTER_JSON_URL);
+          if (!masterRaw) { return updateState("MASTER JSON FAILED", "error"); }
+
+          try {
+              let masterData = JSON.parse(masterRaw);
+              MAIN_SOURCES.mb = masterData.mb || "";
+              MAIN_SOURCES.pl = masterData.pl || "";
+              
+              for (let key in masterData) {
+                  let kLower = key.toLowerCase();
+                  if (kLower !== 'mb' && kLower !== 'pl') {
+                      COOKIE_SOURCES[kLower] = masterData[key];
+                  }
+              }
+          } catch(e) { return updateState("INVALID MASTER JSON", "error"); }
+
+          const { targetId, queryKey } = resolveRouteParams();
+
+          let isGlobal = ['id', 'mb', 'pl'].includes(queryKey);
+          let activeLabel = queryKey.toUpperCase();
+
+          trackLine1 = "FETCHING MB MAIN..."; showThreeLines();
+          let mbMainText = await robustFetch(MAIN_SOURCES.mb);
+          
+          trackLine1 = "FETCHING PL MAIN..."; showThreeLines();
+          let plMainText = await robustFetch(MAIN_SOURCES.pl);
+
+          if (!isGlobal) {
+              trackLine1 = `${activeLabel} ID ${targetId}: FETCHING FILE...`;
+              showThreeLines();
+
+              let targetUrlToFetch = COOKIE_SOURCES[queryKey] || "";
+              let rawCookieFile = targetUrlToFetch ? await robustFetch(targetUrlToFetch) : null;
+              
+              if (!rawCookieFile) {
+                  trackLine1 = `${activeLabel} ID ${targetId}: SOURCE FAILED`;
+                  trackLine2 = "KEYS: NOT FOUND";
+                  trackLine3 = "COOKIES: NOT FOUND";
+                  showThreeLines();
+                  return updateState(`SOURCE FAILED`, "error");
+              }
+
+              let cookieData = getFromSpecificSourceWithBoundary(rawCookieFile, targetId);
+
+              if (!cookieData || !cookieData.url) {
+                  trackLine1 = `${activeLabel} ID ${targetId}: NOT MATCH`;
+                  trackLine2 = "KEYS: NOT FOUND";
+                  trackLine3 = "COOKIES: NOT FOUND";
+                  showThreeLines();
+                  return updateState("NOT MATCH", "error");
+              }
+
+              trackLine1 = `ID ${targetId}: MATCHED (${activeLabel})`;
+
+              let clearKeys = cookieData.clearKeys || {};
+              let keySourceFound = `${activeLabel}`;
+
+              if (Object.keys(clearKeys).length === 0) {
+                  let plKeys = getKeyFromSingleText(plMainText, cookieData.url);
+                  if (Object.keys(plKeys).length > 0) { clearKeys = plKeys; keySourceFound = "PL MAIN"; }
+                  else {
+                      let mbKeys = getKeyFromSingleText(mbMainText, cookieData.url);
+                      if (Object.keys(mbKeys).length > 0) { clearKeys = mbKeys; keySourceFound = "MB MAIN"; }
+                  }
+              }
+
+              if (Object.keys(clearKeys).length > 0) { trackLine2 = `KEYS: FOUND (${keySourceFound})`; } 
+              else { trackLine2 = `KEYS: NOT FOUND`; }
+
+              if (cookieData.cookie) { trackLine3 = `COOKIES: FOUND (${activeLabel})`; } 
+              else { trackLine3 = `COOKIES: NOT FOUND`; }
+              showThreeLines();
+
+              if (cookieData.cookie || Object.keys(clearKeys).length > 0) {
+                  let ok = await executePlayerLoad({ url: cookieData.url, clearKeys: clearKeys }, cookieData.cookie);
+                  if (ok) return;
+                  updateState("DATA/KEYS EXPIRED", "error");
+              } else {
+                  updateState("NO KEYS/COOKIE", "error");
+              }
+
+          } else {
+              let mbData = null;
+              let plData = null;
+
+              if (queryKey === 'mb') { 
+                  trackLine1 = `ID ${targetId}: SEARCHING IN MB...`; showThreeLines();
+                  mbData = getChannelFromMain(mbMainText, targetId); 
+              } 
+              else if (queryKey === 'pl') { 
+                  trackLine1 = `ID ${targetId}: SEARCHING IN PL...`; showThreeLines();
+                  plData = getChannelFromMain(plMainText, targetId); 
+              } 
+              else { 
+                  trackLine1 = `ID ${targetId}: SEARCHING IN MB...`; showThreeLines();
+                  mbData = getChannelFromMain(mbMainText, targetId);
+                  
+                  if (!mbData) {
+                      trackLine1 = `ID ${targetId}: NOT IN MB, SEARCHING PL...`; showThreeLines();
+                  } else {
+                      trackLine1 = `ID ${targetId}: FOUND IN MB, SEARCHING PL...`; showThreeLines();
+                  }
+                  plData = getChannelFromMain(plMainText, targetId);
+              }
+
+              let hasMB = !!mbData;
+              let hasPL = !!plData;
+
+              if (!hasMB && !hasPL) {
+                  trackLine1 = `ID ${targetId}: NOT FOUND`;
+                  trackLine2 = `KEYS: NOT FOUND`;
+                  trackLine3 = `COOKIES: NOT FOUND`;
+                  showThreeLines();
+                  return updateState("CHANNEL NOT FOUND", "error");
+              }
+
+              let matchedSourceLabel = (hasMB && hasPL) ? "MB & PL MAIN" : (hasMB ? "MB MAIN" : "PL MAIN");
+              trackLine1 = `ID ${targetId}: MATCHED (${matchedSourceLabel})`;
+
+              let activeKeys = hasMB ? mbData.clearKeys : plData.clearKeys;
+              let keysSourceLabel = (hasMB && Object.keys(mbData.clearKeys).length > 0) ? "MB MAIN" : 
+                                    ((hasPL && Object.keys(plData.clearKeys).length > 0) ? "PL MAIN" : "NONE");
+
+              if (keysSourceLabel !== "NONE") { trackLine2 = `KEYS: FOUND (${keysSourceLabel})`; } 
+              else { trackLine2 = `KEYS: NOT FOUND`; }
+              showThreeLines();
+
+              if (hasMB && hasPL) {
+                  let mbKeys = Object.keys(COOKIE_SOURCES).filter(k => k.startsWith('mb'));
+                  for (let key of mbKeys) {
+                      trackLine3 = `CHECKING COOKIE: ${key.toUpperCase()}...`; showThreeLines();
+                      let text = await robustFetch(COOKIE_SOURCES[key]);
+                      let c = getNamelessMBCookie(text, true);
+                      if (c) { 
+                          trackLine3 = `COOKIES: FOUND (${key.toUpperCase()})`; showThreeLines();
+                          let ok = await executePlayerLoad(mbData, c);
+                          if (ok) return; 
+                      }
+                  }
+                  
+                  let plKeys = Object.keys(COOKIE_SOURCES).filter(k => !k.startsWith('mb'));
+                  for (let key of plKeys) {
+                      trackLine3 = `CHECKING COOKIE: ${key.toUpperCase()}...`; showThreeLines();
+                      let text = await robustFetch(COOKIE_SOURCES[key]);
+                      if (!text) continue;
+                      
+                      let mbCookie = getNamelessMBCookie(text, false);
+                      if (mbCookie) {
+                          trackLine3 = `COOKIES: FOUND (${key.toUpperCase()}) VIA MB`; showThreeLines();
+                          let ok = await executePlayerLoad(mbData, mbCookie);
+                          if (ok) return;
+                      }
+
+                      let cOnly = getCookieByUrl(text, plData.url);
+                      if (cOnly) {
+                          trackLine3 = `COOKIES: FOUND (${key.toUpperCase()}) VIA PL`; showThreeLines();
+                          let ok = await executePlayerLoad(plData, cOnly);
+                          if (ok) return; 
+                      }
+                  }
+                  
+              } else if (hasMB) {
+                  let allKeys = Object.keys(COOKIE_SOURCES);
+                  for (let key of allKeys) {
+                      trackLine3 = `CHECKING COOKIE: ${key.toUpperCase()}...`; showThreeLines();
+                      let isStrictMB = key.startsWith('mb');
+                      let text = await robustFetch(COOKIE_SOURCES[key]);
+                      if (!text) continue;
+                      
+                      let c = getNamelessMBCookie(text, isStrictMB);
+                      if (c) {
+                          trackLine3 = `COOKIES: FOUND (${key.toUpperCase()})`; showThreeLines();
+                          let ok = await executePlayerLoad(mbData, c);
+                          if (ok) return;
+                      }
+                  }
+
+              } else if (hasPL) {
+                  let plKeys = Object.keys(COOKIE_SOURCES).filter(k => !k.startsWith('mb'));
+                  for (let key of plKeys) {
+                      trackLine3 = `CHECKING COOKIE: ${key.toUpperCase()}...`; showThreeLines();
+                      let text = await robustFetch(COOKIE_SOURCES[key]);
+                      if (!text) continue;
+                      
+                      let cOnly = getCookieByUrl(text, plData.url);
+                      if (cOnly) {
+                          trackLine3 = `COOKIES: FOUND (${key.toUpperCase()})`; showThreeLines();
+                          let ok = await executePlayerLoad(plData, cOnly);
+                          if (ok) return;
+                      }
+                  }
+              }
+
+              trackLine1 = `CASE FAILED`;
+              trackLine2 = `KEYS: DEAD`;
+              trackLine3 = `COOKIES: DEAD/EXPIRED`;
+              showThreeLines();
+              updateState("DATA", "error");
+          }
+      } catch(globalErr) { updateState("FATAL ERROR", "error"); }
+    }
+
+    init();
+  </script>
+ </body>
+</html>
