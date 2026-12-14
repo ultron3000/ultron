@@ -241,11 +241,17 @@
                         await video.requestPictureInPicture();
                     } else if (typeof video.webkitSetPresentationMode === 'function') {
                         video.webkitSetPresentationMode(video.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture');
+                    } else if (window.CloudTvNative && typeof window.CloudTvNative.enterPictureInPicture === 'function') {
+                        window.CloudTvNative.enterPictureInPicture();
                     } else {
                         showLockToast('Picture-in-picture is not supported in this app');
                     }
                 } catch (_) {
-                    showLockToast('Picture-in-picture is unavailable for this video');
+                    if (window.CloudTvNative && typeof window.CloudTvNative.enterPictureInPicture === 'function') {
+                        window.CloudTvNative.enterPictureInPicture();
+                    } else {
+                        showLockToast('Picture-in-picture is unavailable for this video');
+                    }
                 }
             });
             video.addEventListener('enterpictureinpicture', () => {
