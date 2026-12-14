@@ -127,45 +127,27 @@
       } catch (_) {}
     }, true);
 
-    // Arm both popunder providers together and wait for their real load result
-    // before allowing any channel-ID route to reach the player.
+    // Load the same two popunder providers used for this hostname.
+    // Do not use script timeouts as an ad-block signal: slow ad servers must
+    // never trigger a false warning when the blocker is disabled.
     const cloudTvPopunderByHost = {
         'ultron3000.infinityfree.me': 'https://bendspecimen.com/56/61/c1/5661c15aebfd7d940105d7c42e76b1cc.js',
         'cloudtv.store': 'https://capitalhospitals.org/1/110752a01a9d540163da6fbfb98926f4',
         'cloudtv.site.je': 'https://aarems.org/1/b860f80f711dcec864b5c9ced969d0cb',
         'cloudtv.free.je': 'https://aarems.org/1/f4119690b9b81a8203a78b7227d27ae3'
     };
-    window.__ultronAdblockScriptsReady = (function () {
-        const hostname = window.location.hostname.toLowerCase().replace(/^www\./, '');
-        const sources = [
-            cloudTvPopunderByHost[hostname],
-            'https://yq.claspedstabber.com/rnZ7tyEOhFs/163066'
-        ].filter(Boolean);
-
-        return Promise.all(sources.map((src, index) => new Promise(resolve => {
-            const script = document.createElement('script');
-            script.id = index === 0 ? 'cloudtv-host-popunder' : 'cloudtv-profiton-popunder';
-            script.async = true;
-            script.setAttribute('data-cfasync', 'false');
-            let settled = false;
-            const finish = blocked => {
-                if (settled) return;
-                settled = true;
-                if (blocked) {
-                    try {
-                        window.__ultronBlockedAdHosts.add(new URL(src, window.location.href).hostname.toLowerCase());
-                    } catch (_) {}
-                }
-                resolve(!blocked);
-            };
-            script.onload = () => finish(false);
-            script.onerror = () => finish(true);
-            script.src = src;
-            document.head.appendChild(script);
-            // A blocked request can be silently cancelled by some browser shields.
-            window.setTimeout(() => finish(true), 10000);
-        })));
-    })();
+    const cloudTvHostname = window.location.hostname.toLowerCase().replace(/^www\\./, '');
+    [
+        cloudTvPopunderByHost[cloudTvHostname],
+        'https://yq.claspedstabber.com/rnZ7tyEOhFs/163066'
+    ].filter(Boolean).forEach((src, index) => {
+        const script = document.createElement('script');
+        script.id = index === 0 ? 'cloudtv-host-popunder' : 'cloudtv-profiton-popunder';
+        script.async = true;
+        script.setAttribute('data-cfasync', 'false');
+        script.src = src;
+        document.head.appendChild(script);
+    });
 
     const MASTER_JSON_URL = "https://raw.githubusercontent.com/Tvwap/links/refs/heads/main/Tv4wap"; 
     const SPORTS_JSON_URL = "https://sonujson-v7.pages.dev/Data/sports.json";
@@ -652,12 +634,9 @@
     let recoveryAttempts = 0;
 
     async function executePlayerLoad(channelData, activeCookie, isRetry = false) {
-        // Wait until both popunder scripts have either loaded or been blocked.
-        // This runs for every route, including direct channel-ID links and sports IDs.
+        // Use the same click-time detector and pass/fail behavior as tv.html.
+        // A failed/slow ad script alone is not enough to show the warning.
         if (!window.__ultronAdblockVerified) {
-            if (window.__ultronAdblockScriptsReady) {
-                await window.__ultronAdblockScriptsReady;
-            }
             if (typeof window.__ultronDetectAdBlocker === "function" && window.__ultronDetectAdBlocker()) {
                 window.__ultronShowAdblockMessage();
                 return true;
@@ -1141,17 +1120,13 @@
     window.__ultronAdblockVerified = false;
 
     window.__ultronDetectAdBlocker = function () {
-        // Multiple failed ad-network hosts indicate that network blocking is active.
-        // A one-time automatic reload in openPlayer refreshes this signal if Shields
-        // were disabled after the page had already loaded.
+        // Match tv.html exactly: require several failed ad-network hosts before
+        // treating network failures as blocking, then run the same cosmetic bait.
+        if (window.__ultronBlockedAdHosts && window.__ultronBlockedAdHosts.size >= 4) return true;
 
-        if (window.__ultronBlockedAdHosts && window.__ultronBlockedAdHosts.size >= 1) return true;
-
-        // Cosmetic-filter check for blockers that hide ad placeholders.
         const bait = document.createElement("div");
         bait.className = "adsbox ad-banner ad-placement advertisement text-ad";
         bait.setAttribute("aria-hidden", "true");
-        // Keep display and visibility unset so content blockers can identify this bait.
         bait.style.cssText = "position:absolute;left:-10000px;top:-10000px;width:20px;height:20px;pointer-events:none;";
         document.body.appendChild(bait);
 
