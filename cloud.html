@@ -26,69 +26,12 @@
       transition: opacity 0.25s ease;
     }
 
-    body.controls-idle:not(.screen-locked) .shaka-controls-container,
-    body.controls-idle:not(.screen-locked) .shaka-scrim-container {
+    body.controls-idle .shaka-controls-container,
+    body.controls-idle .shaka-scrim-container {
       opacity:0!important; pointer-events:none!important;
-    }
-
-    #touch-lock-btn {
-      display:none;
-      align-items:center; justify-content:center;
-      height:26px; padding:0 9px; margin:0 4px 0 2px;
-      background:rgba(255,255,255,0.12); color:rgba(255,255,255,0.92);
-      border:1px solid rgba(255,255,255,0.22); border-radius:4px;
-      font-size:11px; font-weight:600; letter-spacing:0.3px; line-height:1;
-      cursor:pointer; vertical-align:middle; white-space:nowrap;
-      -webkit-tap-highlight-color:transparent;
-    }
-
-    @media (orientation: landscape) {
-      #touch-lock-btn {
-        display:inline-flex;
-      }
-    }
-
-    #touch-lock-btn:hover {
-      background:rgba(255,255,255,0.22); color:#fff;
-    }
-
-    #touch-lock-overlay {
-      display:none; position:fixed; inset:0; z-index:100000;
-      background:transparent; touch-action:none;
-    }
-
-    body.screen-locked #touch-lock-overlay {
-      display:block;
-    }
-
-    body.screen-locked .shaka-controls-container,
-    body.screen-locked .shaka-scrim-container {
-      opacity:0!important; pointer-events:none!important;
-    }
-
-    body.screen-locked #touch-lock-btn {
-      display:inline-flex!important;
-      position:fixed; bottom:16px; right:16px; z-index:100002;
-      height:32px; padding:0 13px; margin:0; border-radius:20px;
-      background:rgba(200,30,30,0.88); color:#fff;
-      border:1px solid rgba(255,255,255,0.4); opacity:0.92!important;
-      box-shadow:0 3px 12px rgba(0,0,0,0.45);
-    }
-
-    #lock-toast {
-      display:none; position:fixed; bottom:56px; right:16px; z-index:100002;
-      background:rgba(15,15,15,0.86); color:#fff;
-      border:1px solid rgba(255,255,255,0.2); border-radius:16px;
-      padding:6px 12px; font-size:11px; font-weight:600; letter-spacing:0.3px;
-      pointer-events:none; opacity:0; transition:opacity 0.2s ease;
-    }
-
-    #lock-toast.visible {
-      display:block; opacity:0.92;
     }
   </style>
- <script src="/assets/js/ga4-domain-tracking.js" defer></script>
-</head>
+ </head>
  <body>
 
   <div class="shaka-video-container" data-shaka-player id="pc">
@@ -96,10 +39,6 @@
    <div id="main-center-status"></div>
    <video id="v" autoplay playsinline preload="metadata"></video>
   </div>
-
-  <div id="touch-lock-overlay"></div>
-  <div id="lock-toast">Screen locked — tap Unlock to resume controls</div>
-  <button id="touch-lock-btn" type="button" aria-pressed="false">Lock</button>
 
   <script>
     const MASTER_JSON_URL = "https://raw.githubusercontent.com/Tvwap/links/refs/heads/main/Tv4wap"; 
@@ -114,49 +53,23 @@
 
     const centerStatusEl = document.getElementById('main-center-status');
     const bgTrackerEl = document.getElementById('bg-tracker');
-    const lockOverlay = document.getElementById('touch-lock-overlay');
-    const lockToast = document.getElementById('lock-toast');
-    const lockBtn = document.getElementById('touch-lock-btn');
     const video = document.getElementById('v');
     const container = document.getElementById('pc');
 
-    let isTouchLocked = false;
     let idleTimer = null;
-    let toastTimer = null;
+    let stallRecoveryTimer = null;
     let activeStreamPayload = null;
     let activeStreamCookie = null;
     let trackLine1 = "CASE: WAITING";
     let trackLine2 = "KEYS: WAITING";
     let trackLine3 = "COOKIES: WAITING";
 
-    function dockLockButtonNextToQuality() {
-        if (isTouchLocked) return;
-        const controlsBar = container.querySelector('.shaka-controls-container .shaka-bottom-controls');
-        if (!controlsBar || !lockBtn) return;
-        const qualityBtn = controlsBar.querySelector('.shaka-overflow-menu-button, .shaka-resolution-button, [aria-label*="quality" i], [aria-label*="resolution" i]');
-        if (qualityBtn && qualityBtn.parentNode) {
-            qualityBtn.insertAdjacentElement('afterend', lockBtn);
-        } else {
-            controlsBar.appendChild(lockBtn);
-        }
-    }
-
-    function showLockToast(message) {
-        if (!lockToast) return;
-        lockToast.textContent = message;
-        lockToast.classList.add('visible');
-        if (toastTimer) clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => {
-            lockToast.classList.remove('visible');
-        }, 2200);
-    }
-
     function resetIdleTimer() {
         document.body.classList.remove('controls-idle');
         if (idleTimer) clearTimeout(idleTimer);
-        if (!isTouchLocked && !video.paused) {
+        if (!video.paused) {
             idleTimer = setTimeout(() => {
-                if (!isTouchLocked && !video.paused) {
+                if (!video.paused) {
                     document.body.classList.add('controls-idle');
                 }
             }, 3500);
@@ -166,47 +79,37 @@
     ['pointermove', 'pointerdown', 'touchstart', 'mousemove'].forEach(evt => {
         document.addEventListener(evt, resetIdleTimer, { passive: true });
     });
-    video.addEventListener('play', resetIdleTimer);
+    video.addEventListener('play', () => {
+        if (stallRecoveryTimer) {
+            clearTimeout(stallRecoveryTimer);
+            stallRecoveryTimer = null;
+        }
+        resetIdleTimer();
+    });
     video.addEventListener('pause', () => {
         document.body.classList.remove('controls-idle');
         if (idleTimer) clearTimeout(idleTimer);
     });
 
-    function setTouchLock(locked) {
-        isTouchLocked = locked;
-        document.body.classList.toggle('screen-locked', locked);
-        lockBtn.setAttribute('aria-pressed', locked ? 'true' : 'false');
-
-        if (locked) {
-            document.body.appendChild(lockBtn);
-            lockBtn.textContent = 'Locked • Tap to Unlock';
-            if (idleTimer) clearTimeout(idleTimer);
-            showLockToast('Screen locked — tap button again to unlock');
-        } else {
-            lockBtn.textContent = 'Lock';
-            if (toastTimer) clearTimeout(toastTimer);
-            lockToast.classList.remove('visible');
-            dockLockButtonNextToQuality();
-            resetIdleTimer();
-        }
+    function scheduleStallRecovery() {
+        if (video.paused || stallRecoveryTimer) return;
+        stallRecoveryTimer = setTimeout(() => {
+            stallRecoveryTimer = null;
+            if (video.paused || !window.player) return;
+            try {
+                if (window.player.isLive() && video.buffered.length > 0) {
+                    const liveEnd = video.buffered.end(video.buffered.length - 1);
+                    if (liveEnd - video.currentTime > 1.5) {
+                        video.currentTime = Math.max(video.currentTime, liveEnd - 0.5);
+                    }
+                }
+                video.play().catch(() => {});
+            } catch (e) {}
+        }, 2200);
     }
 
-    lockBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setTouchLock(!isTouchLocked);
-    });
-
-    ['pointerdown', 'pointerup', 'pointermove', 'touchstart', 'touchmove', 'touchend', 'click', 'dblclick', 'contextmenu'].forEach(evtName => {
-        lockOverlay.addEventListener(evtName, (e) => {
-            if (!isTouchLocked) return;
-            e.preventDefault();
-            e.stopPropagation();
-            if (evtName === 'click' || evtName === 'touchend') {
-                showLockToast('Screen locked — tap Unlock in bottom-right');
-            }
-        }, { passive: false, capture: true });
-    });
+    video.addEventListener('stalled', scheduleStallRecovery);
+    video.addEventListener('waiting', scheduleStallRecovery);
 
     function showThreeLines() { 
         bgTrackerEl.innerHTML = `${trackLine1}<br>${trackLine2}<br>${trackLine3}`; 
@@ -538,10 +441,20 @@
         activeStreamCookie = activeCookie;
 
         const playerConfig = { 
-            streaming: { lowLatencyMode: true, bufferingGoal: 2 },
-            abr: { enabled: true },
-            manifest: { retryParameters: { maxAttempts: 1 } },
-            drm: { retryParameters: { maxAttempts: 1 } }
+            streaming: {
+                lowLatencyMode: false,
+                bufferingGoal: 6,
+                rebufferingGoal: 2,
+                bufferBehind: 15,
+                jumpLargeGaps: true
+            },
+            abr: {
+                enabled: true,
+                switchInterval: 4,
+                bandwidthDowngradeTarget: 0.95
+            },
+            manifest: { retryParameters: { maxAttempts: 2 } },
+            drm: { retryParameters: { maxAttempts: 2 } }
         };
         
         if (channelData.clearKeys && Object.keys(channelData.clearKeys).length > 0) {
@@ -582,7 +495,6 @@
             await video.play();
           }
           
-          dockLockButtonNextToQuality();
           resetIdleTimer();
           updateState("PLAY", "play");
           await sleep(600); 
@@ -606,7 +518,6 @@
               seekBarColors: { base: "#9c9a9a", buffered: "#c90000", played: "#00ab17" },
               autoHide: false 
           });
-          dockLockButtonNextToQuality();
 
           window.player.addEventListener('error', async () => {
               if (!activeStreamPayload) return;
