@@ -670,7 +670,7 @@
     }
 
 async function tryPlayFromExtraSource(sourceKey, targetId) {
-        const family = /^(data|embed)\\d+$/.test(sourceKey) ? sourceKey.replace(/\\d+$/, '') : sourceKey;
+        const family = /^(data|embed)\d+$/.test(sourceKey) ? sourceKey.replace(/\d+$/, '') : sourceKey;
         const raw = await robustFetch(EXTRA_CHANNEL_SOURCES[family]);
         if (!raw) return false;
         let parsed;
@@ -681,12 +681,12 @@ async function tryPlayFromExtraSource(sourceKey, targetId) {
             if (typeof parsed[id] === "string") url = parsed[id];
         } else {
             const keys = sourceKey === family
-                ? Object.keys(parsed).filter(k => k === family || new RegExp("^" + family + "\\\\d+$").test(k))
+                ? Object.keys(parsed).filter(k => k === family || new RegExp("^" + family + "\\d+$").test(k))
                 : [sourceKey];
             for (const key of keys) {
                 const group = parsed[key];
                 if (group && group.url && group.map && group.map[id] !== undefined) {
-                    url = String(group.url).replace(/\\\\{val\\\\}/g, String(group.map[id]));
+                    url = String(group.url).replace(/\{val\}/g, String(group.map[id]));
                     break;
                 }
             }
@@ -719,7 +719,7 @@ async function tryPlayFromExtraSource(sourceKey, targetId) {
 
         for (let [pKey] of urlParams.entries()) {
             let lowerP = pKey.toLowerCase();
-            if (COOKIE_SOURCES[lowerP] || ['id', 'mb', 'pl', 'auto', 'sports', 'data', 'site', 'link', 'embed'].includes(lowerP) || /^(data|embed)\\d+$/.test(lowerP) || /^mb\d+$/.test(lowerP) || /^pl\d+$/.test(lowerP) || /^auto\d*$/.test(lowerP)) {
+            if (COOKIE_SOURCES[lowerP] || ['id', 'mb', 'pl', 'auto', 'sports', 'data', 'site', 'link', 'embed'].includes(lowerP) || /^(data|embed)\d+$/.test(lowerP) || /^mb\d+$/.test(lowerP) || /^pl\d+$/.test(lowerP) || /^auto\d*$/.test(lowerP)) {
                 targetId = urlParams.get(pKey);
                 queryKey = lowerP;
                 foundInQuery = true;
@@ -737,7 +737,7 @@ async function tryPlayFromExtraSource(sourceKey, targetId) {
                 targetId = decodeURIComponent(segments[0]);
             } else if (segments.length >= 2) {
                 let possibleKey = segments[0].toLowerCase();
-                if (COOKIE_SOURCES[possibleKey] || ['id', 'mb', 'pl', 'auto', 'sports', 'data', 'site', 'link', 'embed'].includes(possibleKey) || /^(data|embed)\\d+$/.test(possibleKey) || /^mb\d+$/.test(possibleKey) || /^pl\d+$/.test(possibleKey) || /^auto\d*$/.test(possibleKey)) {
+                if (COOKIE_SOURCES[possibleKey] || ['id', 'mb', 'pl', 'auto', 'sports', 'data', 'site', 'link', 'embed'].includes(possibleKey) || /^(data|embed)\d+$/.test(possibleKey) || /^mb\d+$/.test(possibleKey) || /^pl\d+$/.test(possibleKey) || /^auto\d*$/.test(possibleKey)) {
                     queryKey = possibleKey;
                     targetId = decodeURIComponent(segments[1]);
                 } else {
@@ -882,7 +882,7 @@ async function tryPlayFromExtraSource(sourceKey, targetId) {
           });
 
           const preRoute = resolveRouteParams();
-          if (['site','link','embed'].includes(preRoute.queryKey) || /^(data|embed)\\d+$/.test(preRoute.queryKey)) {
+          if (['site','link','embed'].includes(preRoute.queryKey) || /^(data|embed)\d+$/.test(preRoute.queryKey)) {
               if (await tryPlayFromExtraSource(preRoute.queryKey,preRoute.targetId)) return;
               return updateState('CHANNEL NOT FOUND','error');
           }
