@@ -8,6 +8,10 @@
 
   <script src="https://cdn.jsdelivr.net/npm/shaka-player@4.16.2/dist/shaka-player.ui.min.js"></script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/shaka-player@4.16.2/dist/controls.css">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
+  <link rel="preconnect" href="https://sonujson-v7.pages.dev" crossorigin>
+  <link rel="preconnect" href="https://tv1.wapgotube.workers.dev" crossorigin>
   
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
@@ -188,6 +192,18 @@
         document.addEventListener(evt, resetIdleTimer, { passive: true });
     });
     video.addEventListener('play', resetIdleTimer);
+    video.addEventListener('playing', () => {
+        if (playerStateTextEl) playerStateTextEl.textContent = 'LIVE';
+        if (playerStateEl) { playerStateEl.classList.add('playing'); playerStateEl.classList.remove('error'); }
+    });
+    video.addEventListener('waiting', () => {
+        if (!video.paused && playerStateTextEl) playerStateTextEl.textContent = 'BUFFERING';
+        if (playerStateEl) playerStateEl.classList.remove('playing');
+    });
+    video.addEventListener('stalled', () => {
+        if (!video.paused && playerStateTextEl) playerStateTextEl.textContent = 'RECONNECTING';
+        if (playerStateEl) playerStateEl.classList.remove('playing');
+    });
     video.addEventListener('pause', () => {
         document.body.classList.remove('controls-idle');
         if (idleTimer) clearTimeout(idleTimer);
@@ -272,8 +288,16 @@
         document.body.appendChild(popunder);
     }
 
-    async function fetchCookieSources(keys) {
-        return Promise.all(keys.map(async key => ({ key, text: await robustFetch(COOKIE_SOURCES[key]) })));
+    async function tryCookieSources(keys, resolver) {
+        const pending = new Map(keys.map(key => [key, robustFetch(COOKIE_SOURCES[key]).then(text => ({ key, text }))]));
+        while (pending.size) {
+            const result = await Promise.race(pending.values());
+            pending.delete(result.key);
+            if (!result.text) continue;
+            const match = resolver(result.key, result.text);
+            if (match && await executePlayerLoad(match.data, match.cookie)) return true;
+        }
+        return false;
     }
 
     function updateState(centerMsg, statusType) {
@@ -383,7 +407,7 @@
                 let timer = null;
                 try {
                     timer = setTimeout(() => controller.abort(), attempt.timeout);
-                    const res = await fetch(attempt.target, { signal: controller.signal, cache: 'no-store' });
+                    const res = await fetch(attempt.target, { signal: controller.signal, cache: 'default' });
                     if (res.ok) {
                         const txt = await res.text();
                         if (txt && !txt.trim().startsWith('<')) {
@@ -895,44 +919,30 @@
 
               if (hasMB && hasPL) {
                   const mbKeys = Object.keys(COOKIE_SOURCES).filter(k => k.startsWith('mb'));
-                  const mbSources = await fetchCookieSources(mbKeys);
-                  for (const { key, text } of mbSources) {
-                      trackLine3 = `CHECKING COOKIE: ${key.toUpperCase()}...`; showThreeLines();
-                      const c = getNamelessMBCookie(text, true);
-                      if (c) {
-                          trackLine3 = `COOKIES: FOUND (${key.toUpperCase()})`; showThreeLines();
-                          if (await executePlayerLoad(mbData, c)) return;
-                      }
-                  }
+                  if (await tryCookieSources(mbKeys, (key, text) => {
+                      const cookie = getNamelessMBCookie(text, true);
+                      return cookie ? { data: mbData, cookie } : null;
+                  })) return;
 
                   const plKeys = Object.keys(COOKIE_SOURCES).filter(k => !k.startsWith('mb'));
-                  const plSources = await fetchCookieSources(plKeys);
-                  for (const { key, text } of plSources) {
-                      trackLine3 = `CHECKING COOKIE: ${key.toUpperCase()}...`; showThreeLines();
-                      if (!text) continue;
+                  if (await tryCookieSources(plKeys, (key, text) => {
                       const mbCookie = getNamelessMBCookie(text, false);
-                      if (mbCookie && await executePlayerLoad(mbData, mbCookie)) return;
+                      if (mbCookie) return { data: mbData, cookie: mbCookie };
                       const plCookie = getCookieByUrl(text, plData.url);
-                      if (plCookie && await executePlayerLoad(plData, plCookie)) return;
-                  }
+                      return plCookie ? { data: plData, cookie: plCookie } : null;
+                  })) return;
               } else if (hasMB) {
                   const allKeys = Object.keys(COOKIE_SOURCES);
-                  const sources = await fetchCookieSources(allKeys);
-                  for (const { key, text } of sources) {
-                      trackLine3 = `CHECKING COOKIE: ${key.toUpperCase()}...`; showThreeLines();
-                      if (!text) continue;
-                      const c = getNamelessMBCookie(text, key.startsWith('mb'));
-                      if (c && await executePlayerLoad(mbData, c)) return;
-                  }
+                  if (await tryCookieSources(allKeys, (key, text) => {
+                      const cookie = getNamelessMBCookie(text, key.startsWith('mb'));
+                      return cookie ? { data: mbData, cookie } : null;
+                  })) return;
               } else if (hasPL) {
                   const plKeys = Object.keys(COOKIE_SOURCES).filter(k => !k.startsWith('mb'));
-                  const sources = await fetchCookieSources(plKeys);
-                  for (const { key, text } of sources) {
-                      trackLine3 = `CHECKING COOKIE: ${key.toUpperCase()}...`; showThreeLines();
-                      if (!text) continue;
-                      const c = getCookieByUrl(text, plData.url);
-                      if (c && await executePlayerLoad(plData, c)) return;
-                  }
+                  if (await tryCookieSources(plKeys, (key, text) => {
+                      const cookie = getCookieByUrl(text, plData.url);
+                      return cookie ? { data: plData, cookie } : null;
+                  })) return;
               }
 
               trackLine1 = `CASE FAILED`;
