@@ -146,14 +146,11 @@
         const controlsBar = container.querySelector('.shaka-controls-container .shaka-bottom-controls');
         if (!controlsBar) return;
 
-        let group = controlsBar.querySelector('#cloudtv-right-controls');
-        if (!group) {
-            group = document.createElement('div');
-            group.id = 'cloudtv-right-controls';
-            group.style.cssText = 'display:inline-flex;align-items:center;justify-content:flex-end;flex:0 0 auto;gap:2px;margin-left:auto;white-space:nowrap;';
-        }
+        const qualityBtn = controlsBar.querySelector('.shaka-resolution-button, [aria-label*="quality" i], [aria-label*="resolution" i]');
+        const fullscreenBtn = controlsBar.querySelector('.shaka-fullscreen-button, [aria-label*="fullscreen" i], [aria-label*="full screen" i]');
+        if (!qualityBtn || !fullscreenBtn) return;
 
-        let logo = group.querySelector('#cloudtv-control-logo') || controlsBar.querySelector('#cloudtv-control-logo');
+        let logo = controlsBar.querySelector('#cloudtv-control-logo');
         if (!logo) {
             logo = document.createElement('span');
             logo.id = 'cloudtv-control-logo';
@@ -161,15 +158,15 @@
             logo.innerHTML = '<img src="https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png" alt="Cloud TV" draggable="false">';
         }
 
-        const qualityBtn = controlsBar.querySelector('.shaka-resolution-button, [aria-label*="quality" i], [aria-label*="resolution" i]');
-        const fullscreenBtn = controlsBar.querySelector('.shaka-fullscreen-button, [aria-label*="fullscreen" i], [aria-label*="full screen" i]');
-        if (!qualityBtn || !fullscreenBtn) return;
+        // Keep Shaka's original bottom-row layout: logo, resolution, lock, fullscreen.
+        qualityBtn.insertAdjacentElement('beforebegin', logo);
+        qualityBtn.insertAdjacentElement('afterend', lockBtn);
+        lockBtn.insertAdjacentElement('afterend', fullscreenBtn);
 
-        // A single right-aligned group prevents the logo/lock drifting toward the left.
-        group.append(logo, qualityBtn, lockBtn, fullscreenBtn);
-        const spacer = Array.from(controlsBar.children).find(el => el.classList.contains('shaka-spacer'));
-        if (spacer) spacer.insertAdjacentElement('afterend', group);
-        else controlsBar.appendChild(group);
+        const obsoleteGroup = controlsBar.querySelector('#cloudtv-right-controls');
+        if (obsoleteGroup && !obsoleteGroup.contains(logo) &&
+            !obsoleteGroup.contains(qualityBtn) && !obsoleteGroup.contains(lockBtn) &&
+            !obsoleteGroup.contains(fullscreenBtn)) obsoleteGroup.remove();
     }
 
     function showLockToast(message) {
