@@ -93,7 +93,7 @@
   <div class="shaka-video-container" data-shaka-player id="pc">
    <div id="bg-tracker"></div>
    <div id="main-center-status"></div>
-   <video id="v" autoplay playsinline preload="metadata"></video>
+   <video id="v" autoplay playsinline webkit-playsinline preload="auto"></video>
   </div>
 
   <div id="touch-lock-overlay"></div>
@@ -110,6 +110,7 @@
     let MAIN_SOURCES = {};
     let COOKIE_SOURCES = {};
     const fetchCache = new Map();
+    const fetchInFlight = new Map();
 
     const centerStatusEl = document.getElementById('main-center-status');
     const bgTrackerEl = document.getElementById('bg-tracker');
@@ -306,29 +307,39 @@
     async function robustFetch(url) {
         if (!url) return null;
         if (fetchCache.has(url)) return fetchCache.get(url);
-
-        const attempts = [
-            { target: url, timeout: 2200 },
-            { target: PROXY_URL + url, timeout: 2800 }
-        ];
-
-        for (let attempt of attempts) {
-            try {
-                let controller = new AbortController();
-                let timer = setTimeout(() => controller.abort(), attempt.timeout);
-                let res = await fetch(attempt.target, { signal: controller.signal });
-                clearTimeout(timer);
-                if (res.ok) {
-                    let txt = await res.text();
-                    if (txt && !txt.trim().startsWith('<')) {
-                        fetchCache.set(url, txt);
-                        return txt;
+        if (fetchInFlight.has(url)) return fetchInFlight.get(url);
+        const requestPromise = (async () => {
+            const attempts = [
+                { target: url, timeout: 5500 },
+                { target: PROXY_URL + url, timeout: 7500 }
+            ];
+            for (const attempt of attempts) {
+                const controller = new AbortController();
+                let timer = null;
+                try {
+                    timer = setTimeout(() => controller.abort(), attempt.timeout);
+                    const res = await fetch(attempt.target, { signal: controller.signal, cache: 'no-store' });
+                    if (res.ok) {
+                        const txt = await res.text();
+                        if (txt && !txt.trim().startsWith('<')) {
+                            fetchCache.set(url, txt);
+                            return txt;
+                        }
                     }
+                } catch (e) {
+                    // Continue to the fallback source.
+                } finally {
+                    if (timer) clearTimeout(timer);
                 }
-            } catch (e) {}
+            }
+            return null;
+        })();
+        fetchInFlight.set(url, requestPromise);
+        try {
+            return await requestPromise;
+        } finally {
+            fetchInFlight.delete(url);
         }
-
-        return null;
     }
 
     function getUniquePath(url) {
@@ -531,67 +542,96 @@
         return { targetId, queryKey };
     }
 
+    let playerLoadInProgress = false;
+    let recoveryInProgress = false;
+    let recoveryAttempts = 0;
+
     async function executePlayerLoad(channelData, activeCookie, isRetry = false) {
-        updateState("CONNECTING...", "connecting");
+        if (playerLoadInProgress || !channelData || !channelData.url) return false;
+        playerLoadInProgress = true;
+        updateState(isRetry ? "RECOVERING STREAM..." : "CONNECTING...", "connecting");
         activeStreamPayload = channelData;
         activeStreamCookie = activeCookie;
 
-        const playerConfig = { 
-            streaming: { lowLatencyMode: true, bufferingGoal: 2 },
-            abr: { enabled: true },
-            manifest: { retryParameters: { maxAttempts: 1 } },
-            drm: { retryParameters: { maxAttempts: 1 } }
+        const retryParameters = {
+            maxAttempts: 4, baseDelay: 500, backoffFactor: 2,
+            fuzzFactor: 0.5, timeout: 30000
         };
-        
+        const playerConfig = {
+            streaming: {
+                lowLatencyMode: false,
+                bufferingGoal: 20,
+                rebufferingGoal: 5,
+                bufferBehind: 30,
+                retryParameters: { ...retryParameters }
+            },
+            abr: { enabled: true, defaultBandwidthEstimate: 1200000 },
+            manifest: { retryParameters: { ...retryParameters } },
+            drm: { retryParameters: { ...retryParameters } }
+        };
         if (channelData.clearKeys && Object.keys(channelData.clearKeys).length > 0) {
             playerConfig.drm.clearKeys = channelData.clearKeys;
         }
-        
-        window.player.configure(playerConfig);
-        window.player.getNetworkingEngine().clearAllRequestFilters();
-        
-        window.player.getNetworkingEngine().registerRequestFilter((type, request) => {
-          request.headers['Referer'] = 'https://www.jiotv.com/';
-          request.headers['User-Agent'] = 'plaYtv/7.1.5 (Linux;Android 13) ExoPlayerLib/2.11.6';
-          
-          if (activeCookie && (type === shaka.net.NetworkingEngine.RequestType.MANIFEST || type === shaka.net.NetworkingEngine.RequestType.SEGMENT)) {
-            let cookieString = activeCookie.startsWith('__hdnea__=') ? activeCookie : '__hdnea__=' + activeCookie;
-            request.headers['Cookie'] = cookieString;
-            if (request.uris[0].includes('__hdnea__=')) {
-                request.uris[0] = request.uris[0].replace(/__hdnea__=[^&]*/, cookieString);
-            } else {
-                let separator = request.uris[0].includes('?') ? '&' : '?';
-                request.uris[0] += separator + cookieString;
-            }
-          }
-        });
-
-        let mimeType = 'application/dash+xml';
-        if (channelData.url.toLowerCase().includes('.m3u8')) mimeType = 'application/x-mpegurl';
 
         try {
-          if (!isRetry) video.muted = false;
-          const loadPromise = window.player.load(channelData.url, null, mimeType);
-          const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3500));
-          await Promise.race([loadPromise, timeoutPromise]);
-          try {
-            await video.play();
-          } catch (autoplayErr) {
-            video.muted = true;
-            await video.play();
-          }
-          
-          dockLockButtonNextToQuality();
-          resetIdleTimer();
-          updateState("PLAY", "play");
-          await sleep(600); 
-          centerStatusEl.style.opacity = '0';
-          
-          bgTrackerEl.style.display = 'none';
+            window.player.configure(playerConfig);
+            const networkingEngine = window.player.getNetworkingEngine();
+            networkingEngine.clearAllRequestFilters();
+            networkingEngine.registerRequestFilter((type, request) => {
+                request.headers['Referer'] = 'https://www.jiotv.com/';
+                request.headers['User-Agent'] = 'plaYtv/7.1.5 (Linux;Android 13) ExoPlayerLib/2.11.6';
+                if (activeCookie && (
+                    type === shaka.net.NetworkingEngine.RequestType.MANIFEST ||
+                    type === shaka.net.NetworkingEngine.RequestType.SEGMENT
+                )) {
+                    const cookieString = activeCookie.startsWith('__hdnea__=')
+                        ? activeCookie : '__hdnea__=' + activeCookie;
+                    if (request.uris[0].includes('__hdnea__=')) {
+                        request.uris[0] = request.uris[0].replace(/__hdnea__=[^&]*/, cookieString);
+                    } else {
+                        const separator = request.uris[0].includes('?') ? '&' : '?';
+                        request.uris[0] += separator + cookieString;
+                    }
+                }
+            });
 
-          return true; 
-        } catch (e) { 
-          return false; 
+            const mimeType = channelData.url.toLowerCase().includes('.m3u8')
+                ? 'application/x-mpegurl' : 'application/dash+xml';
+            if (!isRetry) video.muted = false;
+
+            let loadTimer = null;
+            try {
+                await Promise.race([
+                    window.player.load(channelData.url, null, mimeType),
+                    new Promise((_, reject) => {
+                        loadTimer = setTimeout(() => reject(new Error('STREAM_LOAD_TIMEOUT')), 25000);
+                    })
+                ]);
+            } finally {
+                if (loadTimer) clearTimeout(loadTimer);
+            }
+
+            try {
+                await video.play();
+            } catch (autoplayErr) {
+                video.muted = true;
+                await video.play();
+            }
+
+            dockLockButtonNextToQuality();
+            resetIdleTimer();
+            updateState("PLAY", "play");
+            await sleep(350);
+            centerStatusEl.style.opacity = '0';
+            bgTrackerEl.style.display = 'none';
+            return true;
+        } catch (e) {
+            if (e && e.message === 'STREAM_LOAD_TIMEOUT') {
+                try { await window.player.unload(); } catch (unloadError) {}
+            }
+            return false;
+        } finally {
+            playerLoadInProgress = false;
         }
     }
 
@@ -608,9 +648,18 @@
           dockLockButtonNextToQuality();
 
           window.player.addEventListener('error', async () => {
-              if (!activeStreamPayload) return;
-              await sleep(1200);
-              executePlayerLoad(activeStreamPayload, activeStreamCookie, true).catch(() => {});
+              if (!activeStreamPayload || playerLoadInProgress || recoveryInProgress) return;
+              if (recoveryAttempts >= 4) return;
+              recoveryInProgress = true;
+              const attempt = ++recoveryAttempts;
+              try {
+                  await sleep(Math.min(1200 * Math.pow(2, attempt - 1), 8000));
+                  if (!playerLoadInProgress && activeStreamPayload) {
+                      await executePlayerLoad(activeStreamPayload, activeStreamCookie, true);
+                  }
+              } finally {
+                  recoveryInProgress = false;
+              }
           });
 
           const preRoute = resolveRouteParams();
