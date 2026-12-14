@@ -22,24 +22,34 @@
       display:none!important; opacity:0!important; pointer-events:none!important;
     }
 
+    .shaka-controls-container {
+      transition: opacity 0.25s ease;
+    }
+
+    body.controls-idle:not(.screen-locked) .shaka-controls-container,
+    body.controls-idle:not(.screen-locked) .shaka-scrim-container {
+      opacity:0!important; pointer-events:none!important;
+    }
+
     #touch-lock-btn {
       display:none;
-      position:fixed; bottom:16px; right:16px; z-index:100001;
-      background:rgba(15,15,15,0.55); color:rgba(255,255,255,0.85);
-      border:1px solid rgba(255,255,255,0.18); border-radius:20px;
-      padding:6px 12px; font-size:11px; font-weight:600; letter-spacing:0.4px;
-      cursor:pointer; opacity:0.55; transition:opacity 0.2s ease, background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+      align-items:center; justify-content:center;
+      height:26px; padding:0 9px; margin:0 4px 0 2px;
+      background:rgba(255,255,255,0.12); color:rgba(255,255,255,0.9);
+      border:1px solid rgba(255,255,255,0.22); border-radius:4px;
+      font-size:11px; font-weight:600; letter-spacing:0.3px; line-height:1;
+      cursor:pointer; vertical-align:middle;
       -webkit-tap-highlight-color:transparent;
     }
 
     @media (orientation: landscape) {
       #touch-lock-btn {
-        display:inline-flex; align-items:center; gap:5px;
+        display:inline-flex;
       }
     }
 
     #touch-lock-btn:hover {
-      opacity:0.9;
+      background:rgba(255,255,255,0.22); color:#fff;
     }
 
     #touch-lock-overlay {
@@ -58,14 +68,13 @@
 
     body.screen-locked #touch-lock-btn {
       display:inline-flex!important;
-      opacity:0.85;
-      background:rgba(220,38,38,0.78);
-      color:#fff;
-      border-color:rgba(255,255,255,0.35);
+      position:fixed; bottom:16px; right:16px; z-index:100001;
+      height:30px; padding:0 12px; margin:0; border-radius:20px;
+      background:rgba(220,38,38,0.82); color:#fff;
+      border-color:rgba(255,255,255,0.35); opacity:0.88;
     }
   </style>
- <script src="/assets/js/ga4-domain-tracking.js" defer></script>
-</head>
+ </head>
  <body>
 
   <div class="shaka-video-container" data-shaka-player id="pc">
@@ -96,15 +105,56 @@
     const container = document.getElementById('pc');
 
     let isTouchLocked = false;
+    let idleTimer = null;
+    let activeStreamPayload = null;
+    let activeStreamCookie = null;
     let trackLine1 = "CASE: WAITING";
     let trackLine2 = "KEYS: WAITING";
     let trackLine3 = "COOKIES: WAITING";
+
+    function dockLockButtonNextToQuality() {
+        const controlsBar = container.querySelector('.shaka-controls-container .shaka-bottom-controls');
+        if (!controlsBar || !lockBtn) return;
+        const qualityBtn = controlsBar.querySelector('.shaka-overflow-menu-button, .shaka-resolution-button, [aria-label*="quality" i], [aria-label*="resolution" i]');
+        if (qualityBtn && qualityBtn.parentNode) {
+            qualityBtn.insertAdjacentElement('afterend', lockBtn);
+        } else {
+            controlsBar.appendChild(lockBtn);
+        }
+    }
+
+    function resetIdleTimer() {
+        document.body.classList.remove('controls-idle');
+        if (idleTimer) clearTimeout(idleTimer);
+        if (!isTouchLocked && !video.paused) {
+            idleTimer = setTimeout(() => {
+                if (!isTouchLocked && !video.paused) {
+                    document.body.classList.add('controls-idle');
+                }
+            }, 3500);
+        }
+    }
+
+    ['pointermove', 'pointerdown', 'touchstart', 'mousemove'].forEach(evt => {
+        document.addEventListener(evt, resetIdleTimer, { passive: true });
+    });
+    video.addEventListener('play', resetIdleTimer);
+    video.addEventListener('pause', () => {
+        document.body.classList.remove('controls-idle');
+        if (idleTimer) clearTimeout(idleTimer);
+    });
 
     function setTouchLock(locked) {
         isTouchLocked = locked;
         document.body.classList.toggle('screen-locked', locked);
         lockBtn.setAttribute('aria-pressed', locked ? 'true' : 'false');
         lockBtn.textContent = locked ? 'Unlock' : 'Lock';
+        if (!locked) {
+            dockLockButtonNextToQuality();
+            resetIdleTimer();
+        } else if (idleTimer) {
+            clearTimeout(idleTimer);
+        }
     }
 
     lockBtn.addEventListener('click', (e) => {
@@ -445,8 +495,11 @@
         return { targetId, queryKey };
     }
 
-    async function executePlayerLoad(channelData, activeCookie) {
+    async function executePlayerLoad(channelData, activeCookie, isRetry = false) {
         updateState("CONNECTING...", "connecting");
+        activeStreamPayload = channelData;
+        activeStreamCookie = activeCookie;
+
         const playerConfig = { 
             streaming: { lowLatencyMode: true, bufferingGoal: 2 },
             abr: { enabled: true },
@@ -481,7 +534,7 @@
         if (channelData.url.toLowerCase().includes('.m3u8')) mimeType = 'application/x-mpegurl';
 
         try {
-          video.muted = false;
+          if (!isRetry) video.muted = false;
           const loadPromise = window.player.load(channelData.url, null, mimeType);
           const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3500));
           await Promise.race([loadPromise, timeoutPromise]);
@@ -492,6 +545,8 @@
             await video.play();
           }
           
+          dockLockButtonNextToQuality();
+          resetIdleTimer();
           updateState("PLAY", "play");
           await sleep(600); 
           centerStatusEl.style.opacity = '0';
@@ -513,6 +568,13 @@
               controlPanelElements: ['play_pause', 'mute', 'time_and_duration', 'spacer', 'quality', 'fullscreen'],
               seekBarColors: { base: "#9c9a9a", buffered: "#c90000", played: "#00ab17" },
               autoHide: false 
+          });
+          dockLockButtonNextToQuality();
+
+          window.player.addEventListener('error', async () => {
+              if (!activeStreamPayload) return;
+              await sleep(1200);
+              executePlayerLoad(activeStreamPayload, activeStreamCookie, true).catch(() => {});
           });
 
           const preRoute = resolveRouteParams();
