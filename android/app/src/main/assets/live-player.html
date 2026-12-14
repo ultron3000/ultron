@@ -311,6 +311,7 @@
           <button id="playPauseBtn" class="btn">▶<span>Play</span></button>
           <button id="nextBtn" class="btn"><span>Next</span>›</button>
           <button id="fullscreenBtn" class="btn">⛶</button>
+          <button id="pipBtn" class="btn" title="Picture in Picture" aria-label="Picture in Picture">▣</button>
           <button id="muteBtn" class="btn">🔊</button>
           <button id="closeBtn" class="btn !bg-red-600/20 !border-red-500/40 hover:!bg-red-600 text-white">×</button>
         </div>
@@ -329,6 +330,7 @@ const playbackModal = document.getElementById('playbackModal');
     const nextBtn = document.getElementById('nextBtn');
     const playPauseBtn = document.getElementById('playPauseBtn');
     const fullscreenBtn = document.getElementById('fullscreenBtn');
+    const pipBtn = document.getElementById('pipBtn');
     const muteBtn = document.getElementById('muteBtn');
 
     let currentHls = null;
@@ -653,6 +655,19 @@ const playbackModal = document.getElementById('playbackModal');
       else document.exitFullscreen();
     }
 
+    function requestPictureInPicture() {
+      // Native Android PiP works for the active WebView player, including provider iframes.
+      if (window.CloudTvNative && typeof window.CloudTvNative.enterPictureInPicture === 'function') {
+        window.CloudTvNative.enterPictureInPicture();
+        return;
+      }
+      // Keep browser PiP available when this page is opened outside the Android app.
+      const v = document.getElementById(modalVideoId);
+      if (v && document.pictureInPictureEnabled && typeof v.requestPictureInPicture === 'function') {
+        v.requestPictureInPicture().catch(() => {});
+      }
+    }
+
     function toggleMute() {
       const v = document.getElementById(modalVideoId);
       if (!v) return;
@@ -674,6 +689,7 @@ const playbackModal = document.getElementById('playbackModal');
     nextBtn.addEventListener('click', playNext);
     prevBtn.addEventListener('click', playPrev);
     fullscreenBtn.addEventListener('click', toggleFullscreen);
+    pipBtn.addEventListener('click', requestPictureInPicture);
     muteBtn.addEventListener('click', toggleMute);
     document.getElementById('closeBtn').addEventListener('click', closeModalHandler);
     document.getElementById('topCloseBtn').addEventListener('click', closeModalHandler);
