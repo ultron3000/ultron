@@ -22,14 +22,46 @@
       display:none!important; opacity:0!important; pointer-events:none!important;
     }
 
-    #screen-lock-btn {
-      position:absolute; top:12px; right:12px; z-index:99999;
-      background:rgba(15,15,15,0.72); color:#fff; border:1px solid rgba(255,255,255,0.22);
-      border-radius:6px; padding:6px 10px; font-size:12px; font-weight:600;
-      cursor:pointer; opacity:0.65; transition:opacity 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+    #touch-lock-btn {
+      display:none;
+      position:fixed; bottom:16px; right:16px; z-index:100001;
+      background:rgba(15,15,15,0.55); color:rgba(255,255,255,0.85);
+      border:1px solid rgba(255,255,255,0.18); border-radius:20px;
+      padding:6px 12px; font-size:11px; font-weight:600; letter-spacing:0.4px;
+      cursor:pointer; opacity:0.55; transition:opacity 0.2s ease, background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+      -webkit-tap-highlight-color:transparent;
     }
-    #screen-lock-btn:hover, #screen-lock-btn.locked {
-      opacity:1; background:rgba(0,171,23,0.85); border-color:#00C851;
+
+    @media (orientation: landscape) {
+      #touch-lock-btn {
+        display:inline-flex; align-items:center; gap:5px;
+      }
+    }
+
+    #touch-lock-btn:hover {
+      opacity:0.9;
+    }
+
+    #touch-lock-overlay {
+      display:none; position:fixed; inset:0; z-index:100000;
+      background:transparent; touch-action:none;
+    }
+
+    body.screen-locked #touch-lock-overlay {
+      display:block;
+    }
+
+    body.screen-locked .shaka-controls-container,
+    body.screen-locked .shaka-scrim-container {
+      opacity:0!important; pointer-events:none!important;
+    }
+
+    body.screen-locked #touch-lock-btn {
+      display:inline-flex!important;
+      opacity:0.85;
+      background:rgba(220,38,38,0.78);
+      color:#fff;
+      border-color:rgba(255,255,255,0.35);
     }
   </style>
  </head>
@@ -38,9 +70,11 @@
   <div class="shaka-video-container" data-shaka-player id="pc">
    <div id="bg-tracker"></div>
    <div id="main-center-status"></div>
-   <button id="screen-lock-btn" type="button" aria-label="Toggle Screen Lock">Lock Screen</button>
    <video id="v" autoplay playsinline preload="metadata"></video>
   </div>
+
+  <div id="touch-lock-overlay"></div>
+  <button id="touch-lock-btn" type="button" aria-pressed="false">Lock</button>
 
   <script>
     const MASTER_JSON_URL = "https://raw.githubusercontent.com/Tvwap/links/refs/heads/main/Tv4wap"; 
@@ -55,63 +89,41 @@
 
     const centerStatusEl = document.getElementById('main-center-status');
     const bgTrackerEl = document.getElementById('bg-tracker');
-    const lockBtn = document.getElementById('screen-lock-btn');
+    const lockOverlay = document.getElementById('touch-lock-overlay');
+    const lockBtn = document.getElementById('touch-lock-btn');
     const video = document.getElementById('v');
     const container = document.getElementById('pc');
 
-    let isScreenLocked = false;
+    let isTouchLocked = false;
     let trackLine1 = "CASE: WAITING";
     let trackLine2 = "KEYS: WAITING";
     let trackLine3 = "COOKIES: WAITING";
+
+    function setTouchLock(locked) {
+        isTouchLocked = locked;
+        document.body.classList.toggle('screen-locked', locked);
+        lockBtn.setAttribute('aria-pressed', locked ? 'true' : 'false');
+        lockBtn.textContent = locked ? 'Unlock' : 'Lock';
+    }
+
+    lockBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setTouchLock(!isTouchLocked);
+    });
+
+    ['pointerdown', 'pointerup', 'pointermove', 'touchstart', 'touchmove', 'touchend', 'click', 'dblclick', 'contextmenu'].forEach(evtName => {
+        lockOverlay.addEventListener(evtName, (e) => {
+            if (!isTouchLocked) return;
+            e.preventDefault();
+            e.stopPropagation();
+        }, { passive: false, capture: true });
+    });
 
     function showThreeLines() { 
         bgTrackerEl.innerHTML = `${trackLine1}<br>${trackLine2}<br>${trackLine3}`; 
     }
     const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-
-    async function lockLandscape() {
-        try {
-            if (screen.orientation && typeof screen.orientation.lock === 'function') {
-                await screen.orientation.lock('landscape');
-                isScreenLocked = true;
-                lockBtn.classList.add('locked');
-                lockBtn.textContent = 'Unlocked / Locked';
-            }
-        } catch (e) {}
-    }
-
-    async function unlockOrientation() {
-        try {
-            if (screen.orientation && typeof screen.orientation.unlock === 'function') {
-                screen.orientation.unlock();
-            }
-        } catch (e) {}
-        isScreenLocked = false;
-        lockBtn.classList.remove('locked');
-        lockBtn.textContent = 'Lock Screen';
-    }
-
-    lockBtn.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        if (!isScreenLocked) {
-            try {
-                if (!document.fullscreenElement && container.requestFullscreen) {
-                    await container.requestFullscreen().catch(() => {});
-                }
-            } catch (err) {}
-            await lockLandscape();
-        } else {
-            await unlockOrientation();
-        }
-    });
-
-    document.addEventListener('fullscreenchange', () => {
-        if (document.fullscreenElement) {
-            lockLandscape();
-        } else if (isScreenLocked) {
-            unlockOrientation();
-        }
-    });
 
     function updateState(centerMsg, statusType) {
         if (centerMsg) {
@@ -725,4 +737,3 @@
   </script>
  </body>
 </html>
-```[cite: 3, 4]
