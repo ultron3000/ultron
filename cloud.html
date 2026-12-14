@@ -57,6 +57,10 @@
     /* Compact Cloud TV mark and lock control in the native bottom control row. */
     #cloudtv-control-logo{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:30px;height:28px;margin:0 2px;vertical-align:middle;pointer-events:auto;cursor:pointer;text-decoration:none;}
     #cloudtv-control-logo img{display:block;width:26px;height:23px;max-width:26px;object-fit:contain;}
+    #cloudtv-pip-btn{display:none;align-items:center;justify-content:center;flex:0 0 auto;width:34px;height:30px;padding:0;margin:0 5px;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.92);border:1px solid rgba(255,255,255,0.22);border-radius:4px;cursor:pointer;vertical-align:middle;-webkit-tap-highlight-color:transparent;}
+    #cloudtv-pip-btn svg{display:block;width:19px;height:19px;}
+    #cloudtv-pip-btn:hover{background:rgba(255,255,255,0.22);color:#fff;}
+    #cloudtv-pip-btn[aria-pressed="true"]{background:rgba(255,255,255,0.24);}
 
     #touch-lock-btn:hover {
       background:rgba(255,255,255,0.22); color:#fff;
@@ -216,14 +220,57 @@
         const liveTimer = controlsBar.querySelector('.shaka-current-time, .shaka-live-status, .shaka-time-container, [class*="live"][class*="timer"], [class*="network"][class*="timer"]');
         if (liveTimer) liveTimer.insertAdjacentElement('afterend', logo);
 
-        // Preserve the existing resolution, lock, and fullscreen order.
-        qualityBtn.insertAdjacentElement('afterend', lockBtn);
+        // Add Picture-in-Picture directly between Resolution and Screen Lock.
+        let pipBtn = controlsBar.querySelector('#cloudtv-pip-btn');
+        if (document.pictureInPictureEnabled && video && typeof video.requestPictureInPicture === 'function') {
+            if (!pipBtn) {
+                pipBtn = document.createElement('button');
+                pipBtn.id = 'cloudtv-pip-btn';
+                pipBtn.type = 'button';
+                pipBtn.className = 'cloudtv-pip-btn';
+                pipBtn.setAttribute('aria-label', 'Picture in picture');
+                pipBtn.title = 'Picture in picture';
+                pipBtn.innerHTML = '<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg>';
+                pipBtn.addEventListener('click', async (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    try {
+                        if (document.pictureInPictureElement === video) {
+                            await document.exitPictureInPicture();
+                        } else {
+                            await video.requestPictureInPicture();
+                        }
+                    } catch (_) {
+                        showLockToast('Picture-in-picture is unavailable for this video');
+                    }
+                });
+                video.addEventListener('enterpictureinpicture', () => {
+                    pipBtn.setAttribute('aria-pressed', 'true');
+                    pipBtn.title = 'Exit picture in picture';
+                });
+                video.addEventListener('leavepictureinpicture', () => {
+                    pipBtn.setAttribute('aria-pressed', 'false');
+                    pipBtn.title = 'Picture in picture';
+                });
+            }
+            pipBtn.style.display = 'inline-flex';
+            qualityBtn.insertAdjacentElement('afterend', pipBtn);
+        } else if (pipBtn) {
+            pipBtn.remove();
+        }
+
+        // Preserve the requested Resolution, PiP, Lock, Fullscreen order.
+        if (pipBtn && pipBtn.isConnected) {
+            pipBtn.insertAdjacentElement('afterend', lockBtn);
+        } else {
+            qualityBtn.insertAdjacentElement('afterend', lockBtn);
+        }
         lockBtn.insertAdjacentElement('afterend', fullscreenBtn);
 
         const obsoleteGroup = controlsBar.querySelector('#cloudtv-right-controls');
         if (obsoleteGroup && !obsoleteGroup.contains(logo) &&
-            !obsoleteGroup.contains(qualityBtn) && !obsoleteGroup.contains(lockBtn) &&
-            !obsoleteGroup.contains(fullscreenBtn)) obsoleteGroup.remove();
+            !obsoleteGroup.contains(qualityBtn) && !obsoleteGroup.contains(pipBtn) &&
+            !obsoleteGroup.contains(lockBtn) && !obsoleteGroup.contains(fullscreenBtn)) obsoleteGroup.remove();
     }
 
     function showLockToast(message) {
