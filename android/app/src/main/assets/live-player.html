@@ -269,6 +269,49 @@
     .mt-1 { margin-top: 0.25rem; }
     #closeBtn { background: rgba(220,38,38,.18); border-color: rgba(239,68,68,.45); }
     #closeBtn:hover { background: #dc2626; color: #fff; }
+    /* Native Android PiP must contain only the live video surface, not the
+       full modal page, title bar, channel controls or playback ad slot. */
+    html.cloudtv-native-pip, body.cloudtv-native-pip {
+      width:100%!important;height:100%!important;min-height:0!important;
+      margin:0!important;padding:0!important;overflow:hidden!important;background:#000!important;
+    }
+    body.cloudtv-native-pip #playbackModal.active {
+      position:fixed!important;inset:0!important;display:flex!important;
+      align-items:stretch!important;justify-content:stretch!important;
+      width:100vw!important;height:100vh!important;padding:0!important;
+      margin:0!important;background:#000!important;
+    }
+    body.cloudtv-native-pip .modal-card {
+      position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;
+      max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;
+      border:0!important;border-radius:0!important;box-shadow:none!important;background:#000!important;
+      overflow:hidden!important;
+    }
+    body.cloudtv-native-pip .player-topbar,
+    body.cloudtv-native-pip .player-meta,
+    body.cloudtv-native-pip #cloudtv-playback-ad,
+    body.cloudtv-native-pip #topCloseBtn {
+      display:none!important;visibility:hidden!important;
+    }
+    body.cloudtv-native-pip .player-wrapper {
+      position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;
+      min-height:0!important;max-width:none!important;max-height:none!important;
+      flex:none!important;padding:0!important;margin:0!important;background:#000!important;
+      aspect-ratio:auto!important;overflow:hidden!important;
+    }
+    body.cloudtv-native-pip .player-wrapper video,
+    body.cloudtv-native-pip .player-wrapper iframe,
+    body.cloudtv-native-pip .player-wrapper .shaka-video-container,
+    body.cloudtv-native-pip .player-wrapper .shaka-video-container video {
+      position:absolute!important;inset:0!important;width:100%!important;height:100%!important;
+      max-width:none!important;max-height:none!important;object-fit:contain!important;
+      background:#000!important;
+    }
+    body.cloudtv-native-pip .player-wrapper .shaka-controls-container,
+    body.cloudtv-native-pip .player-wrapper .shaka-scrim-container {
+      display:none!important;opacity:0!important;pointer-events:none!important;
+    }
+
     video:fullscreen, video:-webkit-full-screen {
       object-fit: contain !important;
       background-color: black;
@@ -656,8 +699,11 @@ const playbackModal = document.getElementById('playbackModal');
     }
 
     function requestPictureInPicture() {
-      // Native Android PiP works for the active WebView player, including provider iframes.
+      // Prepare a video-only surface before Android snapshots/resizes this Activity.
+      // This keeps the PiP window aligned to the playing channel rather than the page.
       if (window.CloudTvNative && typeof window.CloudTvNative.enterPictureInPicture === 'function') {
+        document.documentElement.classList.add('cloudtv-native-pip');
+        document.body.classList.add('cloudtv-native-pip');
         window.CloudTvNative.enterPictureInPicture();
         return;
       }
