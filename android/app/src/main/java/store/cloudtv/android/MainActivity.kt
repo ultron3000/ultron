@@ -246,11 +246,30 @@ class MainActivity:ComponentActivity(){
 
  private fun requestNativePictureInPicture() {
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || isFinishing || isDestroyed) return
-  val params = android.app.PictureInPictureParams.Builder()
-   .setAspectRatio(android.util.Rational(16, 9))
-   .build()
-  runCatching { enterPictureInPictureMode(params) }
-   .onFailure { android.util.Log.w("CloudTVPlayer", "Native PiP request failed", it) }
+  val player = activePlayerWebView?.takeIf { it.isAttachedToWindow } ?: return
+  // Prepare the actual Android player WebView before the Activity enters PiP.
+  // This is deliberately done natively rather than relying only on the page's button handler.
+  val prepareScript = """(function(){
+   document.documentElement.classList.add('cloudtv-native-pip');
+   document.body.classList.add('cloudtv-native-pip');
+   var style=document.getElementById('cloudtv-native-pip-app-style');
+   if(!style){style=document.createElement('style');style.id='cloudtv-native-pip-app-style';document.head.appendChild(style);}
+   style.textContent='html,body{width:100%!important;height:100%!important;margin:0!important;padding:0!important;overflow:hidden!important;background:#000!important}#playbackModal{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;padding:0!important;margin:0!important;display:flex!important;align-items:stretch!important;justify-content:stretch!important;background:#000!important}#playbackModal .modal-card{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;overflow:hidden!important;background:#000!important}.player-topbar,.player-meta,#cloudtv-playback-ad,#topCloseBtn{display:none!important;visibility:hidden!important}#playerWrapper{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;aspect-ratio:auto!important;overflow:hidden!important;background:#000!important}#playerWrapper video,#playerWrapper iframe,#playerWrapper .shaka-video-container{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:contain!important;background:#000!important}';
+   return true;
+  })()"""
+  player.post {
+   player.evaluateJavascript(prepareScript) {
+    if (isFinishing || isDestroyed || !player.isAttachedToWindow) return@evaluateJavascript
+    val sourceRect = android.graphics.Rect()
+    val hasSourceRect = player.getGlobalVisibleRect(sourceRect) && sourceRect.width() > 0 && sourceRect.height() > 0
+    val builder = android.app.PictureInPictureParams.Builder()
+     .setAspectRatio(android.util.Rational(16, 9))
+    if (hasSourceRect) builder.setSourceRectHint(sourceRect)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) builder.setSeamlessResizeEnabled(true)
+    runCatching { enterPictureInPictureMode(builder.build()) }
+     .onFailure { android.util.Log.w("CloudTVPlayer", "Native PiP request failed", it) }
+   }
+  }
  }
 
  override fun onPictureInPictureModeChanged(isInPictureInPictureMode:Boolean,newConfig:android.content.res.Configuration) {
@@ -258,7 +277,7 @@ class MainActivity:ComponentActivity(){
   if(!isInPictureInPictureMode){
    activePlayerWebView?.post {
     activePlayerWebView?.evaluateJavascript(
-     "document.documentElement.classList.remove('cloudtv-native-pip');document.body.classList.remove('cloudtv-native-pip');",
+     "document.documentElement.classList.remove('cloudtv-native-pip');document.body.classList.remove('cloudtv-native-pip');document.getElementById('cloudtv-native-pip-app-style')?.remove();",
      null
     )
    }
