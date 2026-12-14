@@ -221,6 +221,7 @@ class MainActivity:ComponentActivity(){
  private var appLaunchStartedAt=0L
  private var customPlayerView:View?=null
  private var customPlayerCallback:WebChromeClient.CustomViewCallback?=null
+ @Volatile private var pendingPictureInPictureFromVideo=false
  private var activePlayerWebView:WebView?=null
  private var previousSystemUiVisibility=0
  private var previousRequestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -244,11 +245,21 @@ class MainActivity:ComponentActivity(){
   }
  }
 
+ private fun enterNativePictureInPicture(sourceView:View?) {
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || isFinishing || isDestroyed) return
+  val sourceRect=android.graphics.Rect()
+  val hasSourceRect=sourceView?.isAttachedToWindow==true&&sourceView.getGlobalVisibleRect(sourceRect)&&sourceRect.width()>0&&sourceRect.height()>0
+  val builder=android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(16,9))
+  if(hasSourceRect)builder.setSourceRectHint(sourceRect)
+  if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.S)builder.setSeamlessResizeEnabled(true)
+  runCatching{enterPictureInPictureMode(builder.build())}
+   .onFailure{android.util.Log.w("CloudTVPlayer","Native PiP request failed",it)}
+ }
+
  private fun requestNativePictureInPicture() {
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || isFinishing || isDestroyed) return
   val player = activePlayerWebView?.takeIf { it.isAttachedToWindow } ?: return
-  // Prepare the actual Android player WebView before the Activity enters PiP.
-  // This is deliberately done natively rather than relying only on the page's button handler.
+  // Fallback for providers that cannot expose an Android fullscreen video surface.
   val prepareScript = """(function(){
    document.documentElement.classList.add('cloudtv-native-pip');
    document.body.classList.add('cloudtv-native-pip');
@@ -260,14 +271,7 @@ class MainActivity:ComponentActivity(){
   player.post {
    player.evaluateJavascript(prepareScript) {
     if (isFinishing || isDestroyed || !player.isAttachedToWindow) return@evaluateJavascript
-    val sourceRect = android.graphics.Rect()
-    val hasSourceRect = player.getGlobalVisibleRect(sourceRect) && sourceRect.width() > 0 && sourceRect.height() > 0
-    val builder = android.app.PictureInPictureParams.Builder()
-     .setAspectRatio(android.util.Rational(16, 9))
-    if (hasSourceRect) builder.setSourceRectHint(sourceRect)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) builder.setSeamlessResizeEnabled(true)
-    runCatching { enterPictureInPictureMode(builder.build()) }
-     .onFailure { android.util.Log.w("CloudTVPlayer", "Native PiP request failed", it) }
+    enterNativePictureInPicture(player)
    }
   }
  }
@@ -1454,6 +1458,21 @@ body{display:flex;align-items:center;justify-content:center}
     addJavascriptInterface(object{
      @JavascriptInterface fun closePlayer(){runOnUiThread{close()}}
      @JavascriptInterface fun enterPictureInPicture(){runOnUiThread{requestNativePictureInPicture()}}
+     @JavascriptInterface fun preparePictureInPicture(){
+      pendingPictureInPictureFromVideo=true
+      runOnUiThread{
+       window.decorView.postDelayed({
+        if(pendingPictureInPictureFromVideo&&customPlayerView==null){
+         pendingPictureInPictureFromVideo=false
+         requestNativePictureInPicture()
+        }
+       },1200)
+      }
+     }
+     @JavascriptInterface fun cancelPictureInPicturePreparation(){
+      pendingPictureInPictureFromVideo=false
+      runOnUiThread{requestNativePictureInPicture()}
+     }
     },"CloudTvNative")
     val providerMainWebView=this
     webViewClient=object:WebViewClient(){
@@ -1595,6 +1614,11 @@ body{display:flex;align-items:center;justify-content:center}
       requestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
       (window.decorView as? ViewGroup)?.addView(view,ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
       window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+      // Promote the actual HTML video into Android's fullscreen surface before PiP.
+      if(pendingPictureInPictureFromVideo){
+       pendingPictureInPictureFromVideo=false
+       window.decorView.post{enterNativePictureInPicture(customPlayerView?:view)}
+      }
      }
      override fun onHideCustomView(){
       (customPlayerView?.parent as? ViewGroup)?.removeView(customPlayerView)
