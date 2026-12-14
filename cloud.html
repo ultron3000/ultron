@@ -157,16 +157,20 @@
         const qualityBtn = controlsBar.querySelector('.shaka-resolution-button, [aria-label*="quality" i], [aria-label*="resolution" i]');
         const fullscreenBtn = controlsBar.querySelector('.shaka-fullscreen-button, [aria-label*="fullscreen" i], [aria-label*="full screen" i]');
 
-        // Exact requested order: fullscreen → lock → Cloud TV mark → resolution.
-        if (fullscreenBtn && fullscreenBtn.parentNode === controlsBar) {
-            fullscreenBtn.insertAdjacentElement('afterend', lockBtn);
-            lockBtn.insertAdjacentElement('afterend', logo);
-            if (qualityBtn && qualityBtn !== fullscreenBtn) logo.insertAdjacentElement('afterend', qualityBtn);
-        } else if (qualityBtn && qualityBtn.parentNode === controlsBar) {
-            qualityBtn.insertAdjacentElement('beforebegin', logo);
-            logo.insertAdjacentElement('beforebegin', lockBtn);
+        // Keep all four controls in the native bottom row, ordered left-to-right:
+        // Cloud TV logo → Resolution → Lock → Fullscreen (fullscreen remains rightmost).
+        if (qualityBtn && qualityBtn.parentNode === controlsBar) {
+            controlsBar.insertBefore(logo, qualityBtn);
+            if (fullscreenBtn && fullscreenBtn.parentNode === controlsBar) {
+                controlsBar.insertBefore(lockBtn, fullscreenBtn);
+            } else {
+                qualityBtn.insertAdjacentElement('afterend', lockBtn);
+            }
+        } else if (fullscreenBtn && fullscreenBtn.parentNode === controlsBar) {
+            controlsBar.insertBefore(logo, fullscreenBtn);
+            controlsBar.insertBefore(lockBtn, fullscreenBtn);
         } else {
-            controlsBar.append(lockBtn, logo);
+            controlsBar.append(logo, lockBtn);
         }
     }
 
