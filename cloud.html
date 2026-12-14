@@ -91,12 +91,19 @@
       display:block; opacity:0.92;
     }
     
-    /* Compact Cloud TV mark lives inside Shaka's own control row, so it
-       follows the native controls' auto-hide behaviour on every screen size. */
-    #cloudtv-control-logo{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;height:28px;min-width:34px;margin:0 3px;padding:0 5px;vertical-align:middle;opacity:.92;pointer-events:none}
-    #cloudtv-control-logo img{display:block;width:31px;height:25px;max-width:31px;object-fit:contain;filter:drop-shadow(0 1px 4px rgba(0,0,0,.45))}
-    #touch-lock-btn{display:inline-flex;align-items:center;justify-content:center;height:26px;padding:0 9px;margin:0 4px 0 2px;background:rgba(255,255,255,.12);color:rgba(255,255,255,.92);border:1px solid rgba(255,255,255,.22);border-radius:4px;font-size:11px;font-weight:600;letter-spacing:.3px;line-height:1;cursor:pointer;vertical-align:middle;white-space:nowrap;-webkit-tap-highlight-color:transparent}
-    #touch-lock-btn:hover{background:rgba(255,255,255,.22);color:#fff}
+    /* Small logo sits in Shaka's control row and hides with the native controls. */
+    #cloudtv-control-logo{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:30px;height:28px;margin:0 2px;vertical-align:middle;pointer-events:none;}
+    #cloudtv-control-logo img{display:block;width:26px;height:23px;max-width:26px;object-fit:contain;}
+
+    /* Cloud TV live HUD: lightweight overlays, responsive on phones and desktops. */
+    #cloudtv-brand{position:fixed;top:16px;left:16px;z-index:20;display:flex;align-items:center;gap:9px;padding:9px 13px;border:1px solid rgba(255,255,255,.16);border-radius:14px;background:rgba(7,12,22,.58);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:#fff;pointer-events:none;box-shadow:0 8px 30px rgba(0,0,0,.22)}
+    #cloudtv-brand-mark{width:25px;height:25px;border-radius:8px;display:grid;place-items:center;background:linear-gradient(135deg,#39d5ff,#5265ff);font-size:13px;font-weight:900;color:#06101b}
+    #cloudtv-brand strong{font-size:11px;letter-spacing:1.7px;font-weight:800}
+    #cloudtv-brand small{display:block;margin-top:2px;color:rgba(255,255,255,.58);font-size:8px;letter-spacing:1.2px}
+    #cloudtv-player-state{position:fixed;top:18px;right:16px;z-index:20;display:flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid rgba(255,255,255,.14);border-radius:999px;background:rgba(7,12,22,.58);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:#dce8f7;font-size:10px;font-weight:700;letter-spacing:1px;pointer-events:none}
+    #cloudtv-player-state .state-dot{width:7px;height:7px;border-radius:50%;background:#f5b942;box-shadow:0 0 12px currentColor}
+    #cloudtv-player-state.playing .state-dot{background:#35e59b;color:#35e59b}
+    #cloudtv-player-state.error .state-dot{background:#ff5d68;color:#ff5d68}
     #cloudtv-playback-ad{display:none;position:fixed;z-index:25;left:50%;bottom:clamp(66px,9vh,104px);transform:translateX(-50%);width:min(92vw,430px);max-height:104px;min-height:50px;overflow:hidden;padding:7px;border:1px solid rgba(255,255,255,.15);border-radius:13px;background:rgba(9,14,25,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 12px 36px rgba(0,0,0,.4)}
     #cloudtv-playback-ad.active{display:block}
     #cloudtv-playback-ad iframe{max-width:100%;max-height:88px}
@@ -111,6 +118,8 @@
    <div id="bg-tracker"></div>
    <div id="main-center-status"></div>
    <video id="v" autoplay playsinline webkit-playsinline preload="auto"></video>
+   <div id="cloudtv-brand" aria-hidden="true"><span id="cloudtv-brand-mark">C</span><span><strong>CLOUD TV</strong><small>LIVE STREAMING</small></span></div>
+   <div id="cloudtv-player-state" aria-live="polite"><span class="state-dot"></span><span id="cloudtv-player-state-text">CONNECTING</span></div>
   </div>
 
   <div id="cloudtv-playback-ad" aria-label="Advertisement"></div>
@@ -137,6 +146,8 @@
     const lockBtn = document.getElementById('touch-lock-btn');
     const video = document.getElementById('v');
     const container = document.getElementById('pc');
+    const playerStateEl = document.getElementById('cloudtv-player-state');
+    const playerStateTextEl = document.getElementById('cloudtv-player-state-text');
 
     let isTouchLocked = false;
     let idleTimer = null;
@@ -190,6 +201,18 @@
         document.addEventListener(evt, resetIdleTimer, { passive: true });
     });
     video.addEventListener('play', resetIdleTimer);
+    video.addEventListener('playing', () => {
+        if (playerStateTextEl) playerStateTextEl.textContent = 'LIVE';
+        if (playerStateEl) { playerStateEl.classList.add('playing'); playerStateEl.classList.remove('error'); }
+    });
+    video.addEventListener('waiting', () => {
+        if (!video.paused && playerStateTextEl) playerStateTextEl.textContent = 'BUFFERING';
+        if (playerStateEl) playerStateEl.classList.remove('playing');
+    });
+    video.addEventListener('stalled', () => {
+        if (!video.paused && playerStateTextEl) playerStateTextEl.textContent = 'RECONNECTING';
+        if (playerStateEl) playerStateEl.classList.remove('playing');
+    });
     video.addEventListener('pause', () => {
         document.body.classList.remove('controls-idle');
         if (idleTimer) clearTimeout(idleTimer);
@@ -719,7 +742,7 @@
           ui.configure({
               controlPanelElements: ['play_pause', 'mute', 'time_and_duration', 'spacer', 'quality', 'fullscreen'],
               seekBarColors: { base: "#9c9a9a", buffered: "#c90000", played: "#00ab17" },
-              autoHide: true 
+              autoHide: false 
           });
           dockLockButtonNextToQuality();
 
