@@ -221,6 +221,7 @@ class MainActivity:ComponentActivity(){
  private var appLaunchStartedAt=0L
  private var customPlayerView:View?=null
  private var customPlayerCallback:WebChromeClient.CustomViewCallback?=null
+ private var activePlayerWebView:WebView?=null
  private var previousSystemUiVisibility=0
  private var previousRequestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
  private var pendingNotificationContentId:String?=null
@@ -250,6 +251,18 @@ class MainActivity:ComponentActivity(){
    .build()
   runCatching { enterPictureInPictureMode(params) }
    .onFailure { android.util.Log.w("CloudTVPlayer", "Native PiP request failed", it) }
+ }
+
+ override fun onPictureInPictureModeChanged(isInPictureInPictureMode:Boolean,newConfig:android.content.res.Configuration) {
+  super.onPictureInPictureModeChanged(isInPictureInPictureMode,newConfig)
+  if(!isInPictureInPictureMode){
+   activePlayerWebView?.post {
+    activePlayerWebView?.evaluateJavascript(
+     "document.documentElement.classList.remove('cloudtv-native-pip');document.body.classList.remove('cloudtv-native-pip');",
+     null
+    )
+   }
+  }
  }
 
  override fun onNewIntent(intent:Intent){
@@ -1400,6 +1413,7 @@ body{display:flex;align-items:center;justify-content:center}
     }
    }
    WebView(ctx).apply{
+    activePlayerWebView=this
     setBackgroundColor(android.graphics.Color.BLACK)
     setLayerType(View.LAYER_TYPE_HARDWARE,null)
     settings.javaScriptEnabled=true
@@ -1581,7 +1595,10 @@ body{display:flex;align-items:center;justify-content:center}
      loadDataWithBaseURL("https://cloudtv.store/movies.html",playerHtml,"text/html","UTF-8",null)
     }
    }
-  },onRelease={it.stopLoading();it.loadUrl("about:blank");it.destroy()})
+  },onRelease={
+   if(activePlayerWebView===it)activePlayerWebView=null
+   it.stopLoading();it.loadUrl("about:blank");it.destroy()
+  })
  }
  @Composable private fun TrailerOverlay(id:String,close:()->Unit){
   val videoUrl=if(id.startsWith("http",true))id else "https://www.youtube.com/watch?v=$id"
