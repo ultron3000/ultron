@@ -35,10 +35,10 @@
       display:none;
       align-items:center; justify-content:center;
       height:26px; padding:0 9px; margin:0 4px 0 2px;
-      background:rgba(255,255,255,0.12); color:rgba(255,255,255,0.9);
+      background:rgba(255,255,255,0.12); color:rgba(255,255,255,0.92);
       border:1px solid rgba(255,255,255,0.22); border-radius:4px;
       font-size:11px; font-weight:600; letter-spacing:0.3px; line-height:1;
-      cursor:pointer; vertical-align:middle;
+      cursor:pointer; vertical-align:middle; white-space:nowrap;
       -webkit-tap-highlight-color:transparent;
     }
 
@@ -68,28 +68,26 @@
 
     body.screen-locked #touch-lock-btn {
       display:inline-flex!important;
-      position:fixed; bottom:16px; right:16px; z-index:100001;
-      height:30px; padding:0 12px; margin:0; border-radius:20px;
-      background:rgba(220,38,38,0.82); color:#fff;
-      border-color:rgba(255,255,255,0.35); opacity:0.88;
+      position:fixed; bottom:16px; right:16px; z-index:100002;
+      height:32px; padding:0 13px; margin:0; border-radius:20px;
+      background:rgba(200,30,30,0.88); color:#fff;
+      border:1px solid rgba(255,255,255,0.4); opacity:0.92!important;
+      box-shadow:0 3px 12px rgba(0,0,0,0.45);
+    }
+
+    #lock-toast {
+      display:none; position:fixed; bottom:56px; right:16px; z-index:100002;
+      background:rgba(15,15,15,0.86); color:#fff;
+      border:1px solid rgba(255,255,255,0.2); border-radius:16px;
+      padding:6px 12px; font-size:11px; font-weight:600; letter-spacing:0.3px;
+      pointer-events:none; opacity:0; transition:opacity 0.2s ease;
+    }
+
+    #lock-toast.visible {
+      display:block; opacity:0.92;
     }
   </style>
- <script src="/assets/js/ga4-domain-tracking.js" defer></script>
-<meta name="description" content="Browse Cloud TV Player on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.">
-<link rel="canonical" href="https://cloudtv.store/cloud.html">
-<meta property="og:title" content="Cloud TV Player">
-<meta property="og:description" content="Browse Cloud TV Player on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.">
-<meta property="og:type" content="website">
-<meta property="og:url" content="https://cloudtv.store/cloud.html">
-<meta property="og:site_name" content="Cloud TV">
-<meta property="og:image" content="https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png">
-<meta property="og:image:alt" content="Cloud TV Player — Cloud TV">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Cloud TV Player">
-<meta name="twitter:description" content="Browse Cloud TV Player on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.">
-<meta name="twitter:image" content="https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Cloud TV Player","description":"Browse Cloud TV Player on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.","url":"https://cloudtv.store/cloud.html","inLanguage":"en","isPartOf":{"@type":"WebSite","name":"Cloud TV","url":"https://cloudtv.store/"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png"}}</script>
-</head>
+ </head>
  <body>
 
   <div class="shaka-video-container" data-shaka-player id="pc">
@@ -99,6 +97,7 @@
   </div>
 
   <div id="touch-lock-overlay"></div>
+  <div id="lock-toast">Screen locked — tap Unlock to resume controls</div>
   <button id="touch-lock-btn" type="button" aria-pressed="false">Lock</button>
 
   <script>
@@ -115,12 +114,14 @@
     const centerStatusEl = document.getElementById('main-center-status');
     const bgTrackerEl = document.getElementById('bg-tracker');
     const lockOverlay = document.getElementById('touch-lock-overlay');
+    const lockToast = document.getElementById('lock-toast');
     const lockBtn = document.getElementById('touch-lock-btn');
     const video = document.getElementById('v');
     const container = document.getElementById('pc');
 
     let isTouchLocked = false;
     let idleTimer = null;
+    let toastTimer = null;
     let activeStreamPayload = null;
     let activeStreamCookie = null;
     let trackLine1 = "CASE: WAITING";
@@ -128,6 +129,7 @@
     let trackLine3 = "COOKIES: WAITING";
 
     function dockLockButtonNextToQuality() {
+        if (isTouchLocked) return;
         const controlsBar = container.querySelector('.shaka-controls-container .shaka-bottom-controls');
         if (!controlsBar || !lockBtn) return;
         const qualityBtn = controlsBar.querySelector('.shaka-overflow-menu-button, .shaka-resolution-button, [aria-label*="quality" i], [aria-label*="resolution" i]');
@@ -136,6 +138,16 @@
         } else {
             controlsBar.appendChild(lockBtn);
         }
+    }
+
+    function showLockToast(message) {
+        if (!lockToast) return;
+        lockToast.textContent = message;
+        lockToast.classList.add('visible');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            lockToast.classList.remove('visible');
+        }, 2200);
     }
 
     function resetIdleTimer() {
@@ -163,12 +175,18 @@
         isTouchLocked = locked;
         document.body.classList.toggle('screen-locked', locked);
         lockBtn.setAttribute('aria-pressed', locked ? 'true' : 'false');
-        lockBtn.textContent = locked ? 'Unlock' : 'Lock';
-        if (!locked) {
+
+        if (locked) {
+            document.body.appendChild(lockBtn);
+            lockBtn.textContent = 'Locked • Tap to Unlock';
+            if (idleTimer) clearTimeout(idleTimer);
+            showLockToast('Screen locked — tap button again to unlock');
+        } else {
+            lockBtn.textContent = 'Lock';
+            if (toastTimer) clearTimeout(toastTimer);
+            lockToast.classList.remove('visible');
             dockLockButtonNextToQuality();
             resetIdleTimer();
-        } else if (idleTimer) {
-            clearTimeout(idleTimer);
         }
     }
 
@@ -183,6 +201,9 @@
             if (!isTouchLocked) return;
             e.preventDefault();
             e.stopPropagation();
+            if (evtName === 'click' || evtName === 'touchend') {
+                showLockToast('Screen locked — tap Unlock in bottom-right');
+            }
         }, { passive: false, capture: true });
     });
 
