@@ -220,47 +220,55 @@
         const liveTimer = controlsBar.querySelector('.shaka-current-time, .shaka-live-status, .shaka-time-container, [class*="live"][class*="timer"], [class*="network"][class*="timer"]');
         if (liveTimer) liveTimer.insertAdjacentElement('afterend', logo);
 
-        // Add Picture-in-Picture directly between Resolution and Screen Lock.
+        // Add the PiP control without depending on API detection during player startup.
         let pipBtn = controlsBar.querySelector('#cloudtv-pip-btn');
-        if (document.pictureInPictureEnabled && video && typeof video.requestPictureInPicture === 'function') {
-            if (!pipBtn) {
-                pipBtn = document.createElement('button');
-                pipBtn.id = 'cloudtv-pip-btn';
-                pipBtn.type = 'button';
-                pipBtn.className = 'cloudtv-pip-btn';
-                pipBtn.setAttribute('aria-label', 'Picture in picture');
-                pipBtn.title = 'Picture in picture';
-                pipBtn.innerHTML = '<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg>';
-                pipBtn.addEventListener('click', async (event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    try {
-                        if (document.pictureInPictureElement === video) {
-                            await document.exitPictureInPicture();
-                        } else {
-                            await video.requestPictureInPicture();
-                        }
-                    } catch (_) {
-                        showLockToast('Picture-in-picture is unavailable for this video');
+        if (!pipBtn && video) {
+            pipBtn = document.createElement('button');
+            pipBtn.id = 'cloudtv-pip-btn';
+            pipBtn.type = 'button';
+            pipBtn.className = 'cloudtv-pip-btn';
+            pipBtn.setAttribute('aria-label', 'Picture in picture');
+            pipBtn.setAttribute('aria-pressed', 'false');
+            pipBtn.title = 'Picture in picture';
+            pipBtn.innerHTML = '<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg>';
+            pipBtn.addEventListener('click', async (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                try {
+                    if (document.pictureInPictureElement === video) {
+                        await document.exitPictureInPicture();
+                    } else if (typeof video.requestPictureInPicture === 'function') {
+                        await video.requestPictureInPicture();
+                    } else if (typeof video.webkitSetPresentationMode === 'function') {
+                        video.webkitSetPresentationMode(video.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture');
+                    } else {
+                        showLockToast('Picture-in-picture is not supported in this app');
                     }
-                });
-                video.addEventListener('enterpictureinpicture', () => {
-                    pipBtn.setAttribute('aria-pressed', 'true');
-                    pipBtn.title = 'Exit picture in picture';
-                });
-                video.addEventListener('leavepictureinpicture', () => {
-                    pipBtn.setAttribute('aria-pressed', 'false');
-                    pipBtn.title = 'Picture in picture';
-                });
-            }
+                } catch (_) {
+                    showLockToast('Picture-in-picture is unavailable for this video');
+                }
+            });
+            video.addEventListener('enterpictureinpicture', () => {
+                pipBtn.setAttribute('aria-pressed', 'true');
+                pipBtn.title = 'Exit picture in picture';
+            });
+            video.addEventListener('leavepictureinpicture', () => {
+                pipBtn.setAttribute('aria-pressed', 'false');
+                pipBtn.title = 'Picture in picture';
+            });
+            video.addEventListener('webkitpresentationmodechanged', () => {
+                const active = video.webkitPresentationMode === 'picture-in-picture';
+                pipBtn.setAttribute('aria-pressed', String(active));
+                pipBtn.title = active ? 'Exit picture in picture' : 'Picture in picture';
+            });
+        }
+        if (pipBtn) {
             pipBtn.style.display = 'inline-flex';
             qualityBtn.insertAdjacentElement('afterend', pipBtn);
-        } else if (pipBtn) {
-            pipBtn.remove();
         }
 
         // Preserve the requested Resolution, PiP, Lock, Fullscreen order.
-        if (pipBtn && pipBtn.isConnected) {
+        if (pipBtn) {
             pipBtn.insertAdjacentElement('afterend', lockBtn);
         } else {
             qualityBtn.insertAdjacentElement('afterend', lockBtn);
