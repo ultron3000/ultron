@@ -248,7 +248,8 @@ class MainActivity:ComponentActivity(){
  private fun enterNativePictureInPicture(sourceView:View?) {
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || isFinishing || isDestroyed) return
   val sourceRect=android.graphics.Rect()
-  val hasSourceRect=sourceView?.isAttachedToWindow==true&&sourceView.getGlobalVisibleRect(sourceRect)&&sourceRect.width()>0&&sourceRect.height()>0
+  val visibleSourceView=sourceView?.takeIf{it.isAttachedToWindow}
+  val hasSourceRect=visibleSourceView?.getGlobalVisibleRect(sourceRect)==true&&sourceRect.width()>0&&sourceRect.height()>0
   val builder=android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(16,9))
   if(hasSourceRect)builder.setSourceRectHint(sourceRect)
   if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.S)builder.setSeamlessResizeEnabled(true)
