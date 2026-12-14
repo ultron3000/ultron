@@ -54,6 +54,10 @@
 
     #touch-lock-btn svg { width:19px; height:19px; display:block; }
 
+    /* Compact Cloud TV mark and lock control in the native bottom control row. */
+    #cloudtv-control-logo{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:30px;height:28px;margin:0 2px;vertical-align:middle;pointer-events:none;}
+    #cloudtv-control-logo img{display:block;width:26px;height:23px;max-width:26px;object-fit:contain;}
+
     #touch-lock-btn:hover {
       background:rgba(255,255,255,0.22); color:#fff;
     }
@@ -141,8 +145,29 @@
         if (isTouchLocked || !lockBtn) return;
         const controlsBar = container.querySelector('.shaka-controls-container .shaka-bottom-controls');
         if (!controlsBar) return;
-        // Keep the resolution control in its original Shaka position.
-        if (lockBtn.parentNode !== controlsBar) controlsBar.appendChild(lockBtn);
+
+        let logo = controlsBar.querySelector('#cloudtv-control-logo');
+        if (!logo) {
+            logo = document.createElement('span');
+            logo.id = 'cloudtv-control-logo';
+            logo.setAttribute('aria-label', 'Cloud TV');
+            logo.innerHTML = '<img src="https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png" alt="Cloud TV" draggable="false">';
+        }
+
+        const qualityBtn = controlsBar.querySelector('.shaka-resolution-button, [aria-label*="quality" i], [aria-label*="resolution" i]');
+        const fullscreenBtn = controlsBar.querySelector('.shaka-fullscreen-button, [aria-label*="fullscreen" i], [aria-label*="full screen" i]');
+
+        // Exact requested order: fullscreen → lock → Cloud TV mark → resolution.
+        if (fullscreenBtn && fullscreenBtn.parentNode === controlsBar) {
+            fullscreenBtn.insertAdjacentElement('afterend', lockBtn);
+            lockBtn.insertAdjacentElement('afterend', logo);
+            if (qualityBtn && qualityBtn !== fullscreenBtn) logo.insertAdjacentElement('afterend', qualityBtn);
+        } else if (qualityBtn && qualityBtn.parentNode === controlsBar) {
+            qualityBtn.insertAdjacentElement('beforebegin', logo);
+            logo.insertAdjacentElement('beforebegin', lockBtn);
+        } else {
+            controlsBar.append(lockBtn, logo);
+        }
     }
 
     function showLockToast(message) {
