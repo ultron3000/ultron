@@ -243,6 +243,15 @@ class MainActivity:ComponentActivity(){
   }
  }
 
+ private fun requestNativePictureInPicture() {
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || isFinishing || isDestroyed) return
+  val params = android.app.PictureInPictureParams.Builder()
+   .setAspectRatio(android.util.Rational(16, 9))
+   .build()
+  runCatching { enterPictureInPictureMode(params) }
+   .onFailure { android.util.Log.w("CloudTVPlayer", "Native PiP request failed", it) }
+ }
+
  override fun onNewIntent(intent:Intent){
   super.onNewIntent(intent)
   setIntent(intent)
@@ -1323,6 +1332,11 @@ body{display:flex;align-items:center;justify-content:center}
     settings.userAgentString=settings.userAgentString.replace("; wv","").replace("Version/4.0 ","")
     CookieManager.getInstance().setAcceptCookie(true)
     CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
+    addJavascriptInterface(object {
+     @JavascriptInterface fun enterPictureInPicture() {
+      runOnUiThread { requestNativePictureInPicture() }
+     }
+    }, "CloudTvNative")
     webViewClient=object:WebViewClient(){
      override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest?):Boolean{
       val scheme=request?.url?.scheme?.lowercase(Locale.ROOT).orEmpty()
@@ -1404,7 +1418,10 @@ body{display:flex;align-items:center;justify-content:center}
     settings.userAgentString=settings.userAgentString.replace("; wv","").replace("Version/4.0 ","")
     CookieManager.getInstance().setAcceptCookie(true)
     CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
-    addJavascriptInterface(object{ @JavascriptInterface fun closePlayer(){runOnUiThread{close()}} },"CloudTvNative")
+    addJavascriptInterface(object{
+     @JavascriptInterface fun closePlayer(){runOnUiThread{close()}}
+     @JavascriptInterface fun enterPictureInPicture(){runOnUiThread{requestNativePictureInPicture()}}
+    },"CloudTvNative")
     val providerMainWebView=this
     webViewClient=object:WebViewClient(){
      override fun onPageCommitVisible(view:WebView?,pageUrl:String?){deliverPlayerPayload(view)}
