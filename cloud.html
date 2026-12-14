@@ -21,28 +21,24 @@
     #bg-tracker, #main-center-status {
       display:none!important; opacity:0!important; pointer-events:none!important;
     }
+
+    #screen-lock-btn {
+      position:absolute; top:12px; right:12px; z-index:99999;
+      background:rgba(15,15,15,0.72); color:#fff; border:1px solid rgba(255,255,255,0.22);
+      border-radius:6px; padding:6px 10px; font-size:12px; font-weight:600;
+      cursor:pointer; opacity:0.65; transition:opacity 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+    #screen-lock-btn:hover, #screen-lock-btn.locked {
+      opacity:1; background:rgba(0,171,23,0.85); border-color:#00C851;
+    }
   </style>
- <meta name="description" content="Browse Cloud TV Player on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.">
-<link rel="canonical" href="https://cloudtv.store/cloud.html">
-<meta property="og:title" content="Cloud TV Player">
-<meta property="og:description" content="Browse Cloud TV Player on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.">
-<meta property="og:type" content="website">
-<meta property="og:url" content="https://cloudtv.store/cloud.html">
-<meta property="og:site_name" content="Cloud TV">
-<meta property="og:image" content="https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png">
-<meta property="og:image:alt" content="Cloud TV Player — Cloud TV">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Cloud TV Player">
-<meta name="twitter:description" content="Browse Cloud TV Player on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.">
-<meta name="twitter:image" content="https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Cloud TV Player","description":"Browse Cloud TV Player on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.","url":"https://cloudtv.store/cloud.html","inLanguage":"en","isPartOf":{"@type":"WebSite","name":"Cloud TV","url":"https://cloudtv.store/"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png"}}</script>
-<script src="/assets/js/ga4-domain-tracking.js" defer></script>
-</head>
+ </head>
  <body>
 
   <div class="shaka-video-container" data-shaka-player id="pc">
    <div id="bg-tracker"></div>
    <div id="main-center-status"></div>
+   <button id="screen-lock-btn" type="button" aria-label="Toggle Screen Lock">Lock Screen</button>
    <video id="v" autoplay playsinline preload="metadata"></video>
   </div>
 
@@ -55,12 +51,15 @@
 
     let MAIN_SOURCES = {};
     let COOKIE_SOURCES = {};
+    const fetchCache = new Map();
 
     const centerStatusEl = document.getElementById('main-center-status');
     const bgTrackerEl = document.getElementById('bg-tracker');
+    const lockBtn = document.getElementById('screen-lock-btn');
     const video = document.getElementById('v');
     const container = document.getElementById('pc');
 
+    let isScreenLocked = false;
     let trackLine1 = "CASE: WAITING";
     let trackLine2 = "KEYS: WAITING";
     let trackLine3 = "COOKIES: WAITING";
@@ -69,6 +68,50 @@
         bgTrackerEl.innerHTML = `${trackLine1}<br>${trackLine2}<br>${trackLine3}`; 
     }
     const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+    async function lockLandscape() {
+        try {
+            if (screen.orientation && typeof screen.orientation.lock === 'function') {
+                await screen.orientation.lock('landscape');
+                isScreenLocked = true;
+                lockBtn.classList.add('locked');
+                lockBtn.textContent = 'Unlocked / Locked';
+            }
+        } catch (e) {}
+    }
+
+    async function unlockOrientation() {
+        try {
+            if (screen.orientation && typeof screen.orientation.unlock === 'function') {
+                screen.orientation.unlock();
+            }
+        } catch (e) {}
+        isScreenLocked = false;
+        lockBtn.classList.remove('locked');
+        lockBtn.textContent = 'Lock Screen';
+    }
+
+    lockBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (!isScreenLocked) {
+            try {
+                if (!document.fullscreenElement && container.requestFullscreen) {
+                    await container.requestFullscreen().catch(() => {});
+                }
+            } catch (err) {}
+            await lockLandscape();
+        } else {
+            await unlockOrientation();
+        }
+    });
+
+    document.addEventListener('fullscreenchange', () => {
+        if (document.fullscreenElement) {
+            lockLandscape();
+        } else if (isScreenLocked) {
+            unlockOrientation();
+        }
+    });
 
     function updateState(centerMsg, statusType) {
         if (centerMsg) {
@@ -163,39 +206,28 @@
 
     async function robustFetch(url) {
         if (!url) return null;
-        
-        try {
-            let c1 = new AbortController();
-            let t1 = setTimeout(() => c1.abort(), 4000);
-            let res = await fetch(url, { signal: c1.signal });
-            clearTimeout(t1);
-            if (res.ok) { 
-                let txt = await res.text(); 
-                if (txt && !txt.trim().startsWith('<')) return txt; 
-            }
-        } catch(e) {}
+        if (fetchCache.has(url)) return fetchCache.get(url);
 
-        try {
-            let c2 = new AbortController();
-            let t2 = setTimeout(() => c2.abort(), 5000);
-            let res = await fetch(PROXY_URL + url, { signal: c2.signal });
-            clearTimeout(t2);
-            if (res.ok) { 
-                let txt = await res.text(); 
-                if (txt && !txt.trim().startsWith('<')) return txt; 
-            }
-        } catch(e) {}
+        const attempts = [
+            { target: url, timeout: 2200 },
+            { target: PROXY_URL + url, timeout: 2800 }
+        ];
 
-        try {
-            let c3 = new AbortController();
-            let t3 = setTimeout(() => c3.abort(), 6000);
-            let res = await fetch(url, { signal: c3.signal });
-            clearTimeout(t3);
-            if (res.ok) { 
-                let txt = await res.text(); 
-                if (txt && !txt.trim().startsWith('<')) return txt; 
-            }
-        } catch(e) {}
+        for (let attempt of attempts) {
+            try {
+                let controller = new AbortController();
+                let timer = setTimeout(() => controller.abort(), attempt.timeout);
+                let res = await fetch(attempt.target, { signal: controller.signal });
+                clearTimeout(timer);
+                if (res.ok) {
+                    let txt = await res.text();
+                    if (txt && !txt.trim().startsWith('<')) {
+                        fetchCache.set(url, txt);
+                        return txt;
+                    }
+                }
+            } catch (e) {}
+        }
 
         return null;
     }
@@ -438,7 +470,7 @@
         try {
           video.muted = false;
           const loadPromise = window.player.load(channelData.url, null, mimeType);
-          const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000));
+          const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3500));
           await Promise.race([loadPromise, timeoutPromise]);
           try {
             await video.play();
@@ -448,7 +480,7 @@
           }
           
           updateState("PLAY", "play");
-          await sleep(1000); 
+          await sleep(600); 
           centerStatusEl.style.opacity = '0';
           
           bgTrackerEl.style.display = 'none';
@@ -510,11 +542,11 @@
           let isGlobal = ['id', 'mb', 'pl'].includes(queryKey);
           let activeLabel = queryKey.toUpperCase();
 
-          trackLine1 = "FETCHING MB MAIN..."; showThreeLines();
-          let mbMainText = await robustFetch(MAIN_SOURCES.mb);
-          
-          trackLine1 = "FETCHING PL MAIN..."; showThreeLines();
-          let plMainText = await robustFetch(MAIN_SOURCES.pl);
+          trackLine1 = "FETCHING MB & PL MAIN..."; showThreeLines();
+          let [mbMainText, plMainText] = await Promise.all([
+              robustFetch(MAIN_SOURCES.mb),
+              robustFetch(MAIN_SOURCES.pl)
+          ]);
 
           if (!isGlobal) {
               trackLine1 = `${activeLabel} ID ${targetId}: FETCHING FILE...`;
@@ -583,14 +615,8 @@
                   plData = getChannelFromMain(plMainText, targetId); 
               } 
               else { 
-                  trackLine1 = `ID ${targetId}: SEARCHING IN MB...`; showThreeLines();
+                  trackLine1 = `ID ${targetId}: SEARCHING IN MB & PL...`; showThreeLines();
                   mbData = getChannelFromMain(mbMainText, targetId);
-                  
-                  if (!mbData) {
-                      trackLine1 = `ID ${targetId}: NOT IN MB, SEARCHING PL...`; showThreeLines();
-                  } else {
-                      trackLine1 = `ID ${targetId}: FOUND IN MB, SEARCHING PL...`; showThreeLines();
-                  }
                   plData = getChannelFromMain(plMainText, targetId);
               }
 
