@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"/>
-  <title>Live Channels | Cloud TV</title>
+  <title>Live Channels</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, shrink-to-fit=no"/>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
@@ -259,20 +259,6 @@
     }
   </style>
 <script src="/assets/js/ga4-domain-tracking.js" defer></script>
-<meta name="description" content="Browse Live Channels on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.">
-<link rel="canonical" href="https://cloudtv.store/sports.html">
-<meta property="og:title" content="Live Channels | Cloud TV">
-<meta property="og:description" content="Browse Live Channels on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.">
-<meta property="og:type" content="website">
-<meta property="og:url" content="https://cloudtv.store/sports.html">
-<meta property="og:site_name" content="Cloud TV">
-<meta property="og:image" content="https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png">
-<meta property="og:image:alt" content="Live Channels | Cloud TV — Cloud TV">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Live Channels | Cloud TV">
-<meta name="twitter:description" content="Browse Live Channels on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.">
-<meta name="twitter:image" content="https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Live Channels | Cloud TV","description":"Explore 📡 Live Channels on Cloud TV. Browse curated movie and television collections, discover titles, and view related entertainment information.","url":"https://cloudtv.store/sports.html","inLanguage":"en","isPartOf":{"@type":"WebSite","name":"Cloud TV","url":"https://cloudtv.store/"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png"}}</script>
 </head>
 
 <body>
@@ -282,7 +268,7 @@
         <img src="https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png" alt="Logo" class="h-8 sm:h-10 md:h-12 drop-shadow-lg"/>
       </a>
       <h1 class="text-2xl sm:text-3xl font-bold text-yellow-400 tracking-wide flex items-center gap-2">
-        <span>📡</span> Live Channels
+        <span>📡</span> Live TV
       </h1>
     </header>
 
@@ -364,7 +350,7 @@
       } catch (_) {}
     }, true);
 
-    // Channels array is completely extracted to channels1.json to hide your source URLs
+    // Channels array is completely extracted to channels.json to hide your source URLs
     let movies = [];
 
     const playbackModal = document.getElementById('playbackModal');
@@ -388,9 +374,27 @@
       if (!url) return false;
       return url.includes('.m3u8') || url.includes('index-') || /index.*\.txt/i.test(url) || url.includes('manifest') || url.includes('master');
     }
+    // Treat provider pages as embeds automatically. Direct media manifests/files
+    // continue through the native HLS/DASH/video paths, so new embed hosts need
+    // no per-domain allowlist entry in the website or Android player.
+    function isDirectMediaUrl(url) {
+      if (!url) return false;
+      if (isHls(url) || /\.mpd(?:$|[?#])/i.test(url)) return true;
+      try {
+        const path = new URL(url, window.location.href).pathname;
+        return /\.(?:mp4|m4v|webm|mov|mkv|ts|m4s|mp3|m4a|aac)$/i.test(path);
+      } catch (_) { return false; }
+    }
+    function isEmbedPage(url) {
+      return /^https?:\/\//i.test(url || '') && !isYouTube(url) && !isDirectMediaUrl(url);
+    }
     function isYouTube(url) {
       if (!url) return false;
-      return url.includes('youtube.com') || url.includes('youtu.be') || url.includes('youtube-nocookie.com') || url.includes('/embed/');
+      try {
+        const host = new URL(url, window.location.href).hostname.toLowerCase();
+        return host === 'youtu.be' || host === 'youtube.com' || host.endsWith('.youtube.com') ||
+          host === 'youtube-nocookie.com' || host.endsWith('.youtube-nocookie.com');
+      } catch (_) { return false; }
     }
 
     function resetPlayerContainer() {
@@ -478,11 +482,22 @@
         }
       }
 
-      // Live TV web frame links handler logic block
-      if (lc.includes('waptv.wapka.xyz') || lc.includes('tv4wab.pages.dev') || lc.includes('tv4wav1.pages.dev') || lc.includes('pijirege.st') || lc.includes('trend8.st') || lc.includes('trend48.st') || lc.includes('24spn-webhost8.blogspot.com') ||
-          lc.includes('livesportz.cfd') || lc.includes('tvwap.pages.dev') || lc.includes('sonucdn-v3.pages.dev') || lc.includes('live4wab.pages.dev') ||
-          lc.includes('joplay.lrl45.workers.dev') || lc.includes('jiogo.pages.dev') || lc.includes('tvgotk.wapka.site') || 
-          lc.includes('dood') || lc.includes('vidcdn') || lc.includes('ok.ru') || lc.includes('livecricketsl.cc.nf')) {
+      // Preserve the established provider exceptions for legacy live-channel URLs.
+      // Keep these alongside URL-type detection: known embed hosts retain their
+      // original iframe behavior, while new ordinary embed hosts are auto-detected.
+      const legacyEmbedProvider =
+        lc.includes('waptv.wapka.xyz') || lc.includes('tv4wab.pages.dev') ||
+        lc.includes('tv4wav2.pages.dev') || lc.includes('tv4wav1.pages.dev') ||
+        lc.includes('pijirege.st') || lc.includes('rigiy.st') ||
+        lc.includes('trend48.st') || lc.includes('24spn-webhost8.blogspot.com') ||
+        lc.includes('livesportz.cfd') || lc.includes('tvwap.pages.dev') ||
+        lc.includes('sonucdn-v3.pages.dev') || lc.includes('live4wab.pages.dev') ||
+        lc.includes('joplay.lrl45.workers.dev') || lc.includes('jiogo.pages.dev') ||
+        lc.includes('tvgotk.wapka.site') || lc.includes('dood') ||
+        lc.includes('vidcdn') || lc.includes('ok.ru') ||
+        lc.includes('livecricketsl.cc.nf') || lc.includes('bl.rutube.ru/livestream');
+
+      if (legacyEmbedProvider || isEmbedPage(src)) {
         playerWrapper.innerHTML = `<iframe src="${src}" width="100%" height="100%" frameborder="0" allowfullscreen allow="autoplay; encrypted-media" style="background:#000"></iframe>`;
         playPauseBtn.innerHTML = '<i class="fas fa-pause"></i><span>Pause</span>';
         return;
@@ -648,7 +663,7 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
       });
     }
 
-    // Async Fetch function to download channels dynamic list from channels1.json repository location
+    // Async Fetch function to download channels dynamic list from channels.json repository location
     async function loadChannelsData() {
       try {
         const response = await fetch('channels1.json');
