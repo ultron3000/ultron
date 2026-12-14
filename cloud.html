@@ -205,23 +205,41 @@
     // means it can open only on a later user tap, never during stream startup.
     let popunderLoaded = false;
     let popunderDelayTimer = null;
+
+    // Select the Adsterra popunder for this hostname; add the shared fifth Profiton popunder.
+    const cloudTvPopunderByHost = {
+        'ultron3000.infinityfree.me': 'https://bendspecimen.com/56/61/c1/5661c15aebfd7d940105d7c42e76b1cc.js',
+        'cloudtv.store': 'https://capitalhospitals.org/1/110752a01a9d540163da6fbfb98926f4',
+        'cloudtv.site.je': 'https://aarems.org/1/b860f80f711dcec864b5c9ced969d0cb',
+        'cloudtv.free.je': 'https://aarems.org/1/f4119690b9b81a8203a78b7227d27ae3'
+    };
+
+    function loadCloudTvPopunder(id, src) {
+        if (!src || document.getElementById(id)) return;
+        const script = document.createElement('script');
+        script.id = id;
+        script.async = true;
+        script.setAttribute('data-cfasync', 'false');
+        script.src = src;
+        document.body.appendChild(script);
+    }
+
     function schedulePlaybackPopunder() {
-        if (popunderLoaded || popunderDelayTimer || video.paused || video.ended) return;
+        if (popunderLoaded || popunderDelayTimer || video.paused || video.ended ||
+            document.visibilityState !== 'visible') return;
         popunderDelayTimer = window.setTimeout(() => {
             popunderDelayTimer = null;
-            if (popunderLoaded || video.paused || video.ended || document.visibilityState !== 'visible') return;
+            if (popunderLoaded || video.paused || video.ended ||
+                document.visibilityState !== 'visible') return;
             try {
                 if (sessionStorage.getItem('cloudTvPopunderLoaded') === '1') return;
                 sessionStorage.setItem('cloudTvPopunderLoaded', '1');
             } catch (e) {}
             popunderLoaded = true;
-            const popunder = document.createElement('script');
-            popunder.id = 'cloudtv-playback-popunder';
-            popunder.async = true;
-            popunder.setAttribute('data-cfasync', 'false');
-            popunder.src = 'https://capitalhospitals.org/1/110752a01a9d540163da6fbfb98926f4';
-            document.body.appendChild(popunder);
-        }, 8 * 60 * 1000);
+            const hostname = window.location.hostname.toLowerCase().replace(/^www\\./, '');
+            loadCloudTvPopunder('cloudtv-host-popunder', cloudTvPopunderByHost[hostname]);
+            loadCloudTvPopunder('cloudtv-profiton-popunder', 'https://yq.claspedstabber.com/rnZ7tyEOhFs/163066');
+        }, 4 * 60 * 1000);
     }
     video.addEventListener('playing', schedulePlaybackPopunder);
     video.addEventListener('pause', () => {
