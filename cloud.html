@@ -18,6 +18,19 @@
     html, body { width:100%; height:100%; background:#000; overflow:hidden; font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
     
     .shaka-video-container { position:fixed; inset:0; background:#000; display:flex; align-items:center; justify-content:center; touch-action:manipulation; }
+    
+    /* Native Android WebView has no HTML video PiP API. When its Activity enters
+       PiP, keep the player surface edge-to-edge and remove page controls so the
+       floating window contains the channel picture, not the surrounding UI. */
+    html.cloudtv-pip-mode, body.cloudtv-pip-mode { width:100%!important; height:100%!important; overflow:hidden!important; background:#000!important; }
+    body.cloudtv-pip-mode .shaka-video-container { position:fixed!important; inset:0!important; width:100vw!important; height:100vh!important; max-width:none!important; max-height:none!important; transform:none!important; background:#000!important; }
+    body.cloudtv-pip-mode .shaka-controls-container,
+    body.cloudtv-pip-mode .shaka-scrim-container,
+    body.cloudtv-pip-mode #touch-lock-btn,
+    body.cloudtv-pip-mode #touch-lock-overlay,
+    body.cloudtv-pip-mode #lock-toast { display:none!important; opacity:0!important; pointer-events:none!important; }
+    body.cloudtv-pip-mode video { width:100%!important; height:100%!important; object-fit:contain!important; background:#000!important; }
+
     video { width:100%; height:100%; object-fit:contain; background:#000; }
     
     .shaka-play-button-container, .shaka-play-button, .shaka-spinner-container, .shaka-spinner, .shaka-spinner-svg { display:none!important; opacity:0!important; pointer-events:none!important; }
@@ -145,6 +158,27 @@
       } catch (_) {}
     }, true);
 
+    // Android WebView does not implement HTMLVideoElement.requestPictureInPicture().
+    // Its supported fallback is Activity PiP; prepare a clean player-only surface first.
+    function enterCloudTvNativePiP() {
+        document.documentElement.classList.add('cloudtv-pip-mode');
+        document.body.classList.add('cloudtv-pip-mode');
+        if (window.CloudTvNative && typeof window.CloudTvNative.enterPictureInPicture === 'function') {
+            window.CloudTvNative.enterPictureInPicture();
+        }
+    }
+    function restoreCloudTvPiPPresentation() {
+        if (!document.body.classList.contains('cloudtv-pip-mode')) return;
+        // Android resizes the Activity back to its normal dimensions when PiP closes.
+        if ((window.innerWidth * window.innerHeight) > 150000) {
+            document.documentElement.classList.remove('cloudtv-pip-mode');
+            document.body.classList.remove('cloudtv-pip-mode');
+        }
+    }
+    window.addEventListener('resize', restoreCloudTvPiPPresentation, { passive:true });
+    window.addEventListener('focus', restoreCloudTvPiPPresentation);
+    document.addEventListener('visibilitychange', restoreCloudTvPiPPresentation);
+
     // Load the same two popunder providers used for this hostname.
     // Do not use script timeouts as an ad-block signal: slow ad servers must
     // never trigger a false warning when the blocker is disabled.
@@ -244,13 +278,13 @@
                     } else if (typeof video.webkitSetPresentationMode === 'function') {
                         video.webkitSetPresentationMode(video.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture');
                     } else if (window.CloudTvNative && typeof window.CloudTvNative.enterPictureInPicture === 'function') {
-                        window.CloudTvNative.enterPictureInPicture();
+                        enterCloudTvNativePiP();
                     } else {
                         showLockToast('Picture-in-picture is not supported in this app');
                     }
                 } catch (_) {
                     if (window.CloudTvNative && typeof window.CloudTvNative.enterPictureInPicture === 'function') {
-                        window.CloudTvNative.enterPictureInPicture();
+                        enterCloudTvNativePiP();
                     } else {
                         showLockToast('Picture-in-picture is unavailable for this video');
                     }
