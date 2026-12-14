@@ -699,16 +699,26 @@ const playbackModal = document.getElementById('playbackModal');
     }
 
     function requestPictureInPicture() {
-      // Prepare a video-only surface before Android snapshots/resizes this Activity.
-      // This keeps the PiP window aligned to the playing channel rather than the page.
-      if (window.CloudTvNative && typeof window.CloudTvNative.enterPictureInPicture === 'function') {
-        document.documentElement.classList.add('cloudtv-native-pip');
-        document.body.classList.add('cloudtv-native-pip');
-        window.CloudTvNative.enterPictureInPicture();
+      const v = document.getElementById(modalVideoId);
+      // Android WebView must first promote the playing channel into its native
+      // fullscreen video surface. The Activity then enters PiP from that surface.
+      if (window.CloudTvNative && typeof window.CloudTvNative.preparePictureInPicture === 'function') {
+        if (v && typeof v.requestFullscreen === 'function') {
+          window.CloudTvNative.preparePictureInPicture();
+          try {
+            const request = v.requestFullscreen();
+            if (request && typeof request.catch === 'function') {
+              request.catch(() => window.CloudTvNative.cancelPictureInPicturePreparation());
+            }
+          } catch (_) {
+            window.CloudTvNative.cancelPictureInPicturePreparation();
+          }
+        } else {
+          window.CloudTvNative.enterPictureInPicture();
+        }
         return;
       }
       // Keep browser PiP available when this page is opened outside the Android app.
-      const v = document.getElementById(modalVideoId);
       if (v && document.pictureInPictureEnabled && typeof v.requestPictureInPicture === 'function') {
         v.requestPictureInPicture().catch(() => {});
       }
