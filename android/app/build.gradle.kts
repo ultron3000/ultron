@@ -48,8 +48,8 @@ android {
     androidComponents {
         onVariants(selector().withBuildType("play")) { variant ->
             variant.outputs.forEach { output ->
-                output.versionCode.set(96)
-                output.versionName.set("3.2.26")
+                output.versionCode.set(97)
+                output.versionName.set("3.2.27")
             }
         }
     }
