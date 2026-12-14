@@ -146,7 +146,14 @@
         const controlsBar = container.querySelector('.shaka-controls-container .shaka-bottom-controls');
         if (!controlsBar) return;
 
-        let logo = controlsBar.querySelector('#cloudtv-control-logo');
+        let group = controlsBar.querySelector('#cloudtv-right-controls');
+        if (!group) {
+            group = document.createElement('div');
+            group.id = 'cloudtv-right-controls';
+            group.style.cssText = 'display:inline-flex;align-items:center;justify-content:flex-end;flex:0 0 auto;gap:2px;margin-left:auto;white-space:nowrap;';
+        }
+
+        let logo = group.querySelector('#cloudtv-control-logo') || controlsBar.querySelector('#cloudtv-control-logo');
         if (!logo) {
             logo = document.createElement('span');
             logo.id = 'cloudtv-control-logo';
@@ -156,22 +163,13 @@
 
         const qualityBtn = controlsBar.querySelector('.shaka-resolution-button, [aria-label*="quality" i], [aria-label*="resolution" i]');
         const fullscreenBtn = controlsBar.querySelector('.shaka-fullscreen-button, [aria-label*="fullscreen" i], [aria-label*="full screen" i]');
+        if (!qualityBtn || !fullscreenBtn) return;
 
-        // Keep all four controls in the native bottom row, ordered left-to-right:
-        // Cloud TV logo → Resolution → Lock → Fullscreen (fullscreen remains rightmost).
-        if (qualityBtn && qualityBtn.parentNode === controlsBar) {
-            controlsBar.insertBefore(logo, qualityBtn);
-            if (fullscreenBtn && fullscreenBtn.parentNode === controlsBar) {
-                controlsBar.insertBefore(lockBtn, fullscreenBtn);
-            } else {
-                qualityBtn.insertAdjacentElement('afterend', lockBtn);
-            }
-        } else if (fullscreenBtn && fullscreenBtn.parentNode === controlsBar) {
-            controlsBar.insertBefore(logo, fullscreenBtn);
-            controlsBar.insertBefore(lockBtn, fullscreenBtn);
-        } else {
-            controlsBar.append(logo, lockBtn);
-        }
+        // A single right-aligned group prevents the logo/lock drifting toward the left.
+        group.append(logo, qualityBtn, lockBtn, fullscreenBtn);
+        const spacer = Array.from(controlsBar.children).find(el => el.classList.contains('shaka-spacer'));
+        if (spacer) spacer.insertAdjacentElement('afterend', group);
+        else controlsBar.appendChild(group);
     }
 
     function showLockToast(message) {
@@ -192,7 +190,7 @@
                 if (!isTouchLocked && !video.paused) {
                     document.body.classList.add('controls-idle');
                 }
-            }, 8000);
+            }, 4000);
         }
     }
 
@@ -690,7 +688,7 @@
           ui.configure({
               controlPanelElements: ['play_pause', 'mute', 'time_and_duration', 'spacer', 'quality', 'fullscreen'],
               seekBarColors: { base: "#9c9a9a", buffered: "#c90000", played: "#00ab17" },
-              fadeDelay: 8 
+              fadeDelay: 4 
           });
           dockLockButtonNextToQuality();
 
