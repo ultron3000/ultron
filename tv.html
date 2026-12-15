@@ -327,7 +327,7 @@
           <button id="playPauseBtn" class="btn"><i class="fas fa-play"></i><span>Play</span></button>
           <button id="nextBtn" class="btn"><span>Next</span><i class="fas fa-step-forward"></i></button>
           <button id="fullscreenBtn" class="btn"><i class="fas fa-expand"></i></button>
-          <button id="pipBtn" class="btn" title="Picture in Picture" aria-label="Picture in Picture"><i class="fas fa-picture-in-picture"></i></button>
+          <button id="pipBtn" class="btn" title="Picture in Picture" aria-label="Picture in Picture">▣</button>
           <button id="muteBtn" class="btn"><i class="fas fa-volume-up"></i></button>
           <button id="closeBtn" class="btn !bg-red-600/20 !border-red-500/40 hover:!bg-red-600 text-white"><i class="fas fa-times"></i></button>
         </div>
@@ -621,27 +621,16 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
       const v = playerWrapper.querySelector('video');
       const iframe = playerWrapper.querySelector('iframe');
 
-      // Match the working Android app player: request fullscreen on the active
-      // player surface, then let the native bridge enter Activity PiP.
-      if (window.CloudTvNative && typeof window.CloudTvNative.preparePictureInPicture === 'function') {
-        const activePlayer = iframe || v;
-        if (activePlayer && typeof activePlayer.requestFullscreen === 'function') {
-          try {
-            const request = activePlayer.requestFullscreen();
-            window.CloudTvNative.preparePictureInPicture();
-            if (request && typeof request.catch === 'function') {
-              request.catch(() => window.CloudTvNative.cancelPictureInPicturePreparation());
-            }
-          } catch (_) {
-            window.CloudTvNative.cancelPictureInPicturePreparation();
-          }
-        } else if (typeof window.CloudTvNative.enterPictureInPicture === 'function') {
-          window.CloudTvNative.enterPictureInPicture();
-        }
+      // tv.html runs in the app's main WebView, whose native bridge exposes
+      // enterPictureInPicture() directly (unlike the separate app player WebView).
+      // Use that native route for both direct video and provider iframe playback.
+      if (window.CloudTvNative && typeof window.CloudTvNative.enterPictureInPicture === 'function') {
+        window.CloudTvNative.enterPictureInPicture();
         return;
       }
 
-      // Outside the Android app, use the browser's native video PiP when supported.
+      // In a normal browser, native PiP is available for direct video elements.
+      // Browsers cannot PiP an arbitrary cross-origin iframe from the parent page.
       if (v && document.pictureInPictureEnabled && typeof v.requestPictureInPicture === 'function') {
         v.requestPictureInPicture().catch(() => {});
       }
