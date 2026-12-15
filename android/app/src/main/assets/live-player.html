@@ -699,13 +699,16 @@ const playbackModal = document.getElementById('playbackModal');
     }
 
     function requestPictureInPicture() {
-      const v = document.getElementById(modalVideoId);
-      // Android WebView must first promote the playing channel into its native
-      // fullscreen video surface. The Activity then enters PiP from that surface.
+      const v = playerWrapper.querySelector('video');
+      const iframe = playerWrapper.querySelector('iframe');
+      // The live player uses either a real video element (HLS/direct streams)
+      // or an iframe (provider-hosted channels). Promote whichever is actually
+      // displaying the channel before asking Android to enter Activity PiP.
       if (window.CloudTvNative && typeof window.CloudTvNative.preparePictureInPicture === 'function') {
-        if (v && typeof v.requestFullscreen === 'function') {
+        const activePlayer = iframe || v;
+        if (activePlayer && typeof activePlayer.requestFullscreen === 'function') {
           try {
-            const request = v.requestFullscreen();
+            const request = activePlayer.requestFullscreen();
             window.CloudTvNative.preparePictureInPicture();
             if (request && typeof request.catch === 'function') {
               request.catch(() => window.CloudTvNative.cancelPictureInPicturePreparation());
