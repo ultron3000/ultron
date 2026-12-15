@@ -22,8 +22,8 @@ android {
         minSdk = if (isPlayStoreBuild) 24 else 23
         targetSdk = 36
         // Native collection navigation uses page-backed lists from cloudtv-app-catalogue.json.
-        versionCode = 99
-        versionName = "3.2.29"
+        versionCode = 100
+        versionName = "3.2.30"
         buildConfigField("boolean", "PLAY_STORE", "false")
         // Keep the Android app player isolated from the website catalogue/player UI.
         // Build 64 uses a version-specific download URL to prevent stale APK caching.
