@@ -1,0 +1,626 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Cloud TV Live Player</title>
+<!-- Lightweight Android live player: playback engines are loaded only when the stream format requires them. -->
+<style>
+
+    /* Use system fonts: avoid blocking player startup on a remote font request. */
+    
+    :root {
+      --primary: #ffcc00;
+      --secondary: #111827;
+      --accent: #f59e0b;
+      --muted: #9CA3AF;
+    }
+    
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: white;
+      min-height: 100vh;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+    
+    .movie-card {
+      transition: transform 0.18s ease;
+      transform-origin: center;
+      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+    }
+    
+    .movie-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 16px rgba(0, 0, 0, 0.16);
+    }
+    
+    .search-input {
+      transition: background-color 0.18s ease;
+      backdrop-filter: blur(10px);
+    }
+    
+    .search-input:focus {
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.5);
+    }
+    
+    .movie-poster {
+      aspect-ratio: 16/9;
+      object-fit: cover;
+      transition: none;
+    }
+    
+    .movie-card:hover .movie-poster {
+      transform: none;
+    }
+    
+    .category-tab {
+      transition: background-color 0.18s ease;
+      white-space: nowrap;
+    }
+    
+    .category-tab:hover {
+      transform: translateY(-2px);
+      background-color: rgba(255, 204, 0, 0.1);
+    }
+    
+    .category-tab.active {
+      background-color: var(--primary);
+      color: var(--secondary);
+      font-weight: 600;
+    }
+    
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    
+    ::-webkit-scrollbar-track {
+      background: #1e293b;
+    }
+    
+    ::-webkit-scrollbar-thumb {
+      background: #ffcc00;
+      border-radius: 10px;
+    }
+    
+    ::-webkit-scrollbar-thumb:hover {
+      background: #f59e0b;
+    }
+    
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    
+    .animate-fade-in {
+      animation: fadeIn 0.4s ease forwards;
+    }
+    
+    .delay-100 { animation-delay: 0.05s; }
+    .delay-200 { animation-delay: 0.1s; }
+    .delay-300 { animation-delay: 0.15s; }
+    .delay-400 { animation-delay: 0.2s; }
+    
+    .modal-backdrop { 
+      position:fixed; 
+      inset:0; 
+      background: rgba(0,0,0,0.85); 
+      display:none; 
+      align-items:center; 
+      justify-content:center; 
+      z-index:9999; 
+      /* Avoid expensive full-screen blur on lower-end Android devices. */
+    }
+    .modal-backdrop.active { display:flex; }
+    
+    .modal-card { 
+      width: 100%;
+      height: 100%;
+      max-width: 980px;
+      max-height: 100vh;
+      background: #0b1220;
+      box-shadow: 0 30px 80px rgba(0,0,0,0.7);
+      display: flex;
+      flex-direction: column;
+    }
+
+    @media (max-width: 768px) {
+      .modal-card {
+        max-height: 100vh;
+      }
+      .player-wrapper {
+        padding-bottom: 56.25% !important;
+      }
+      .player-meta {
+        padding: 12px !important;
+      }
+    }
+    
+    .player-wrapper { 
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      background: #000;
+    }
+    
+    .player-topbar {
+      height: 52px;
+      flex: 0 0 52px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 0 14px;
+      box-sizing: border-box;
+      background: #0b1220;
+    }
+
+    #topCloseBtn {
+      position: relative;
+      top: auto;
+      right: auto;
+      z-index: 10;
+      background: rgba(255,255,255,0.10);
+      color: white;
+      border: 1px solid rgba(255,255,255,0.18);
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      line-height: 1;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    #topCloseBtn:hover {
+      background: #ef4444;
+      transform: scale(1.1);
+    }
+    
+    .player-wrapper video, 
+    .player-wrapper iframe { 
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    
+    .player-meta { 
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 16px;
+      color: #ddd;
+      background: #0f172a;
+      border-top: 1px solid #1e293b;
+      flex-shrink: 0;
+    }
+    
+    .player-meta h3 { 
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 600;
+      color: #fff;
+    }
+    
+    .controls-row { 
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: center;
+    }
+    
+    .btn {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+    }
+    
+    .btn:hover { 
+      background: var(--primary); 
+      color: var(--secondary);
+      border-color: var(--primary);
+    }
+    
+    @media (min-width: 768px) {
+      .modal-card {
+        width: 90%;
+        height: auto;
+        border-radius: 16px;
+        max-height: 90vh;
+        overflow: hidden;
+      }
+      .player-wrapper {
+        padding-bottom: 56.25% !important;
+        height: 0;
+        flex: none;
+      }
+      .player-meta {
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .controls-row {
+        flex-wrap: nowrap;
+      }
+    }
+    
+    @media (max-width: 480px) {
+      .btn span { display: none; }
+      .btn { padding: 10px 12px; }
+    }
+    
+    .meta-left { max-width: 100%; min-width: 0; }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .text-sm { font-size: 0.875rem; }
+    .text-gray-400 { color: #9ca3af; }
+    .mt-1 { margin-top: 0.25rem; }
+    #closeBtn { background: rgba(220,38,38,.18); border-color: rgba(239,68,68,.45); }
+    #closeBtn:hover { background: #dc2626; color: #fff; }
+    video:fullscreen, video:-webkit-full-screen {
+      object-fit: contain !important;
+      background-color: black;
+    }
+  
+</style>
+<meta name="description" content="Browse Cloud TV Live Player on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.">
+<link rel="canonical" href="https://cloudtv.store/android/app/src/main/assets/live-player.html">
+<meta property="og:title" content="Cloud TV Live Player">
+<meta property="og:description" content="Browse Cloud TV Live Player on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://cloudtv.store/android/app/src/main/assets/live-player.html">
+<meta property="og:site_name" content="Cloud TV">
+<meta property="og:image" content="https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png">
+<meta property="og:image:alt" content="Cloud TV Live Player — Cloud TV">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Cloud TV Live Player">
+<meta name="twitter:description" content="Browse Cloud TV Live Player on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.">
+<meta name="twitter:image" content="https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Cloud TV Live Player","description":"Browse Cloud TV Live Player on Cloud TV. Discover related movies, television series and curated entertainment collections in one place.","url":"https://cloudtv.store/android/app/src/main/assets/live-player.html","inLanguage":"en","isPartOf":{"@type":"WebSite","name":"Cloud TV","url":"https://cloudtv.store/"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png"}}</script>
+</head><body>
+<!-- Playback Modal -->
+  <div id="playbackModal" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true">
+      <div class="player-topbar"><button id="topCloseBtn" title="Close Player" aria-label="Close Player">×</button></div>
+      <div class="player-wrapper" id="playerWrapper">
+        <video id="modalVideo" controls playsinline style="width:100%;height:100%;background:#000"></video>
+        <button id="topCloseBtn">
+          ×
+        </button>
+      </div>
+
+      <div class="player-meta">
+        <div class="meta-left max-w-[100%] md:max-w-[40%]">
+          <h3 id="modalTitle" class="truncate">Title</h3>
+          <p id="modalDesc" class="text-sm text-gray-400 truncate mt-1"></p>
+        </div>
+        <div class="controls-row">
+          <button id="prevBtn" class="btn">‹<span>Prev</span></button>
+          <button id="playPauseBtn" class="btn">▶<span>Play</span></button>
+          <button id="nextBtn" class="btn"><span>Next</span>›</button>
+          <button id="fullscreenBtn" class="btn">⛶</button>
+          <button id="muteBtn" class="btn">🔊</button>
+          <button id="closeBtn" class="btn !bg-red-600/20 !border-red-500/40 hover:!bg-red-600 text-white">×</button>
+        </div>
+      </div>
+    </div>
+  </div>
+<script>let movies=[];
+const playbackModal = document.getElementById('playbackModal');
+    const playerWrapper = document.getElementById('playerWrapper');
+    const modalVideoId = 'modalVideo';
+    const modalTitle = document.getElementById('modalTitle');
+    const modalDesc = document.getElementById('modalDesc');
+
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const playPauseBtn = document.getElementById('playPauseBtn');
+    const fullscreenBtn = document.getElementById('fullscreenBtn');
+    const muteBtn = document.getElementById('muteBtn');
+
+    let currentHls = null;
+    let currentFiltered = [];
+    let currentIndex = null;
+
+    function isMP4(url) { return /\.mp4($|\?)/i.test((url||'')); }
+    function isHls(url) {
+      if (!url) return false;
+      // Catalogue providers may expose HLS as .m3u8 or as an index-*.txt manifest.
+      return /\.m3u8(?:$|[?#])/i.test(url) ||
+        /\/index-f\d+-v\d+-a\d+\.txt(?:$|[?#])/i.test(url) ||
+        /index-/i.test(url) || /manifest|master/i.test(url);
+    }
+    function isYouTube(url) {
+      if (!url) return false;
+      return url.includes('youtube.com') || url.includes('youtu.be') || url.includes('youtube-nocookie.com') || url.includes('/embed/');
+    }
+
+    // Load heavy playback engines only for the stream type that needs them.
+    const playerScripts = {};
+    function ensurePlayerScript(url) {
+      if (playerScripts[url]) return playerScripts[url];
+      playerScripts[url] = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = url;
+        script.async = true;
+        script.onload = resolve;
+        script.onerror = () => { delete playerScripts[url]; reject(new Error('Could not load playback engine')); };
+        document.head.appendChild(script);
+      });
+      return playerScripts[url];
+    }
+
+    function resetPlayerContainer() {
+      if (currentHls) {
+        try { currentHls.destroy(); } catch(e) {}
+        currentHls = null;
+      }
+      if (window.shakaPlayer) {
+        try { window.shakaPlayer.destroy(); } catch(e) {}
+        window.shakaPlayer = null;
+      }
+      playerWrapper.innerHTML = `<video id="${modalVideoId}" controls playsinline style="width:100%;height:100%;background:#000"></video>`;
+    }
+
+    function triggerExternalFallback(movie, src) {
+  console.log("Playback failed. Staying in modal player.");
+}
+
+    function showModal() {
+      playbackModal.classList.add('active');
+      document.body.style.overflow = 'hidden';
+    }
+    function hideModal() {
+      playbackModal.classList.remove('active');
+      document.body.style.overflow = '';
+    }
+
+    async function openPlayer(list, index) {
+      // Gate playback without changing the page URL or reloading on channel click.
+      // The Check Again button performs the fresh reload after Shields are changed.
+      if (!window.__ultronAdblockVerified) {
+        if (typeof window.__ultronDetectAdBlocker === "function" && window.__ultronDetectAdBlocker()) {
+          window.__ultronPendingChannel = [list, index];
+          window.__ultronShowAdblockMessage();
+          return;
+        }
+
+        window.__ultronAdblockVerified = true;
+      }
+      if (!Array.isArray(list) || list.length === 0 || index == null || index < 0 || index >= list.length) return;
+      
+      currentFiltered = list;
+      currentIndex = index;
+      const movie = list[index];
+      if (!movie) return;
+
+      modalTitle.textContent = movie.title || '';
+      modalDesc.textContent = movie.language ? `${movie.language} • Live Channel` : 'Live Channel';
+
+      resetPlayerContainer();
+      showModal();
+
+      // Native Android resolution is authoritative when the playable URL is nested
+      // under stream/source/url rather than movie.video. Preserve video objects so
+      // the ClearKey DASH branch can still read mpd and key.
+      let src = movie._appResolvedUrl ||
+        ((typeof movie.video === 'object' && movie.video !== null) ? (movie.video.high || movie.video.m3u8 || movie.video.hls || movie.video.url || movie.video.src || Object.values(movie.video)[0]) : movie.video) ||
+        movie.url || movie.src || movie.file || movie.stream || movie.playbackUrl;
+      if (!src) return;
+
+    
+
+      const lc = src.toLowerCase();
+
+      // Native Element Error Hook for global fallback handling
+      setTimeout(() => {
+        const vEl = document.getElementById(modalVideoId);
+        if (vEl) {
+          vEl.addEventListener('error', () => triggerExternalFallback(movie, src));
+        }
+      }, 100);
+
+      // DASH / MPD Key setup
+      if (typeof movie.video === 'object' && movie.video.mpd) {
+        const v = document.getElementById(modalVideoId);
+        try {
+          if (!window.shaka || !window.shaka.Player) await ensurePlayerScript('https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.7.11/shaka-player.compiled.js');
+          window.shakaPlayer = new shaka.Player(v);
+          window.shakaPlayer.addEventListener('error', () => triggerExternalFallback(movie, src));
+          if (movie.video.key) {
+            const [kid, key] = movie.video.key.split(':');
+            window.shakaPlayer.configure({ drm: { clearKeys: { [kid]: key } } });
+          }
+          await window.shakaPlayer.load(movie.video.mpd);
+          v.play().catch(()=>{});
+          playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
+          return;
+        } catch (e) { 
+          triggerExternalFallback(movie, src);
+          return;
+        }
+      }
+
+      // Live TV web frame links handler logic block
+      if (lc.includes('waptv.wapka.xyz') || lc.includes('tv4wab.pages.dev') || lc.includes('tv4wav1.pages.dev') || lc.includes('trend8.st') || lc.includes('trend48.st') || lc.includes('24spn-webhost8.blogspot.com') ||
+          lc.includes('livesportz.cfd') || lc.includes('tvwap.pages.dev') || lc.includes('sonucdn-v3.pages.dev') || lc.includes('live4wab.pages.dev') ||
+          lc.includes('joplay.lrl45.workers.dev') || lc.includes('jiogo.pages.dev') || lc.includes('tvgotk.wapka.site') || 
+          lc.includes('dood') || lc.includes('vidcdn') || lc.includes('ok.ru') || lc.includes('livecricketsl.cc.nf') || lc.includes('mega.nz') || lc.includes('mega.co.nz') || lc.includes('turboembed.com') || lc.includes('lizer123.site') || lc.includes('/embed/')) {
+        playerWrapper.innerHTML = `<iframe src="${src}" width="100%" height="100%" frameborder="0" allowfullscreen allow="autoplay; encrypted-media" style="background:#000"></iframe>`;
+        playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
+        return;
+      }
+
+      // YouTube player
+      if (isYouTube(src)) {
+        let embed = src;
+        if (src.includes('watch') && src.includes('v=')) {
+          const v = new URLSearchParams(src.split('?')[1]).get('v');
+          if (v) embed = `https://www.youtube.com/embed/${v}`;
+        }
+        playerWrapper.innerHTML = `<iframe src="${embed}?autoplay=1&modestbranding=1" width="100%" height="100%" frameborder="0" allowfullscreen allow="autoplay; encrypted-media"></iframe>`;
+        playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
+        return;
+      }
+
+      // Optimized Lag-Fixing HLS Stream Engine Implementation with advanced configuration tuning
+      if (isHls(src)) {
+        const v = document.getElementById(modalVideoId);
+        try { if (!window.Hls) await ensurePlayerScript('https://cdn.jsdelivr.net/npm/hls.js@1.5.1/dist/hls.min.js'); } catch (e) { console.warn('HLS engine unavailable', e); }
+        if (window.Hls && Hls.isSupported()) {
+          currentHls = new Hls({
+            // Smaller live buffers reduce memory pressure and speed up channel startup.
+            maxBufferLength: 12,
+            maxMaxBufferLength: 20,
+            maxBufferSize: 24 * 1000 * 1000,
+            maxBufferHole: 0.5,
+            liveSyncDurationCount: 3,
+            liveMaxLatencyDurationCount: 6,
+            enableWorker: true,
+            lowLatencyMode: false,
+            abrEwmaDefaultEstimate: 1800000,
+            capLevelToPlayerSize: true,
+            backBufferLength: 10
+          });
+          currentHls.loadSource(src);
+          currentHls.attachMedia(v);
+          
+          // Enhanced recovery mechanics inside live HLS play loops
+          currentHls.on(Hls.Events.ERROR, function (event, data) {
+            if (data.fatal) {
+              switch (data.type) {
+                case Hls.ErrorTypes.NETWORK_ERROR:
+                  console.log("Fatal network error encountered, attempting to recover...");
+                  currentHls.startLoad();
+                  break;
+                case Hls.ErrorTypes.MEDIA_ERROR:
+                  console.log("Fatal media process error encountered, trying buffer recovery...");
+                  currentHls.recoverMediaError();
+                  break;
+                default:
+                  triggerExternalFallback(movie, src);
+                  break;
+              }
+            }
+          });
+
+          currentHls.on(Hls.Events.MANIFEST_PARSED, () => {
+  currentHls.startLoad(-1);
+
+  v.play().catch(() => {
+    console.log("Waiting for playback permission");
+  });
+
+  playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
+});
+
+        } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
+          v.src = src;
+          v.play().catch(()=>{});
+          playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
+        } else {
+          triggerExternalFallback(movie, src);
+        }
+        return;
+      }
+
+      // MP4 streams fallback loop (original tv.html behavior).
+      if (isMP4(src)) {
+        const v = document.getElementById(modalVideoId);
+        v.src = src;
+        v.play().catch(()=>{});
+        playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
+        return;
+      }
+
+      // Direct MPD URLs, in addition to the original ClearKey object form.
+      if (/\.mpd(?:$|\?)/i.test(src)) {
+        const v = document.getElementById(modalVideoId);
+        try {
+          if (!window.shaka || !window.shaka.Player) await ensurePlayerScript('https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.7.11/shaka-player.compiled.js');
+          window.shakaPlayer = new shaka.Player(v);
+          await window.shakaPlayer.load(src);
+          v.play().catch(()=>{});
+          playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
+          return;
+        } catch (e) { console.error("DASH playback failed", e); }
+      }
+
+      // Same generic direct-media fallback used by movies.html.
+      const directVideo = document.getElementById(modalVideoId);
+      if (directVideo && /^https?:\/\//i.test(src)) {
+        directVideo.src = src;
+        directVideo.play().catch(()=>{});
+        playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
+      }
+    }
+
+    function togglePlayPause() {
+      const v = document.getElementById(modalVideoId);
+      if (!v) return;
+      if (v.paused) {
+        v.play().catch(()=>{});
+        playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
+      } else {
+        v.pause();
+        playPauseBtn.innerHTML = '▶<span>Play</span>';
+      }
+    }
+
+    function playNext() {
+      if (!currentFiltered.length) currentFiltered = movies.slice();
+      if (currentIndex != null && currentIndex < currentFiltered.length - 1) openPlayer(currentFiltered, currentIndex + 1);
+    }
+
+    function playPrev() {
+      if (!currentFiltered.length) currentFiltered = movies.slice();
+      if (currentIndex != null && currentIndex > 0) openPlayer(currentFiltered, currentIndex - 1);
+    }
+
+    function toggleFullscreen() {
+      const el = document.getElementById(modalVideoId) || playerWrapper.querySelector('iframe');
+      if (!el) return;
+      if (!document.fullscreenElement) (el.requestFullscreen || playerWrapper.requestFullscreen).call(el).catch(()=>{});
+      else document.exitFullscreen();
+    }
+
+    function toggleMute() {
+      const v = document.getElementById(modalVideoId);
+      if (!v) return;
+      v.muted = !v.muted;
+      muteBtn.innerHTML = v.muted ? '🔇' : '🔊';
+    }
+
+    function closeModalHandler() {
+      if (currentHls) { currentHls.destroy(); currentHls = null; }
+      const v = document.getElementById(modalVideoId);
+      if (v) { v.pause(); v.removeAttribute('src'); v.load(); }
+      resetPlayerContainer();
+      hideModal();
+      playPauseBtn.innerHTML = '▶<span>Play</span>';
+      if (window.CloudTvNative && window.CloudTvNative.closePlayer) window.CloudTvNative.closePlayer();
+    }
+
+    playPauseBtn.addEventListener('click', togglePlayPause);
+    nextBtn.addEventListener('click', playNext);
+    prevBtn.addEventListener('click', playPrev);
+    fullscreenBtn.addEventListener('click', toggleFullscreen);
+    muteBtn.addEventListener('click', toggleMute);
+    document.getElementById('closeBtn').addEventListener('click', closeModalHandler);
+    document.getElementById('topCloseBtn').addEventListener('click', closeModalHandler);
+    playbackModal.addEventListener('click', (e) => { if (e.target === playbackModal) closeModalHandler(); });
+window.CloudPlayer={open(data){currentFiltered=Array.isArray(data.list)?data.list:(data.item?[data.item]:[]);currentIndex=Number(data.index)||0;if(currentFiltered.length)openPlayer(currentFiltered,currentIndex);}};
+if(window.__CLOUD_TV_PENDING_PAYLOAD){const pending=window.__CLOUD_TV_PENDING_PAYLOAD;window.__CLOUD_TV_PENDING_PAYLOAD=null;window.CloudPlayer.open(pending);}
+</script></body></html>
