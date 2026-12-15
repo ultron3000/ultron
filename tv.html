@@ -617,22 +617,66 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
       else document.exitFullscreen();
     }
 
-    function requestPictureInPicture() {
+    let tvDocumentPipWindow = null;
+
+    async function requestPictureInPicture() {
       const v = playerWrapper.querySelector('video');
       const iframe = playerWrapper.querySelector('iframe');
 
-      // tv.html runs in the app's main WebView, whose native bridge exposes
-      // enterPictureInPicture() directly (unlike the separate app player WebView).
-      // Use that native route for both direct video and provider iframe playback.
+      // The Android app handles PiP natively for both direct video and embeds.
       if (window.CloudTvNative && typeof window.CloudTvNative.enterPictureInPicture === 'function') {
         window.CloudTvNative.enterPictureInPicture();
         return;
       }
 
-      // In a normal browser, native PiP is available for direct video elements.
-      // Browsers cannot PiP an arbitrary cross-origin iframe from the parent page.
+      // Use the browser's native media PiP for direct video playback.
       if (v && document.pictureInPictureEnabled && typeof v.requestPictureInPicture === 'function') {
-        v.requestPictureInPicture().catch(() => {});
+        try {
+          await v.requestPictureInPicture();
+          return;
+        } catch (error) {
+          console.warn('Native video PiP could not start:', error);
+        }
+      }
+
+      // Embedded channels cannot use video.requestPictureInPicture() from this
+      // page. On browsers supporting Document Picture-in-Picture, move the
+      // existing player and its controls into the floating window instead.
+      if (iframe && window.documentPictureInPicture && !tvDocumentPipWindow) {
+        const modalCard = playbackModal.querySelector('.modal-card');
+        const playerMeta = playbackModal.querySelector('.player-meta');
+        const pipWindow = await window.documentPictureInPicture.requestWindow({
+          width: 960,
+          height: 600
+        });
+        tvDocumentPipWindow = pipWindow;
+
+        // Carry the page styles into the PiP document so the existing player
+        // keeps its appearance and all existing control handlers.
+        document.querySelectorAll('style, link[rel="stylesheet"]').forEach(node => {
+          pipWindow.document.head.appendChild(node.cloneNode(true));
+        });
+
+        const pipStyle = pipWindow.document.createElement('style');
+        pipStyle.textContent = `
+          html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#000; }
+          body { display:flex; flex-direction:column; }
+          #playerWrapper { width:100vw!important; height:calc(100vh - 76px)!important; min-height:0!important; flex:1 1 auto!important; padding:0!important; }
+          #playerWrapper iframe, #playerWrapper video { position:absolute; inset:0; width:100%; height:100%; }
+          .player-meta { min-height:76px; box-sizing:border-box; padding:8px 12px!important; flex-direction:row!important; justify-content:center!important; }
+          .meta-left { display:none; }
+          .controls-row { flex-wrap:nowrap!important; gap:6px!important; }
+          .btn { padding:8px 10px!important; }
+        `;
+        pipWindow.document.head.appendChild(pipStyle);
+        pipWindow.document.body.appendChild(playerWrapper);
+        pipWindow.document.body.appendChild(playerMeta);
+
+        pipWindow.addEventListener('pagehide', () => {
+          modalCard.insertBefore(playerWrapper, playerMeta);
+          modalCard.appendChild(playerMeta);
+          tvDocumentPipWindow = null;
+        }, { once: true });
       }
     }
 
