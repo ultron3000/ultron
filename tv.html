@@ -619,6 +619,20 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
 
     let tvDocumentPipWindow = null;
 
+    // Restore the original player and controls to the website in a safe order.
+    // The controls must be reattached to the modal before they can be used as
+    // an insertBefore reference.
+    function restorePlayerFromDocumentPip() {
+      if (!tvDocumentPipWindow) return;
+      const modalCard = playbackModal.querySelector('.modal-card');
+      const playerMeta = playbackModal.querySelector('.player-meta');
+      if (!modalCard || !playerMeta) return;
+
+      if (playerMeta.parentNode !== modalCard) modalCard.appendChild(playerMeta);
+      if (playerWrapper.parentNode !== modalCard) modalCard.insertBefore(playerWrapper, playerMeta);
+      tvDocumentPipWindow = null;
+    }
+
     async function requestPictureInPicture() {
       const v = playerWrapper.querySelector('video');
       const iframe = playerWrapper.querySelector('iframe');
@@ -639,44 +653,46 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
         }
       }
 
-      // Embedded channels cannot use video.requestPictureInPicture() from this
-      // page. On browsers supporting Document Picture-in-Picture, move the
-      // existing player and its controls into the floating window instead.
+      // Embedded channels use Document PiP where the browser supports it.
       if (iframe && window.documentPictureInPicture && !tvDocumentPipWindow) {
-        const modalCard = playbackModal.querySelector('.modal-card');
-        const playerMeta = playbackModal.querySelector('.player-meta');
-        const pipWindow = await window.documentPictureInPicture.requestWindow({
-          width: 960,
-          height: 600
-        });
-        tvDocumentPipWindow = pipWindow;
+        let pipWindow = null;
+        try {
+          const modalCard = playbackModal.querySelector('.modal-card');
+          const playerMeta = playbackModal.querySelector('.player-meta');
+          pipWindow = await window.documentPictureInPicture.requestWindow({
+            width: 960,
+            height: 600
+          });
+          tvDocumentPipWindow = pipWindow;
 
-        // Carry the page styles into the PiP document so the existing player
-        // keeps its appearance and all existing control handlers.
-        document.querySelectorAll('style, link[rel="stylesheet"]').forEach(node => {
-          pipWindow.document.head.appendChild(node.cloneNode(true));
-        });
+          document.querySelectorAll('style, link[rel="stylesheet"]').forEach(node => {
+            pipWindow.document.head.appendChild(node.cloneNode(true));
+          });
 
-        const pipStyle = pipWindow.document.createElement('style');
-        pipStyle.textContent = `
-          html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#000; }
-          body { display:flex; flex-direction:column; }
-          #playerWrapper { width:100vw!important; height:calc(100vh - 76px)!important; min-height:0!important; flex:1 1 auto!important; padding:0!important; }
-          #playerWrapper iframe, #playerWrapper video { position:absolute; inset:0; width:100%; height:100%; }
-          .player-meta { min-height:76px; box-sizing:border-box; padding:8px 12px!important; flex-direction:row!important; justify-content:center!important; }
-          .meta-left { display:none; }
-          .controls-row { flex-wrap:nowrap!important; gap:6px!important; }
-          .btn { padding:8px 10px!important; }
-        `;
-        pipWindow.document.head.appendChild(pipStyle);
-        pipWindow.document.body.appendChild(playerWrapper);
-        pipWindow.document.body.appendChild(playerMeta);
+          const pipStyle = pipWindow.document.createElement('style');
+          pipStyle.textContent = `
+            html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#000; }
+            body { display:flex; flex-direction:column; }
+            #playerWrapper { width:100vw!important; height:calc(100vh - 76px)!important; min-height:0!important; flex:1 1 auto!important; padding:0!important; }
+            #playerWrapper iframe, #playerWrapper video { position:absolute; inset:0; width:100%; height:100%; }
+            .player-meta { min-height:76px; box-sizing:border-box; padding:8px 12px!important; flex-direction:row!important; justify-content:center!important; }
+            .meta-left { display:none; }
+            .controls-row { flex-wrap:nowrap!important; gap:6px!important; }
+            .btn { padding:8px 10px!important; }
+          `;
+          pipWindow.document.head.appendChild(pipStyle);
 
-        pipWindow.addEventListener('pagehide', () => {
-          modalCard.insertBefore(playerWrapper, playerMeta);
-          modalCard.appendChild(playerMeta);
-          tvDocumentPipWindow = null;
-        }, { once: true });
+          pipWindow.document.body.appendChild(playerWrapper);
+          pipWindow.document.body.appendChild(playerMeta);
+
+          pipWindow.addEventListener('pagehide', restorePlayerFromDocumentPip, { once: true });
+        } catch (error) {
+          console.warn('Document Picture-in-Picture could not start:', error);
+          if (tvDocumentPipWindow) restorePlayerFromDocumentPip();
+          if (pipWindow && !pipWindow.closed) {
+            try { pipWindow.close(); } catch (_) {}
+          }
+        }
       }
     }
 
@@ -688,6 +704,14 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
     }
 
     function closeModalHandler() {
+      // If the floating player is open, return it to the page before resetting it.
+      if (tvDocumentPipWindow) {
+        const pipWindow = tvDocumentPipWindow;
+        restorePlayerFromDocumentPip();
+        if (!pipWindow.closed) {
+          try { pipWindow.close(); } catch (_) {}
+        }
+      }
       if (currentHls) { currentHls.destroy(); currentHls = null; }
       const v = document.getElementById(modalVideoId);
       if (v) { v.pause(); v.removeAttribute('src'); v.load(); }
