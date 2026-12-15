@@ -4,20 +4,27 @@ This is a separate native SwiftUI iOS app. It does not change or share build out
 
 ## Live Cloud TV data
 
-The app reads the repository-generated `cloudtv-app-catalogue.json` and the separate `channels2.json` live-channel feed at runtime. Catalogue updates therefore appear in the iOS app without rebuilding it. The current catalogue schema is used directly:
-- Movies and their categories (including the Animation category)
-- Series directory entries and their existing Cloud TV detail pages
+The app reads the repository-generated `cloudtv-app-catalogue.json` and the separate `channels2.json` live-channel feed at runtime. Catalogue updates therefore appear in the iOS app without rebuilding it. The app currently reads:
+- Movies and their categories, including Animation
+- Series directory entries and their Cloud TV detail pages
 - Live channels
 - Curated worlds, sequels and studio/franchise collections
-- The generated `collectionDetails` entries, so supported collection posters and playback links are presented from their actual data
+- Generated collection and series detail entries
 
-## Build
+## Automated builds and downloads
 
-The GitHub Actions workflow runs on a macOS runner and produces:
-- `CloudTV-iOS-Simulator.zip` — simulator build, not installable on a physical iPhone
-- `CloudTV-iOS-Unsigned.ipa` — unsigned device build intended to be signed by a free sideloading tool such as AltStore
+Every push affecting `ios/**` or this workflow on the `cloudtv-ios-app` branch runs a hosted macOS build. The workflow:
+1. Generates the Xcode project with XcodeGen.
+2. Builds the iPhone simulator app.
+3. Installs and launches it in an iPhone simulator and saves a screenshot.
+4. Builds an unsigned iPhone device IPA.
+5. Publishes the IPA and simulator package as assets in a versioned GitHub pre-release, and stores a 90-day Actions artifact.
 
-A Mac is not required on the user's side for the hosted build. A free Apple Account and an iPhone are needed for free personal sideloading. The user can use AltServer on Windows and AltStore on the iPhone to sign/install the IPA. Free personal provisioning is time-limited (commonly seven days), so the app must be refreshed periodically. This does not mean the app's catalogue or app code disappears after seven days; only the provisioning signature needs renewal.
+Open the repository's Releases page and choose the newest **Cloud TV iOS Test Build**. Download `CloudTV-iOS-Unsigned.ipa` for sideloading. The simulator ZIP is not for a physical iPhone.
+
+**Important signing limitation:** the IPA is intentionally unsigned. A user must sign it for their own device using a supported sideloading workflow such as AltStore. The IPA cannot be installed just by tapping a public download link. Apple's free Personal Team provisioning is temporary and must be refreshed periodically; Apple currently documents seven-day expiry and limits for free personal testing. See [Apple's developer account overview](https://developer.apple.com/help/account/basics/about-your-developer-account/).
+
+A Mac or iPhone is not required to run the hosted build. A physical iPhone is still required for real-device installation, playback, layout, rotation, and performance testing.
 
 ## Local build on macOS
 
@@ -31,4 +38,4 @@ xcodebuild -project CloudTV.xcodeproj -scheme CloudTV -destination 'generic/plat
 
 ## Playback notes
 
-Direct HLS/MP4 media uses AVPlayer. Provider/embed URLs use WKWebView, with new-window popups and unsupported URL schemes handed to the device browser. Provider support depends on the provider's iOS/WebKit compatibility, authentication, region rules and DRM. This is a separate iOS playback implementation; it does not alter Android Media3 or the Android WebView player.
+Direct HLS/MP4 media uses AVPlayer. Provider/embed URLs use WKWebView, with new-window popups and unsupported URL schemes handed to the device browser. Provider support depends on iOS/WebKit compatibility, authentication, region rules and DRM. This is a separate iOS playback implementation; it does not alter Android Media3 or the Android WebView player.
