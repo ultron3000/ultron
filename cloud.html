@@ -205,6 +205,7 @@
     const SPORTS_JSON_URL = "https://allrounder3-0.pages.dev/api/sports.json";
     const LEGACY_SPORTS_JSON_URL = "https://sonujson-v7.pages.dev/Data/sports.json";
     const Z_CHANNELS_JSON_URL = "https://raw.githubusercontent.com/live4wap/links/refs/heads/main/z";
+    const CLOUD_JSON_URL = "https://raw.githubusercontent.com/ultron3000/ultron/main/cloud.json";
     const EXTRA_CHANNEL_SOURCES = {data:"https://raw.githubusercontent.com/Shubhamkur/DATA/refs/heads/main/data",site:"https://raw.githubusercontent.com/Shubhamkur/DATA/refs/heads/main/site",link:"https://raw.githubusercontent.com/Shubhamkur/DATA/refs/heads/main/link",embed:"https://raw.githubusercontent.com/Shubhamkur/DATA/refs/heads/main/embed"};
     const PROXY_URL = "https://tv1.wapgotube.workers.dev/proxy/";
 
@@ -767,6 +768,86 @@ async function tryPlayFromExtraSource(sourceKey, targetId) {
         return await executePlayerLoad({url:url,clearKeys:{}},null);
     }
 
+
+    async function tryPlayFromCloudJson(targetId) {
+        trackLine1 = `ID ${targetId}: FETCHING CLOUD CHANNEL...`;
+        showThreeLines();
+        const raw = await robustFetch(CLOUD_JSON_URL);
+        if (!raw) return false;
+
+        let channels;
+        try { channels = JSON.parse(raw); } catch (_) { return false; }
+        if (!Array.isArray(channels)) return false;
+
+        const channel = channels.find(item => item && String(item.id) === String(targetId));
+        if (!channel || !channel.video) return false;
+
+        if (channel.title) document.title = channel.title + " - Cloud TV";
+        trackLine1 = `ID ${targetId}: MATCHED (CLOUD JSON)`;
+        trackLine2 = "KEYS: NOT FOUND";
+        trackLine3 = "COOKIES: NOT FOUND";
+        showThreeLines();
+
+        let streamUrl = "";
+        let clearKeys = {};
+
+        if (typeof channel.video === "string") {
+            streamUrl = channel.video.trim();
+        } else if (channel.video && typeof channel.video === "object") {
+            streamUrl = String(channel.video.mpd || channel.video.url || channel.video.stream_url || "").trim();
+            const keyPair = String(channel.video.key || "").trim().split(":");
+            if (keyPair.length === 2 && keyPair[0] && keyPair[1]) {
+                clearKeys[keyPair[0]] = keyPair[1];
+            }
+        }
+
+        if (!streamUrl) return false;
+        if (Object.keys(clearKeys).length) trackLine2 = "KEYS: FOUND (CLOUD JSON)";
+        showThreeLines();
+
+        // Entries that already use Cloud TV's own channel resolver should continue
+        // through that established route, rather than nesting another player.
+        if (/^(https?:)?\/\/cloudtv\.store\/cloud\//i.test(streamUrl) ||
+            /^\/cloud\//i.test(streamUrl)) {
+            window.location.assign(streamUrl.startsWith("/") ? streamUrl : streamUrl);
+            return true;
+        }
+
+        if (/\.(m3u8|mpd)(?:[?#]|$)/i.test(streamUrl)) {
+            const prior = document.getElementById("cloudtv-source-frame");
+            if (prior) prior.remove();
+            video.style.visibility = "";
+            const controls = container.querySelector(".shaka-controls-container");
+            if (controls) controls.style.display = "";
+            return await executePlayerLoad({ url: streamUrl, clearKeys: clearKeys }, null);
+        }
+
+        // Page-based providers (for example event/player pages) use the same
+        // in-player iframe path already used by the existing embed source.
+        try { await window.player.unload(); } catch (_) {}
+        const prior = document.getElementById("cloudtv-source-frame");
+        if (prior) prior.remove();
+        const frame = document.createElement("iframe");
+        frame.id = "cloudtv-source-frame";
+        frame.src = streamUrl;
+        frame.title = channel.title || "Cloud TV channel";
+        frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+        frame.allowFullscreen = true;
+        Object.assign(frame.style, {
+            position: "absolute", inset: "0", width: "100%", height: "100%",
+            border: "0", background: "#000", zIndex: "5"
+        });
+        container.appendChild(frame);
+        video.style.visibility = "hidden";
+        const controls = container.querySelector(".shaka-controls-container");
+        if (controls) controls.style.display = "none";
+        activeStreamPayload = null;
+        updateState("PLAY", "play");
+        centerStatusEl.style.opacity = "0";
+        bgTrackerEl.style.display = "none";
+        return true;
+    }
+
         function resolveRouteParams() {
         const urlParams = new URLSearchParams(window.location.search);
         let targetId = "0"; 
@@ -775,7 +856,7 @@ async function tryPlayFromExtraSource(sourceKey, targetId) {
 
         for (let [pKey] of urlParams.entries()) {
             let lowerP = pKey.toLowerCase();
-            if (COOKIE_SOURCES[lowerP] || ['id', 'mb', 'pl', 'auto', 'sports', 'data', 'site', 'link', 'embed', 'z'].includes(lowerP) || /^(data|embed)\d+$/.test(lowerP) || /^mb\d+$/.test(lowerP) || /^pl\d+$/.test(lowerP) || /^auto\d*$/.test(lowerP)) {
+            if (COOKIE_SOURCES[lowerP] || ['id', 'mb', 'pl', 'auto', 'sports', 'data', 'site', 'link', 'embed', 'z', 'c2'].includes(lowerP) || /^(data|embed)\d+$/.test(lowerP) || /^mb\d+$/.test(lowerP) || /^pl\d+$/.test(lowerP) || /^auto\d*$/.test(lowerP)) {
                 targetId = urlParams.get(pKey);
                 queryKey = lowerP;
                 foundInQuery = true;
@@ -793,7 +874,7 @@ async function tryPlayFromExtraSource(sourceKey, targetId) {
                 targetId = decodeURIComponent(segments[0]);
             } else if (segments.length >= 2) {
                 let possibleKey = segments[0].toLowerCase();
-                if (COOKIE_SOURCES[possibleKey] || ['id', 'mb', 'pl', 'auto', 'sports', 'data', 'site', 'link', 'embed', 'z'].includes(possibleKey) || /^(data|embed)\d+$/.test(possibleKey) || /^mb\d+$/.test(possibleKey) || /^pl\d+$/.test(possibleKey) || /^auto\d*$/.test(possibleKey)) {
+                if (COOKIE_SOURCES[possibleKey] || ['id', 'mb', 'pl', 'auto', 'sports', 'data', 'site', 'link', 'embed', 'z', 'c2'].includes(possibleKey) || /^(data|embed)\d+$/.test(possibleKey) || /^mb\d+$/.test(possibleKey) || /^pl\d+$/.test(possibleKey) || /^auto\d*$/.test(possibleKey)) {
                     queryKey = possibleKey;
                     targetId = decodeURIComponent(segments[1]);
                 } else {
@@ -938,6 +1019,10 @@ async function tryPlayFromExtraSource(sourceKey, targetId) {
           });
 
           const preRoute = resolveRouteParams();
+          if (preRoute.queryKey === 'c2') {
+              if (await tryPlayFromCloudJson(preRoute.targetId)) return;
+              return updateState("CHANNEL NOT FOUND", "error");
+          }
           if (preRoute.queryKey === 'z') {
               if (await tryPlayFromZJson(preRoute.targetId)) return;
               return updateState('CHANNEL NOT FOUND','error');
