@@ -442,7 +442,7 @@ export default {
         const previousErrorCount = Number(previousWebErrors?.count || 0) + Number(previousAppErrors?.count || 0);
         const currentErrorCount = currentWebErrors + currentAppErrors;
         const insights = [];
-        if (warnings.length) insights.push({ level:"warning", title:"Errors detected", detail:currentErrorCount + " website or app error event(s) are present in the latest 30-minute sample. Review the event details below." });
+        if (currentErrorCount) insights.push({ level:"warning", title:"Errors detected", detail:currentErrorCount + " website or app error event(s) were recorded in the latest 30-minute window. The feed below shows the most recent events." });
         if (previousErrorCount >= 3 && currentErrorCount >= Math.max(5, previousErrorCount * 2)) insights.push({ level:"warning", title:"Error activity is rising", detail:"The current 30-minute error count is at least twice the previous 30-minute period. This is a signal to investigate, not proof of a platform-wide outage." });
         if (currentWebErrors && !currentAppErrors) insights.push({ level:"warning", title:"Website playback errors", detail:currentWebErrors + " browser media error event(s) were reported. Embedded third-party players may not expose their internal playback errors." });
         if (currentAppErrors && !currentWebErrors) insights.push({ level:"warning", title:"Android app errors", detail:currentAppErrors + " app playback or catalogue error event(s) were reported." });
