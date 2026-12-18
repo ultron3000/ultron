@@ -90,9 +90,19 @@ async function main() {
   const [apkWorkflow, playWorkflow, release] = await Promise.all([
     workflow("cloudtv-android-apk.yml"), workflow("cloudtv-android-aab.yml"), latestRelease()
   ]);
+  const endpoint = name => endpointChecks.find(x => x.name === name);
+  const worker = endpoint("Cloud TV statistics Worker");
+  const manifestCheck = endpoint("APK update manifest");
+  const catalogueCheck = endpoint("App catalogue");
+  const channelsCheck = endpoint("Live channel feed");
+  const playListingCheck = endpoint("Google Play listing");
   const checks = [
     ...domains.map(x => ({ name: "Network node", status: x.status })),
-    { name: "Content delivery", status: endpointChecks.filter(x => x.name === "App catalogue" || x.name === "Live channel feed").every(x => x.status === "OK") ? "OK" : "Failed" },
+    { name: "Statistics and telemetry", status: worker?.status === "OK" ? "OK" : "Failed" },
+    { name: "APK update manifest", status: manifestCheck?.status === "OK" ? "OK" : "Failed" },
+    { name: "Catalogue feed", status: catalogueCheck?.status === "OK" ? "OK" : "Failed" },
+    { name: "Live channel feed", status: channelsCheck?.status === "OK" ? "OK" : "Failed" },
+    { name: "Google Play listing", status: playListingCheck?.status === "OK" ? "OK" : "Unverified" },
     { name: "Direct experience", status: apkWorkflow.state === "Success" ? "OK" : apkWorkflow.state === "Running" ? "Pending" : "Failed" },
     { name: "Play experience", status: playWorkflow.state === "Success" ? "OK" : playWorkflow.state === "Running" ? "Pending" : "Failed" },
     { name: "Distribution availability", status: release.state === "Published" ? "OK" : "Failed" }
@@ -100,6 +110,13 @@ async function main() {
   const data = {
     schemaVersion: 1,
     checkedAt: new Date().toISOString(),
+    monitorIntervalMinutes: 15,
+    services: endpointChecks.map(x => ({
+      name: x.name,
+      status: x.status,
+      httpStatus: x.httpStatus,
+      durationMs: x.durationMs
+    })),
     domains: domains.map(x => ({ host: x.name, status: x.status, httpStatus: x.httpStatus, durationMs: x.durationMs })),
     apps: {
       apk: { version: versions.apk.version, workflow: apkWorkflow.state, release: release.state },
