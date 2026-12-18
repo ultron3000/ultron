@@ -6,6 +6,8 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - "health-status.json"
   workflow_dispatch:
   workflow_run:
     workflows: ["Refresh Cloud TV catalogue"]
@@ -14,7 +16,7 @@ on:
 
 jobs:
   deploy-siteje:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'schedule')
     name: Deploy to cloudtv.site.je
     runs-on: ubuntu-latest
 
@@ -64,7 +66,7 @@ jobs:
 
   deploy-infinityfree:
     needs: deploy-siteje
-    if: (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') && needs.deploy-siteje.result == 'success'
+    if: (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'schedule')) && needs.deploy-siteje.result == 'success'
     name: Deploy to ultron3000.infinityfree.me
     runs-on: ubuntu-latest
 
@@ -116,7 +118,7 @@ jobs:
 
   deploy-cloudtv-free:
     needs: deploy-infinityfree
-    if: (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') && needs.deploy-infinityfree.result == 'success'
+    if: (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'schedule')) && needs.deploy-infinityfree.result == 'success'
     name: Deploy to cloudtv.free.je
     runs-on: ubuntu-latest
 
