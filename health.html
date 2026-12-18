@@ -35,7 +35,7 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
 @media(max-width:720px){main{padding:20px 13px 50px}.span6,.span4{grid-column:span 12}.hero{align-items:flex-start}.tiles{grid-template-columns:1fr}.statusline{width:100%;justify-content:space-between}}
 .web-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.web-kpi{background:#09132188;border:1px solid #ffffff12;border-radius:14px;padding:16px}.web-kpi strong{display:block;font-size:28px;letter-spacing:-.8px}.web-kpi span{font-size:12px;color:var(--muted)}.insight-list{display:grid;gap:8px}.insight-item{display:flex;justify-content:space-between;gap:14px;align-items:center;padding:10px 12px;background:#09132166;border:1px solid #ffffff0c;border-radius:10px}.insight-item .path{min-width:0;overflow-wrap:anywhere;font-size:13px}.insight-item b{white-space:nowrap}.domain-pulse{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.domain-pulse .tile{min-width:0}.live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green);margin-right:7px}.empty-state{color:var(--muted);font-size:13px;padding:12px}@media(max-width:720px){.web-kpis,.domain-pulse{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:420px){.web-kpis{grid-template-columns:1fr 1fr}.web-kpi{padding:12px}.web-kpi strong{font-size:23px}}
 .trend-bars{height:145px;display:flex;align-items:end;gap:8px;padding:10px 4px 0;border-bottom:1px solid #ffffff18}.trend-day{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:end;align-items:center;gap:6px;height:100%}.trend-bar{width:min(100%,32px);min-height:3px;border-radius:7px 7px 2px 2px;background:linear-gradient(180deg,#67e8f9,#818cf8)}.trend-day small{font-size:10px;color:var(--muted)}.domain-table{width:100%;border-collapse:collapse;font-size:12px}.domain-table th,.domain-table td{text-align:left;padding:9px 6px;border-bottom:1px solid #ffffff12}.domain-table th{color:var(--muted)}.insight-card{background:linear-gradient(135deg,#112d3b,#171b34);border:1px solid #39718a66;border-radius:14px;padding:14px}.insight-card b{display:block;margin-bottom:5px}.insight-card p{font-size:13px;color:#b2c4d8;margin:0}
-</style>
+ .activity-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.activity-head h3{margin:0}.activity-toolbar{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.activity-toolbar button{padding:6px 10px;font-size:11px;background:#091321;border-color:#ffffff18}.activity-toolbar button.active{border-color:var(--cyan);color:var(--cyan);background:#123044}.activity-kpis{display:flex;flex-wrap:wrap;gap:12px;margin:8px 0 12px;color:var(--muted);font-size:11px}.activity-kpis b{color:var(--text);font-size:14px}.activity-event{border-left:3px solid #64748b}.activity-event.warning{border-left-color:var(--amber)}.activity-event.app{border-left-color:#818cf8}.activity-event.website{border-left-color:var(--cyan)}.activity-event .event-meta{font-size:11px;color:var(--muted);margin-top:3px}.activity-insight{padding:9px 11px;border:1px solid #ffffff12;border-radius:10px;background:#09132166}.activity-insight.warning{border-color:#fbbf2444}.activity-insight.good{border-color:#4ade8044}</style>
 <script src="/assets/js/ga4-domain-tracking.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -100,7 +100,13 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
  <section class="card span6"><h3>Audience rhythm · last 24 hours</h3><div id="web-hourly" class="trend-bars"><div class="empty-state">Collecting hourly traffic.</div></div><div class="small">Page views by hour · UTC</div></section>
  <section class="card span6"><h3>Momentum · last 30 days</h3><div id="web-trend" class="trend-bars"><div class="empty-state">Collecting daily traffic.</div></div><div class="small">Daily page views · UTC</div></section>
  <section class="card span12"><h3>Four-property performance</h3><div id="web-domain-compare"><div class="empty-state">Collecting domain comparison.</div></div></section>
- <section class="card span6"><h3>Live activity stream</h3><div id="web-events" class="insight-list"><div class="empty-state">Waiting for recent activity.</div></div></section>
+ <section class="card span6"><div class="activity-head"><h3>Unified live activity stream</h3><span class="pill ok" id="activity-state">CONNECTING</span></div>
+ <div class="activity-toolbar"><button type="button" data-activity-filter="all" class="active">All</button><button type="button" data-activity-filter="website">Website</button><button type="button" data-activity-filter="app">Android app</button><button type="button" data-activity-filter="alerts">Alerts</button></div>
+ <div class="activity-kpis"><span><b id="activity-total">—</b> events</span><span><b id="activity-web">—</b> web</span><span><b id="activity-app">—</b> app</span><span><b id="activity-alerts">—</b> alerts</span></div>
+ <div id="activity-insights" class="insight-list"><div class="empty-state">Preparing live intelligence…</div></div>
+ <div id="web-events" class="insight-list"><div class="empty-state">Waiting for recent activity.</div></div>
+ <div class="small" id="activity-updated" style="margin-top:10px">30-minute rolling window · anonymous signals only</div>
+</section>
  <section class="card span12"><h3>AI audience briefing</h3><div class="insight-card" id="web-ai-briefing"><b>Daily intelligence</b><p>Waiting for the first complete daily audience analysis.</p></div></section>
  <section class="card span6"><h3>Intelligence signals</h3><div id="web-recommendations" class="insight-list"><div class="empty-state">Signals will appear as activity accumulates.</div></div></section>
 </div>
@@ -218,6 +224,43 @@ async function loadAppAnalytics(){
   $("app-versions").innerHTML='<div class="empty-state">App telemetry unavailable: '+esc(e.message)+'</div>';
  }
 }
+
+let activityFilter="all", activityCache=[];
+document.querySelectorAll("[data-activity-filter]").forEach(button=>button.addEventListener("click",()=>{
+ activityFilter=button.dataset.activityFilter;
+ document.querySelectorAll("[data-activity-filter]").forEach(b=>b.classList.toggle("active",b===button));
+ renderActivityFeed();
+}));
+function renderActivityFeed(){
+ const events=activityCache.filter(x=>activityFilter==="all"||(activityFilter==="alerts"?x.severity==="warning":x.source===activityFilter));
+ const names={page_view:"Page viewed",content_click:"Content interaction",navigation_click:"Navigation",site_search:"Site search",player_open:"Player opened",outbound_click:"Outbound click",media_start:"Media started",media_error:"Media error",media_progress:"Playback milestone",scroll_depth:"Scroll depth",app_foreground:"App opened",catalogue_refresh:"Catalogue refreshed",catalogue_error:"Catalogue error",playback_start:"Playback requested",playback_error:"Playback source error"};
+ $("web-events").innerHTML=events.length?events.slice(0,24).map(x=>{
+  const source=x.source==="app"?"Android · "+String(x.distribution||"unknown").toUpperCase():"Web · "+esc(x.domain||"Cloud TV");
+  const detail=x.source==="app"?(x.version?"Version "+esc(x.version):"Native app event"):(esc(x.page||"/")+(x.label?" · "+esc(x.label):""));
+  return '<div class="insight-item activity-event '+esc(x.severity||"info")+' '+esc(x.source)+'"><span class="path"><b>'+esc(names[x.type]||x.type)+'</b><div class="event-meta">'+source+' · '+detail+(x.durationMs!=null?" · "+Math.round(x.durationMs)+" ms":"")+'</div></span><span class="small">'+fmtTime(Number(x.at)*1000)+'</span></div>';
+ }).join(""):'<div class="empty-state">'+(activityFilter==="alerts"?"No alert-level events in the last 30 minutes.":"No matching activity in the last 30 minutes.")+'</div>';
+}
+async function loadActivityFeed(){
+ try{
+  const r=await adminFetch("https://cloudtv-stats.jarfri3000.workers.dev/api/activity?ts="+Date.now());
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  const d=await r.json(),c=d.counts||{};
+  activityCache=d.events||[];
+  $("activity-total").textContent=Number(c.total||0);
+  $("activity-web").textContent=Number(c.website||0);
+  $("activity-app").textContent=Number(c.app||0);
+  $("activity-alerts").textContent=Number(c.warnings||0);
+  $("activity-state").textContent=c.warnings?"ATTENTION":"LIVE";
+  $("activity-state").className="pill "+(c.warnings?"warn":"ok");
+  $("activity-insights").innerHTML=(d.insights||[]).map(x=>'<div class="activity-insight '+esc(x.level||"neutral")+'"><b>'+esc(x.title)+'</b><div class="small">'+esc(x.detail)+'</div></div>').join("");
+  $("activity-updated").textContent="Updated "+fmtTime(d.generatedAt)+" · rolling "+Number(d.windowMinutes||30)+"-minute window · refreshes every 15 seconds";
+  renderActivityFeed();
+ }catch(e){
+  $("activity-state").textContent="OFFLINE";
+  $("activity-state").className="pill bad";
+  $("activity-updated").textContent="Live stream unavailable: "+e.message;
+ }
+}
 async function loadWebAnalytics(){
  try{
   const r=await adminFetch("https://cloudtv-stats.jarfri3000.workers.dev/api/web/stats?ts="+Date.now());
@@ -283,7 +326,7 @@ auth?.onAuthStateChanged(async user=>{
   $("loginPanel").hidden=true;
   $("dashboardContent").hidden=false;
   $("loginStatus").textContent="Administrator session verified.";
-  load();loadWebAnalytics();loadAppAnalytics();
+  load();loadWebAnalytics();loadAppAnalytics();loadActivityFeed();
  }catch(error){
   $("loginPanel").hidden=false;
   $("dashboardContent").hidden=true;
@@ -292,7 +335,8 @@ auth?.onAuthStateChanged(async user=>{
 });
 setInterval(()=>{if(auth?.currentUser)loadWebAnalytics();},30000);
 setInterval(()=>{if(auth?.currentUser)loadAppAnalytics();},30000);
-$("refresh").addEventListener("click",()=>{if(auth?.currentUser){load();loadWebAnalytics();loadAppAnalytics();}});
+setInterval(()=>{if(auth?.currentUser)loadActivityFeed();},15000);
+$("refresh").addEventListener("click",()=>{if(auth?.currentUser){load();loadWebAnalytics();loadAppAnalytics();loadActivityFeed();}});
 setInterval(()=>{if(auth?.currentUser)load();},300000);
 </script>
 </body>
