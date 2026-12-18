@@ -54,3 +54,12 @@ The Worker and D1 use Cloudflare Free-plan allowances. Cloudflare Workers AI use
 - Website insights include active visitors by hostname, page views, unique sessions, top pages, and interaction categories over the previous 24 hours.
 - Website event details are retained for up to 90 days; stale live sessions are removed after 24 hours. No names, emails, typed search phrases, query strings, or precise location are collected by this feature.
 - `health.html` refreshes website live insights every 30 seconds. The existing app dashboard data remains separate.
+
+
+## Public status and private operations separation
+
+- `app.html` and `explore.html` display only the public availability of the four independent website properties and selected service dependencies.
+- `health-status.json` contains a deliberately limited public status snapshot: check timestamp, public HTTP status, response time, app release/workflow state, and service availability. It does not contain traffic, visitor, installation, crash, event, or diagnostic records.
+- The health monitor runs every 15 minutes and after relevant app/backend workflows. The public pages refresh this snapshot every 15 minutes while visible.
+- `health.html` continues to retrieve detailed website and app analytics only through Firebase ID tokens validated by the Worker. The Worker allowlists the administrator Firebase UID; CORS is not treated as authentication.
+- Public status feed failures do not block catalogue loading, playback, downloads, or app startup.

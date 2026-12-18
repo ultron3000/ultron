@@ -81,6 +81,7 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
 </div>
 <div class="section">Network field</div>
 <div class="grid"><section class="card span12"><h3>Network nodes · four independent properties</h3><div class="tiles" id="domains"><div class="muted">No monitoring data yet.</div></div></section></div>
+<div class="grid"><section class="card span12"><h3>Service dependency map · automated checks</h3><div class="tiles" id="services"><div class="muted">Waiting for service checks.</div></div><div class="small" id="monitor-cadence" style="margin-top:10px">Monitor cadence will appear with the next run.</div></section></div>
 <div class="section">Audience signal · four networks</div>
 <div class="grid">
  <section class="card span12">
@@ -164,6 +165,8 @@ async function load(){
   $("site-count").textContent=(d.domains||[]).filter(x=>x.status==="OK").length+"/"+(d.domains||[]).length;
   pill($("network-state"),(d.domains||[]).every(x=>x.status==="OK")?"Stable":"Attention");
   $("domains").innerHTML=(d.domains||[]).map(x=>'<div class="tile"><div class="row"><span class="name">'+x.host+'</span><span class="pill '+(x.status==="OK"?"ok":"bad")+'">'+x.status+'</span></div><div class="small">HTTP '+(x.httpStatus??"—")+' · '+(x.durationMs??"—")+' ms</div></div>').join("")||'<div class="muted">No domain data.</div>';
+  $("services").innerHTML=(d.services||[]).map(x=>'<div class="tile"><div class="row"><span class="name">'+esc(x.name)+'</span><span class="pill '+(x.status==="OK"?"ok":x.status==="Unverified"?"warn":"bad")+'">'+esc(x.status)+'</span></div><div class="small">HTTP '+(x.httpStatus??"—")+' · '+(x.durationMs??"—")+' ms</div></div>').join("")||'<div class="muted">No service data.</div>';
+  $("monitor-cadence").textContent="Automated checks · every "+Number(d.monitorIntervalMinutes||0)+" minutes · last completed "+fmtTime(d.checkedAt);
 
  }catch(e){$("overall").textContent="Monitoring data not available";$("summary").textContent=e.message+" — the first scheduled monitor run will publish the dashboard data.";$("pulse").style.background="var(--amber)";}
  finally{$("refresh").disabled=false;}
