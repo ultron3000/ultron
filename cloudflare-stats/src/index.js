@@ -410,6 +410,57 @@ export default {
       return json({ ok: true }, 202, headers);
     }
 
+
+    if (url.pathname === "/api/activity" && request.method === "GET") {
+      try { await verifyFirebaseAdmin(request, env); }
+      catch (error) { return json({ error: "Administrator access required" }, 403, headers); }
+      const since = Math.floor(Date.now() / 1000) - 30 * 60;
+      try {
+        const previousSince = since - 30 * 60;
+        const [webRows, appRows, webTotals, appTotals, previousWebErrors, previousAppErrors] = await Promise.all([
+          env.DB.prepare("SELECT domain, page_path AS page, event_type AS type, event_label AS label, created_at AS at FROM web_events WHERE created_at >= ? ORDER BY created_at DESC LIMIT 40").bind(since).all(),
+          env.DB.prepare("SELECT event_type AS type, distribution, app_version, duration_ms, created_at AS at FROM app_events WHERE created_at >= ? ORDER BY created_at DESC LIMIT 40").bind(since).all(),
+          env.DB.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN event_type='media_error' THEN 1 ELSE 0 END) AS errors FROM web_events WHERE created_at >= ?").bind(since).first(),
+          env.DB.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN event_type IN ('playback_error','catalogue_error') THEN 1 ELSE 0 END) AS errors FROM app_events WHERE created_at >= ?").bind(since).first(),
+          env.DB.prepare("SELECT COUNT(*) AS count FROM web_events WHERE created_at >= ? AND created_at < ? AND event_type='media_error'").bind(previousSince, since).first(),
+          env.DB.prepare("SELECT COUNT(*) AS count FROM app_events WHERE created_at >= ? AND created_at < ? AND event_type IN ('playback_error','catalogue_error')").bind(previousSince, since).first()
+        ]);
+        const web = (webRows.results || []).map(x => ({
+          source: "website", type: x.type, at: Number(x.at), domain: x.domain,
+          page: x.page, label: x.label || "", severity: x.type === "media_error" ? "warning" : "info"
+        }));
+        const app = (appRows.results || []).map(x => ({
+          source: "app", type: x.type, at: Number(x.at),
+          distribution: x.distribution || "unknown", version: x.app_version || "",
+          durationMs: x.duration_ms == null ? null : Number(x.duration_ms),
+          severity: ["playback_error","catalogue_error"].includes(x.type) ? "warning" : "info"
+        }));
+        const events = web.concat(app).sort((a,b) => b.at - a.at).slice(0,60);
+        const websiteCount = Number(webTotals?.total || 0), appCount = Number(appTotals?.total || 0);
+        const currentWebErrors = Number(webTotals?.errors || 0);
+        const currentAppErrors = Number(appTotals?.errors || 0);
+        const previousErrorCount = Number(previousWebErrors?.count || 0) + Number(previousAppErrors?.count || 0);
+        const currentErrorCount = currentWebErrors + currentAppErrors;
+        const insights = [];
+        if (currentErrorCount) insights.push({ level:"warning", title:"Errors detected", detail:currentErrorCount + " website or app error event(s) were recorded in the latest 30-minute window. The feed below shows the most recent events." });
+        if (previousErrorCount >= 3 && currentErrorCount >= Math.max(5, previousErrorCount * 2)) insights.push({ level:"warning", title:"Error activity is rising", detail:"The current 30-minute error count is at least twice the previous 30-minute period. This is a signal to investigate, not proof of a platform-wide outage." });
+        if (currentWebErrors && !currentAppErrors) insights.push({ level:"warning", title:"Website playback errors", detail:currentWebErrors + " browser media error event(s) were reported. Embedded third-party players may not expose their internal playback errors." });
+        if (currentAppErrors && !currentWebErrors) insights.push({ level:"warning", title:"Android app errors", detail:currentAppErrors + " app playback or catalogue error event(s) were reported." });
+        if (!events.length) insights.push({ level:"neutral", title:"Quiet period", detail:"No website or app events were recorded in the last 30 minutes. This is not itself an outage." });
+        if (websiteCount && appCount) insights.push({ level:"good", title:"Cross-platform activity", detail:"Both website properties and Android app telemetry have reported activity in the last 30 minutes." });
+        if (appCount && !websiteCount) insights.push({ level:"neutral", title:"App-only activity", detail:"Android app telemetry is active; no website events were recorded in this window." });
+        if (websiteCount && !appCount) insights.push({ level:"neutral", title:"Website-only activity", detail:"Website activity is visible; no Android app events were recorded in this window." });
+        return json({
+          events, insights,
+          counts: { total: websiteCount + appCount, website: websiteCount, app: appCount, warnings: currentErrorCount, currentErrors: currentErrorCount, previousErrors: previousErrorCount },
+          windowMinutes: 30, generatedAt: new Date().toISOString(),
+          privacy: "Anonymous event metadata only. No visitor IDs, install IDs, emails, search phrases or full referrer URLs are returned."
+        }, 200, headers);
+      } catch (error) {
+        return json({ error: "Live activity query unavailable" }, 503, headers);
+      }
+    }
+
     if (url.pathname === "/api/web/stats" && request.method === "GET") {
       try { await verifyFirebaseAdmin(request, env); }
       catch (error) { return json({ error: String(error?.message || "Not authorised") }, 403, headers); }
