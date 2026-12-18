@@ -181,6 +181,15 @@ export default {
     }
 
 
+    if (url.pathname === "/api/admin/session" && request.method === "GET") {
+      try {
+        await verifyFirebaseAdmin(request, env);
+        return json({ ok: true, role: "administrator" }, 200, headers);
+      } catch (error) {
+        return json({ ok: false, error: "Administrator access required" }, 403, headers);
+      }
+    }
+
     if (url.pathname === "/api/notifications/send" && request.method === "POST") {
       try {
         const admin = await verifyFirebaseAdmin(request, env);
