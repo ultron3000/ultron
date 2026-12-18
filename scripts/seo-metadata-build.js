@@ -12,7 +12,7 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 
 const ROOT = path.resolve(__dirname, "..");
-const EXCLUDED = new Set(["search.html", "search1.html", "test.html", "tv.html"]);
+const EXCLUDED = new Set(["search.html", "search1.html", "test.html", "tv.html", "upload.html"]);
 const DEFAULT_IMAGE = "https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png";
 
 function attr(tag, name) {
