@@ -118,14 +118,21 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
   <div class="web-kpi"><strong id="app-apk-downloads">—</strong><span>APK release downloads · all time</span></div>
  </div>
  <div class="tiles" id="app-variants" style="margin-top:14px"><div class="empty-state">Waiting for app telemetry.</div></div>
+ <div class="web-kpis" style="margin-top:14px">
+  <div class="web-kpi"><strong id="app-play-requests">—</strong><span>Playback launch requests · today UTC</span></div>
+  <div class="web-kpi"><strong id="app-source-errors">—</strong><span>Missing-source errors · today UTC</span></div>
+  <div class="web-kpi"><strong id="app-catalogue-errors">—</strong><span>Catalogue sync errors · today UTC</span></div>
+  <div class="web-kpi"><strong id="app-catalogue-latency">—</strong><span>Average catalogue refresh · ms</span></div>
+ </div>
+ <div id="app-event-breakdown" class="insight-list" style="margin-top:12px"><div class="empty-state">Event breakdown will appear when app events arrive.</div></div>
  <div id="app-versions" class="insight-list" style="margin-top:14px"><div class="empty-state">Version distribution will appear after app heartbeats.</div></div>
  <div class="insight-card" id="app-ai-insight" style="margin-top:14px"><b>Daily operations insight</b><p>Waiting for the scheduled aggregate report.</p></div>
  <div class="small" style="margin-top:10px">APK and Play variants are separated using the native build flag. “Observed installations” means installations that have sent a heartbeat; it is not a substitute for Google Play Console install totals. APK release download counts are shown separately from active installations.</div>
 </section></div>
 <div class="section">Reliability signal</div>
 <div class="grid"><section class="card span12"><h3>Platform diagnostics</h3><div class="tiles">
- <div class="tile"><div class="name">Crash intelligence</div><div class="small">Crash and ANR metrics are reported only when verified diagnostic data is available.</div></div>
- <div class="tile"><div class="name">Playback intelligence</div><div class="small">Native playback events are measured separately from player launch intent. Embedded providers may expose limited diagnostics.</div></div>
+ <div class="tile"><div class="name">Firebase Crashlytics</div><div class="small">Crashlytics collection is enabled in the Android app source. Issue-level crashes, crash-free users and ANR exports are not yet connected to this dashboard; Firebase Console remains the verified source.</div></div>
+ <div class="tile"><div class="name">Playback intelligence</div><div class="small">Current app events measure playback launch requests and missing-source errors. They do not yet confirm first decoded frame, buffering, stream health or iframe-provider failures.</div></div>
  <div class="tile"><div class="name">Audience privacy</div><div class="small">Anonymous aggregate sessions; no visitor names, emails or typed search phrases are displayed.</div></div>
  </div></section></div>
 <footer>Cloud TV · Free-tier monitoring · Anonymous aggregate metrics · <span id="age">Data not yet received</span> · <button id="adminSignOut" style="margin-left:8px">Sign out</button></footer>
@@ -184,6 +191,20 @@ async function loadAppAnalytics(){
   $("app-installs").textContent=Number(d.totalInstallations||0).toLocaleString();
   $("app-events").textContent=today.toLocaleString();
   $("app-apk-downloads").textContent=d.totalDownloads==null?"—":Number(d.totalDownloads).toLocaleString();
+  const appEvents=d.todayEvents||[];
+  const eventTotal=type=>appEvents.filter(x=>x.event_type===type).reduce((sum,x)=>sum+Number(x.count||0),0);
+  const playbackRequests=eventTotal("playback_start");
+  const sourceErrors=eventTotal("playback_error");
+  const catalogueErrors=eventTotal("catalogue_error");
+  const refreshRows=appEvents.filter(x=>x.event_type==="catalogue_refresh");
+  const refreshCount=refreshRows.reduce((sum,x)=>sum+Number(x.count||0),0);
+  const refreshDuration=refreshRows.reduce((sum,x)=>sum+Number(x.avg_duration_ms||0)*Number(x.count||0),0);
+  $("app-play-requests").textContent=playbackRequests.toLocaleString();
+  $("app-source-errors").textContent=sourceErrors.toLocaleString();
+  $("app-catalogue-errors").textContent=catalogueErrors.toLocaleString();
+  $("app-catalogue-latency").textContent=refreshCount?Math.round(refreshDuration/refreshCount).toLocaleString():"—";
+  const eventNames={app_foreground:"App foreground / launch",catalogue_refresh:"Catalogue refresh",catalogue_error:"Catalogue refresh error",playback_start:"Playback launch request",playback_error:"Missing or invalid media source"};
+  $("app-event-breakdown").innerHTML=appEvents.length?appEvents.map(x=>'<div class="insight-item"><span class="path">'+esc(eventNames[x.event_type]||x.event_type)+' · '+esc(x.distribution||"unknown")+'</span><b>'+Number(x.count||0).toLocaleString()+(x.avg_duration_ms!=null?' · '+Math.round(Number(x.avg_duration_ms))+' ms avg':'')+'</b></div>').join(""):'<div class="empty-state">No app events have been received today (UTC).</div>';
   const cards=[
    {name:"Direct APK",active:active.apk||0,installs:installs.apk||0,version:"store.cloudtv.android"},
    {name:"Google Play",active:active.play||0,installs:installs.play||0,version:"store.cloudtv.android.play"},
