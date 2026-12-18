@@ -5,7 +5,7 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const ROOT = path.resolve(__dirname, "..");
 const OUT = path.join(ROOT, ".seo-generated");
-const EXCLUDED = new Set(["search.html", "search1.html", "test.html", "tv.html"]);
+const EXCLUDED = new Set(["search.html", "search1.html", "test.html", "tv.html", "upload.html"]);
 
 function trackedHtml() {
   return execFileSync("git", ["ls-files", "-z", "--", "*.html"], { cwd: ROOT, encoding: "utf8" })
