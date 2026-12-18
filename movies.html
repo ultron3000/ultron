@@ -10274,7 +10274,58 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
     if (requestedMovie) {
       const target = requestedMovie.trim().toLocaleLowerCase();
       const requestedIndex = movies.findIndex(movie => (movie.title || "").trim().toLocaleLowerCase() === target);
-      if (requestedIndex >= 0) openPlayer(requestedIndex);
+      if (requestedIndex >= 0) {
+        const selectedMovie = movies[requestedIndex];
+        const canonicalUrl = new URL(window.location.href);
+        canonicalUrl.searchParams.set("title", selectedMovie.title);
+        canonicalUrl.hash = "";
+        const description = String(selectedMovie.description || ("Discover " + selectedMovie.title + " on Cloud TV.")).replace(/\s+/g, " ").trim().slice(0, 300);
+        document.title = selectedMovie.title + " — Watch Movie Online | Cloud TV";
+        const setMeta = (selector, attribute, value) => {
+          let element = document.head.querySelector(selector);
+          if (!element) {
+            element = document.createElement("meta");
+            const match = selector.match(/\[(name|property)=["']([^"']+)["']\]/);
+            if (match) element.setAttribute(match[1], match[2]);
+            document.head.appendChild(element);
+          }
+          element.setAttribute(attribute, value);
+        };
+        setMeta('meta[name="description"]', "content", description);
+        setMeta('meta[property="og:title"]', "content", document.title);
+        setMeta('meta[property="og:description"]', "content", description);
+        setMeta('meta[property="og:url"]', "content", canonicalUrl.href);
+        setMeta('meta[property="og:image"]', "content", selectedMovie.image || "");
+        setMeta('meta[name="twitter:title"]', "content", document.title);
+        setMeta('meta[name="twitter:description"]', "content", description);
+        setMeta('meta[name="twitter:image"]', "content", selectedMovie.image || "");
+        let canonical = document.head.querySelector('link[rel="canonical"]');
+        if (!canonical) {
+          canonical = document.createElement("link");
+          canonical.rel = "canonical";
+          document.head.appendChild(canonical);
+        }
+        canonical.href = canonicalUrl.href;
+        let schema = document.getElementById("cloudtv-title-schema");
+        if (!schema) {
+          schema = document.createElement("script");
+          schema.id = "cloudtv-title-schema";
+          schema.type = "application/ld+json";
+          document.head.appendChild(schema);
+        }
+        schema.textContent = JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": "Movie",
+          name: selectedMovie.title,
+          description,
+          image: selectedMovie.image || undefined,
+          dateCreated: selectedMovie.year ? String(selectedMovie.year) : undefined,
+          genre: selectedMovie.category || undefined,
+          url: canonicalUrl.href,
+          isPartOf: { "@type": "WebSite", name: "Cloud TV", url: "https://cloudtv.store/" }
+        });
+        openPlayer(requestedIndex);
+      }
     }
 
     const toolbarObserver = new MutationObserver(() => {
