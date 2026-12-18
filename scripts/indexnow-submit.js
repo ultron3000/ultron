@@ -23,7 +23,7 @@ const PROPERTIES = [
   "cloudtv.free.je",
   "ultron3000.infinityfree.me"
 ];
-const EXCLUDED = new Set(["search.html", "search1.html", "test.html", "tv.html", "upload.html"]);
+const EXCLUDED = new Set(["search.html", "search1.html", "test.html", "tv.html"]);
 
 function log(message) {
   process.stdout.write("[Cloud TV IndexNow] " + message + "\n");
