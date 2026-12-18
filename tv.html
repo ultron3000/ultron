@@ -781,7 +781,58 @@ currentHls.on(Hls.Events.FRAG_BUFFERED, () => {
       if (channelToOpen) {
         const target = channelToOpen.trim().toLocaleLowerCase();
         const index = movies.findIndex(channel => (channel.title || '').trim().toLocaleLowerCase() === target);
-        if (index >= 0) openPlayer(movies, index);
+        if (index >= 0) {
+          const selectedChannel = movies[index];
+          const canonicalUrl = new URL(window.location.href);
+          canonicalUrl.searchParams.set("channel", selectedChannel.title);
+          canonicalUrl.hash = "";
+          const description = "Watch " + selectedChannel.title + " live on Cloud TV. Find the live channel stream, language and category details.";
+          document.title = "Watch " + selectedChannel.title + " Live Online | Cloud TV";
+          const setMeta = (selector, attribute, value) => {
+            let element = document.head.querySelector(selector);
+            if (!element) {
+              element = document.createElement("meta");
+              const match = selector.match(/\[(name|property)=["']([^"']+)["']\]/);
+              if (match) element.setAttribute(match[1], match[2]);
+              document.head.appendChild(element);
+            }
+            element.setAttribute(attribute, value);
+          };
+          setMeta('meta[name="description"]', "content", description);
+          setMeta('meta[property="og:title"]', "content", document.title);
+          setMeta('meta[property="og:description"]', "content", description);
+          setMeta('meta[property="og:url"]', "content", canonicalUrl.href);
+          setMeta('meta[property="og:image"]', "content", selectedChannel.image || "");
+          setMeta('meta[name="twitter:title"]', "content", document.title);
+          setMeta('meta[name="twitter:description"]', "content", description);
+          setMeta('meta[name="twitter:image"]', "content", selectedChannel.image || "");
+          let canonical = document.head.querySelector('link[rel="canonical"]');
+          if (!canonical) {
+            canonical = document.createElement("link");
+            canonical.rel = "canonical";
+            document.head.appendChild(canonical);
+          }
+          canonical.href = canonicalUrl.href;
+          let schema = document.getElementById("cloudtv-channel-schema");
+          if (!schema) {
+            schema = document.createElement("script");
+            schema.id = "cloudtv-channel-schema";
+            schema.type = "application/ld+json";
+            document.head.appendChild(schema);
+          }
+          schema.textContent = JSON.stringify({
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            name: document.title,
+            description,
+            url: canonicalUrl.href,
+            mainEntity: { "@type": "TelevisionChannel", name: selectedChannel.title, broadcastChannelId: selectedChannel.title },
+            isPartOf: { "@type": "WebSite", name: "Cloud TV", url: "https://cloudtv.store/" }
+          });
+          const heading = document.querySelector("header h1");
+          if (heading) heading.textContent = "Watch " + selectedChannel.title + " Live";
+          openPlayer(movies, index);
+        }
       }
     });
 
