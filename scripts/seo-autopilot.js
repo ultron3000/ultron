@@ -29,7 +29,9 @@ const PROPERTIES = [
   { host: "ultron3000.infinityfree.me", siteUrl: "https://ultron3000.infinityfree.me/" }
 ];
 const EXCLUDED = new Set([
-  "search.html", "search1.html", "test.html", "tv.html", "upload.html"
+  "404.html", "app-player.html", "body.html", "cloud.html",
+  "player.html", "search.html", "search1.html", "test.html",
+  "tv.html", "upload.html"
 ]);
 
 function log(message) {
@@ -45,6 +47,7 @@ function getHtmlFiles() {
   });
   return raw.split("\0").filter(Boolean).map(p => p.replace(/\\/g, "/"))
     .filter(p => !p.startsWith("."))
+    .filter(p => !p.startsWith("admin/") && !p.startsWith("android/"))
     .filter(p => !EXCLUDED.has(path.posix.basename(p).toLowerCase()))
     .filter(p => fs.existsSync(path.join(ROOT, p)))
     .filter(p => {
