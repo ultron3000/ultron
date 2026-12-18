@@ -437,12 +437,16 @@ export default {
         privacy: "Aggregate activity only. Session identifiers are hashed; referrer URLs and query strings are not stored."
       }, 200, headers);
     }
-    if (url.pathname === "/api/stats" && request.method === "GET") {
-      try { await verifyFirebaseAdmin(request, env); }
-      catch (error) { return json({ error: String(error?.message || "Not authorised") }, 403, headers); }
+    if ((url.pathname === "/api/stats" || url.pathname === "/api/stats/public") && request.method === "GET") {
+      // The public endpoint exposes aggregate telemetry only; the original admin endpoint remains protected.
+      if (url.pathname === "/api/stats") {
+        try { await verifyFirebaseAdmin(request, env); }
+        catch (error) { return json({ error: String(error?.message || "Not authorised") }, 403, headers); }
+      }
       const now = Math.floor(Date.now() / 1000);
       const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
-      const [active, activeByDistribution, daily, downloads, installations, installsByDistribution, events, versions, downloadSources, aiInsight] = await Promise.all([
+      const appWeekSince = now - 7 * 86400;
+      const [active, activeByDistribution, daily, downloads, installations, installsByDistribution, events, versions, downloadSources, aiInsight, appHourlyTrend, appDailyTrend] = await Promise.all([
         env.DB.prepare("SELECT COUNT(*) AS count FROM active_installs WHERE last_seen_at >= ?").bind(now - 300).first(),
         env.DB.prepare("SELECT COALESCE(ir.distribution,'unknown') AS distribution, COUNT(*) AS count FROM active_installs ai LEFT JOIN install_registry ir ON ir.install_hash=ai.install_hash WHERE ai.last_seen_at >= ? GROUP BY COALESCE(ir.distribution,'unknown')").bind(now - 300).all(),
         env.DB.prepare("SELECT COUNT(*) AS count FROM download_events WHERE utc_day = ? AND event_type IN ('apk_click','apk_download_redirect')").bind(utcDay).first(),
@@ -452,7 +456,9 @@ export default {
         env.DB.prepare("SELECT event_type, COALESCE(distribution,'unknown') AS distribution, COUNT(*) AS count, AVG(duration_ms) AS avg_duration_ms FROM app_events WHERE utc_day = ? GROUP BY event_type, COALESCE(distribution,'unknown')").bind(utcDay).all(),
         env.DB.prepare("SELECT COALESCE(distribution,'unknown') AS distribution, app_version, app_version_code, COUNT(*) AS installations FROM install_registry WHERE app_version IS NOT NULL GROUP BY COALESCE(distribution,'unknown'), app_version, app_version_code ORDER BY installations DESC LIMIT 10").all(),
         env.DB.prepare("SELECT source, COUNT(*) AS count FROM download_events WHERE utc_day = ? GROUP BY source ORDER BY count DESC").bind(utcDay).all(),
-        env.DB.prepare("SELECT summary, model, utc_day, created_at FROM ai_insights ORDER BY utc_day DESC LIMIT 1").first()
+        env.DB.prepare("SELECT summary, model, utc_day, created_at FROM ai_insights ORDER BY utc_day DESC LIMIT 1").first(),
+        env.DB.prepare("SELECT strftime('%H', datetime(created_at,'unixepoch')) AS hour, event_type, COUNT(*) AS count FROM app_events WHERE created_at >= ? GROUP BY hour, event_type ORDER BY hour, event_type").bind(now - 86400).all(),
+        env.DB.prepare("SELECT utc_day AS day, event_type, COUNT(*) AS count FROM app_events WHERE created_at >= ? GROUP BY utc_day, event_type ORDER BY utc_day, event_type").bind(appWeekSince).all()
       ]);
       return json({
         totalDownloads: downloads?.totalDownloads ?? null,
@@ -464,6 +470,8 @@ export default {
         todayEvents: events?.results || [],
         installedVersions: versions?.results || [],
         downloadSources: downloadSources?.results || [],
+        appHourlyTrend: appHourlyTrend?.results || [],
+        appDailyTrend: appDailyTrend?.results || [],
         aiInsight: aiInsight?.summary || null,
         aiInsightModel: aiInsight?.model || null,
         aiInsightDay: aiInsight?.utc_day || null,
