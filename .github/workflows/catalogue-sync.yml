@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: cloudtv-catalogue-sync
@@ -96,9 +97,13 @@ jobs:
           console.log("Validated " + data.count + " records; unique IDs; Atlantis regression passed");
           NODE
       - name: Commit catalogue when changed
+        id: commit-catalogue
+        shell: bash
         run: |
           if git diff --quiet -- universal-search-index.json cloudtv-app-catalogue.json; then
             echo "Catalogue is already up to date."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           git config user.name "github-actions[bot]"
@@ -107,3 +112,10 @@ jobs:
           git commit -m "chore: refresh searchable catalogue"
           git pull --rebase -X theirs origin main
           git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Dispatch SEO refresh after catalogue changes
+        if: steps.commit-catalogue.outputs.changed == 'true' || (github.event_name == 'push' && contains(github.event.head_commit.modified, '.github/workflows/catalogue-sync.yml'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run seo-autopilot.yml --ref main
