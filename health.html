@@ -248,11 +248,26 @@ $("adminLogin").addEventListener("click",async()=>{
  finally{$("adminLogin").disabled=false;}
 });
 $("adminSignOut").addEventListener("click",()=>auth.signOut());
-auth?.onAuthStateChanged(user=>{
- $("loginPanel").hidden=!!user;
- $("dashboardContent").hidden=!user;
- if(user){$("loginStatus").textContent="Authenticated.";load();loadWebAnalytics();loadAppAnalytics();}
- else{$("loginStatus").textContent="Sign in with your authorised Cloud TV administrator account.";}
+auth?.onAuthStateChanged(async user=>{
+ $("dashboardContent").hidden=true;
+ $("loginPanel").hidden=false;
+ if(!user){
+  $("loginStatus").textContent="Sign in with your authorised Cloud TV administrator account.";
+  return;
+ }
+ $("loginStatus").textContent="Verifying administrator permissions…";
+ try{
+  const response=await adminFetch("https://cloudtv-stats.jarfri3000.workers.dev/api/admin/session");
+  if(!response.ok)throw new Error("This account is not authorised for the Cloud TV Command Centre.");
+  $("loginPanel").hidden=true;
+  $("dashboardContent").hidden=false;
+  $("loginStatus").textContent="Administrator session verified.";
+  load();loadWebAnalytics();loadAppAnalytics();
+ }catch(error){
+  $("loginPanel").hidden=false;
+  $("dashboardContent").hidden=true;
+  $("loginStatus").textContent=error.message||"Administrator verification failed.";
+ }
 });
 setInterval(()=>{if(auth?.currentUser)loadWebAnalytics();},30000);
 setInterval(()=>{if(auth?.currentUser)loadAppAnalytics();},30000);
