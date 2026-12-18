@@ -31,7 +31,7 @@ const PROPERTIES = [
 const EXCLUDED = new Set([
   "404.html", "app-player.html", "body.html", "cloud.html",
   "player.html", "search.html", "search1.html", "test.html",
-  "tv.html", "upload.html"
+  "tv.html"
 ]);
 
 function log(message) {
