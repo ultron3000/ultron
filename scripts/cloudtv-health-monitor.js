@@ -96,13 +96,18 @@ async function main() {
   const catalogueCheck = endpoint("App catalogue");
   const channelsCheck = endpoint("Live channel feed");
   const playListingCheck = endpoint("Google Play listing");
+  // Google Play may return 404 for a private, staged, or not-yet-public listing.
+  // Treat that as unverified rather than declaring the app broken.
+  const playListingStatus = playListingCheck?.httpStatus === 404
+    ? "Unverified"
+    : playListingCheck?.status === "OK" ? "OK" : "Failed";
   const checks = [
     ...domains.map(x => ({ name: "Network node", status: x.status })),
     { name: "Statistics and telemetry", status: worker?.status === "OK" ? "OK" : "Failed" },
     { name: "APK update manifest", status: manifestCheck?.status === "OK" ? "OK" : "Failed" },
     { name: "Catalogue feed", status: catalogueCheck?.status === "OK" ? "OK" : "Failed" },
     { name: "Live channel feed", status: channelsCheck?.status === "OK" ? "OK" : "Failed" },
-    { name: "Google Play listing", status: playListingCheck?.status === "OK" ? "OK" : "Unverified" },
+    { name: "Google Play listing", status: playListingStatus },
     { name: "Direct experience", status: apkWorkflow.state === "Success" ? "OK" : apkWorkflow.state === "Running" ? "Pending" : "Failed" },
     { name: "Play experience", status: playWorkflow.state === "Success" ? "OK" : playWorkflow.state === "Running" ? "Pending" : "Failed" },
     { name: "Distribution availability", status: release.state === "Published" ? "OK" : "Failed" }
@@ -113,14 +118,14 @@ async function main() {
     monitorIntervalMinutes: 15,
     services: endpointChecks.map(x => ({
       name: x.name,
-      status: x.status,
+      status: x.name === "Google Play listing" ? playListingStatus : x.status,
       httpStatus: x.httpStatus,
       durationMs: x.durationMs
     })),
     domains: domains.map(x => ({ host: x.name, status: x.status, httpStatus: x.httpStatus, durationMs: x.durationMs })),
     apps: {
       apk: { version: versions.apk.version, workflow: apkWorkflow.state, release: release.state },
-      play: { version: versions.play.version, workflow: playWorkflow.state, listing: endpointChecks.find(x => x.name === "Google Play listing")?.status === "OK" ? "OK" : "Unverified" }
+      play: { version: versions.play.version, workflow: playWorkflow.state, listing: playListingStatus }
     },
     checks
   };
