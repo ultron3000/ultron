@@ -111,6 +111,11 @@ footer{border-top:1px solid var(--line);padding:22px 0 32px;color:#6f829a;font-s
  <p class="stats-status" id="stats-insight">Operational insights will appear as anonymous app telemetry arrives.</p>
  <p class="stats-status" id="stats-versions">Installed app versions: collecting data…</p>
   <p class="stats-status" id="stats-download-sources">Download sources: collecting data…</p>
+  <article class="stats-panel" style="margin-top:14px">
+   <h3>CLOUD TV NETWORK STATUS</h3>
+   <div id="public-network-status" class="stats-distribution"><span class="stats-panel-note">Synchronising service status…</span></div>
+   <p class="stats-panel-note" id="public-network-updated">Public availability only · detailed diagnostics remain administrator-only.</p>
+  </article>
 </section>
 
 <section class="shell section" id="install">
@@ -354,6 +359,24 @@ footer{border-top:1px solid var(--line);padding:22px 0 32px;color:#6f829a;font-s
   }finally{busy=false;}
  }
  refresh();
+ async function refreshPublicHealth(){
+  const target=document.getElementById("public-network-status");
+  const updated=document.getElementById("public-network-updated");
+  if(!target)return;
+  try{
+   const response=await fetch("/health-status.json?ts="+Date.now(),{cache:"no-store"});
+   if(!response.ok)throw new Error("Status feed unavailable");
+   const data=await response.json();
+   const nodes=data.domains||[];
+   const services=(data.services||[]).filter(x=>["Cloud TV statistics Worker","App catalogue","Live channel feed","APK update manifest"].includes(x.name));
+   const rows=[...nodes.map(x=>({name:x.host,status:x.status})),...services.map(x=>({name:x.name,status:x.status}))];
+   target.innerHTML=rows.map(x=>'<span class="stats-chip">'+String(x.name).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))+' · <b>'+String(x.status||"Unknown").replace(/[&<>"]/g,"")+'</b></span>').join("");
+   if(updated)updated.textContent="Last automated check · "+(data.checkedAt?new Date(data.checkedAt).toLocaleString():"unknown")+" · Public availability only.";
+  }catch(_){target.textContent="Public status is temporarily unavailable; app telemetry remains separate.";}
+ }
+ refreshPublicHealth();
+ window.setInterval(()=>{if(!document.hidden)refreshPublicHealth();},900000);
+ window.addEventListener("focus",refreshPublicHealth);
  window.setInterval(refresh,30000);
  document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});
  window.addEventListener("focus",refresh);
