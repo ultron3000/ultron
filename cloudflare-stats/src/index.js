@@ -417,9 +417,11 @@ export default {
       const since = Math.floor(Date.now() / 1000) - 30 * 60;
       try {
         const previousSince = since - 30 * 60;
-        const [webRows, appRows, previousWebErrors, previousAppErrors] = await Promise.all([
+        const [webRows, appRows, webTotals, appTotals, previousWebErrors, previousAppErrors] = await Promise.all([
           env.DB.prepare("SELECT domain, page_path AS page, event_type AS type, event_label AS label, created_at AS at FROM web_events WHERE created_at >= ? ORDER BY created_at DESC LIMIT 40").bind(since).all(),
           env.DB.prepare("SELECT event_type AS type, distribution, app_version, duration_ms, created_at AS at FROM app_events WHERE created_at >= ? ORDER BY created_at DESC LIMIT 40").bind(since).all(),
+          env.DB.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN event_type='media_error' THEN 1 ELSE 0 END) AS errors FROM web_events WHERE created_at >= ?").bind(since).first(),
+          env.DB.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN event_type IN ('playback_error','catalogue_error') THEN 1 ELSE 0 END) AS errors FROM app_events WHERE created_at >= ?").bind(since).first(),
           env.DB.prepare("SELECT COUNT(*) AS count FROM web_events WHERE created_at >= ? AND created_at < ? AND event_type='media_error'").bind(previousSince, since).first(),
           env.DB.prepare("SELECT COUNT(*) AS count FROM app_events WHERE created_at >= ? AND created_at < ? AND event_type IN ('playback_error','catalogue_error')").bind(previousSince, since).first()
         ]);
@@ -434,10 +436,9 @@ export default {
           severity: ["playback_error","catalogue_error"].includes(x.type) ? "warning" : "info"
         }));
         const events = web.concat(app).sort((a,b) => b.at - a.at).slice(0,60);
-        const warnings = events.filter(x => x.severity === "warning");
-        const websiteCount = web.length, appCount = app.length;
-        const currentWebErrors = web.filter(x => x.type === "media_error").length;
-        const currentAppErrors = app.filter(x => ["playback_error","catalogue_error"].includes(x.type)).length;
+        const websiteCount = Number(webTotals?.total || 0), appCount = Number(appTotals?.total || 0);
+        const currentWebErrors = Number(webTotals?.errors || 0);
+        const currentAppErrors = Number(appTotals?.errors || 0);
         const previousErrorCount = Number(previousWebErrors?.count || 0) + Number(previousAppErrors?.count || 0);
         const currentErrorCount = currentWebErrors + currentAppErrors;
         const insights = [];
@@ -451,7 +452,7 @@ export default {
         if (websiteCount && !appCount) insights.push({ level:"neutral", title:"Website-only activity", detail:"Website activity is visible; no Android app events were recorded in this window." });
         return json({
           events, insights,
-          counts: { total: events.length, website: websiteCount, app: appCount, warnings: warnings.length, currentErrors: currentErrorCount, previousErrors: previousErrorCount },
+          counts: { total: websiteCount + appCount, website: websiteCount, app: appCount, warnings: currentErrorCount, currentErrors: currentErrorCount, previousErrors: previousErrorCount },
           windowMinutes: 30, generatedAt: new Date().toISOString(),
           privacy: "Anonymous event metadata only. No visitor IDs, install IDs, emails, search phrases or full referrer URLs are returned."
         }, 200, headers);
