@@ -59,6 +59,31 @@ function pageUrl(host, file) {
   const encoded = file.split("/").map(encodeURIComponent).join("/");
   return "https://" + host + "/" + encoded;
 }
+function getSearchLandingUrls(host) {
+  const indexPath = path.join(ROOT, "universal-search-index.json");
+  if (!fs.existsSync(indexPath)) {
+    log("Search index is not present yet; building the sitemap from tracked HTML pages only.");
+    return [];
+  }
+  const index = JSON.parse(fs.readFileSync(indexPath, "utf8"));
+  if (!Array.isArray(index.records)) throw new Error("universal-search-index.json has no records array.");
+  const urls = new Set();
+  for (const record of index.records) {
+    if (!record || !record.title || !record.url) continue;
+    const type = String(record.type || "").toLowerCase();
+    if (type !== "movie" && type !== "live") continue;
+    const parsed = new URL(record.url, "https://" + host + "/");
+    const expectedPath = type === "movie" ? "/movies.html" : "/tv.html";
+    if (parsed.pathname.toLowerCase() !== expectedPath) continue;
+    parsed.protocol = "https:";
+    parsed.host = host;
+    parsed.hash = "";
+    urls.add(parsed.toString());
+  }
+  log(host + ": added " + urls.size + " title/channel landing URLs from the searchable catalogue.");
+  return [...urls];
+}
+
 function buildSitemaps() {
   const files = getHtmlFiles();
   if (!files.length) throw new Error("No tracked HTML pages were found; refusing to publish an empty sitemap.");
@@ -67,8 +92,11 @@ function buildSitemaps() {
 
   const result = {};
   for (const property of PROPERTIES) {
-    const urls = files.map(file => pageUrl(property.host, file));
-    if (new Set(urls).size !== urls.length) throw new Error("Duplicate URLs found for " + property.host);
+    const urls = [...new Set([
+      ...files.map(file => pageUrl(property.host, file)),
+      ...getSearchLandingUrls(property.host)
+    ])];
+    if (urls.length > 50000) throw new Error("More than 50,000 URLs for " + property.host + "; sitemap index support is required.");
     const body = '<?xml version="1.0" encoding="UTF-8"?>\n' +
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
       urls.map(url => "  <url><loc>" + xmlEscape(url) + "</loc></url>").join("\n") +
