@@ -10279,7 +10279,8 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
         const canonicalUrl = new URL(window.location.href);
         canonicalUrl.searchParams.set("title", selectedMovie.title);
         canonicalUrl.hash = "";
-        const description = String(selectedMovie.description || ("Discover " + selectedMovie.title + " on Cloud TV.")).replace(/\s+/g, " ").trim().slice(0, 300);
+        const rawDescription = String(selectedMovie.description || ("Discover " + selectedMovie.title + " on Cloud TV.")).replace(/\s+/g, " ").trim();
+        const description = rawDescription.length > 160 ? rawDescription.slice(0, 157).replace(/\s+\S*$/, "") + "..." : rawDescription;
         document.title = selectedMovie.title + " — Watch Movie Online | Cloud TV";
         const setMeta = (selector, attribute, value) => {
           let element = document.head.querySelector(selector);
@@ -10319,7 +10320,6 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
           name: selectedMovie.title,
           description,
           image: selectedMovie.image || undefined,
-          dateCreated: selectedMovie.year ? String(selectedMovie.year) : undefined,
           genre: selectedMovie.category || undefined,
           url: canonicalUrl.href,
           isPartOf: { "@type": "WebSite", name: "Cloud TV", url: "https://cloudtv.store/" }
