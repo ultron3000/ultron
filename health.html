@@ -110,6 +110,15 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
  <section class="card span12"><h3>AI audience briefing</h3><div class="insight-card" id="web-ai-briefing"><b>Daily intelligence</b><p>Waiting for the first complete daily audience analysis.</p></div></section>
  <section class="card span6"><h3>Intelligence signals</h3><div id="web-recommendations" class="insight-list"><div class="empty-state">Signals will appear as activity accumulates.</div></div></section>
 </div>
+<section class="card span12"><h3>Firebase diagnostics & data-source status</h3>
+ <div class="activity-insights">
+  <div class="activity-insight good"><b>Cloudflare live telemetry · Connected</b><div class="small">Website and Android event signals are unified above using the existing D1 database.</div></div>
+  <div class="activity-insight"><b>Firebase Crashlytics · Enabled in Firebase</b><div class="small">Crash and ANR diagnostics remain available in Firebase Console. They are not currently imported into this dashboard.</div><a href="https://console.firebase.google.com/project/cloud-tv-c7c99/crashlytics" target="_blank" rel="noopener">Open Crashlytics</a></div>
+  <div class="activity-insight"><b>Firebase Performance Monitoring · Enabled in Firebase</b><div class="small">Automatic app startup, screen rendering and network traces remain available in Firebase Console; no unverified performance values are displayed here.</div><a href="https://console.firebase.google.com/project/cloud-tv-c7c99/performance" target="_blank" rel="noopener">Open Performance Monitoring</a></div>
+  <div class="activity-insight"><b>Google Analytics · Enabled in Firebase</b><div class="small">Firebase Analytics reports are available separately. This dashboard continues to use its existing privacy-minimised first-party website telemetry.</div><a href="https://analytics.google.com/analytics/web/" target="_blank" rel="noopener">Open Google Analytics</a></div>
+  <div class="activity-insight warning"><b>BigQuery export · Quota protection</b><div class="small">No BigQuery data is queried by this dashboard. The sandbox has a 10 GiB lifetime storage cap; exports can permanently exhaust that allowance. Keep streaming exports off and do not export high-volume event tables for this dashboard.</div><a href="https://console.cloud.google.com/bigquery" target="_blank" rel="noopener">Review BigQuery usage</a></div>
+ </div>
+</section>
 <div class="section">App telemetry & diagnostics</div>
 <div class="grid">
  <section class="card span6"><h3>Stability & performance signals</h3><div class="row"><span>Crash and ANR reporting</span><span class="pill warn">Awaiting fresh diagnostic events</span></div><div class="row"><span>Device performance</span><span class="pill warn">Awaiting verified traces</span></div><div class="row"><span>Release health</span><span class="pill warn">Store-side reporting not connected</span></div><div class="small">Crash-free rates, ANR rates and device-level trends will appear only when verified diagnostic data is available. No estimates are substituted for real measurements.</div></section>
@@ -291,9 +300,7 @@ async function loadWebAnalytics(){
   $("web-hourly").innerHTML=renderBars(d.hourlyTrend||[],"pageViews",x=>String(x.hour||"")+"h");
   const comparisons=d.domainComparison||[];
   $("web-domain-compare").innerHTML='<table class="domain-table"><thead><tr><th>Property</th><th>Views · 7d</th><th>Sessions</th><th>Actions</th><th>Action rate</th></tr></thead><tbody>'+domains.map((host,i)=>{const x=comparisons.find(v=>v.domain===host)||{};const rate=Number(x.pageViews||0)?Math.round(Number(x.clicks||0)/Number(x.pageViews||1)*100):0;return '<tr><td>Property '+(i+1)+'<br><span class="small">'+esc(host)+'</span></td><td>'+n(x.pageViews)+'</td><td>'+n(x.visitors)+'</td><td>'+n(x.clicks)+'</td><td>'+rate+'%</td></tr>';}).join("")+'</tbody></table>';
-  const labels={page_view:"Viewed a page",content_click:"Content interaction",navigation_click:"Navigation",site_search:"Search submitted",player_open:"Player opened",outbound_click:"External destination",media_start:"Media started",media_error:"Media error",media_progress:"Playback milestone",scroll_depth:"Page depth"};
-  const recent=d.liveActivity||[];
-  $("web-events").innerHTML=recent.length?recent.slice(0,12).map(x=>'<div class="insight-item"><span class="path">'+esc(labels[x.type]||x.type)+'<span class="small"> · '+esc(x.page)+' · '+esc(x.domain)+'</span></span><span class="small">'+fmtTime(Number(x.at)*1000)+'</span></div>').join(""):'<div class="empty-state">No activity in the last 15 minutes.</div>';
+  // The unified cross-platform stream owns the recent activity timeline.
   $("web-ai-briefing").innerHTML=d.aiInsight?'<b>Daily intelligence · '+esc(d.aiInsightDay||"latest")+'</b><p>'+esc(d.aiInsight)+'</p>':'<b>Daily intelligence</b><p>The first AI briefing will appear after the next completed daily analysis. Live traffic metrics and rule-based signals are already updating.</p>';
   const recs=[],top=pages[0],source=sources[0],leader=comparisons.slice().sort((a,b)=>Number(b.pageViews||0)-Number(a.pageViews||0))[0];
   if(top)recs.push({title:"Content attracting attention",body:top.page+" leads with "+n(top.views)+" views and "+n(top.visitors)+" sessions in the last 24 hours."});
