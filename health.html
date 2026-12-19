@@ -52,7 +52,8 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
 @media(max-width:720px){.neural-shell canvas{height:230px}.geo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.connection-row{grid-template-columns:1fr 1fr auto}.connection-row span:nth-child(3){display:none}}
 @media(prefers-reduced-motion:reduce){.neural-shell canvas{opacity:.8}}
 </style>
-<script src="/assets/js/ga4-domain-tracking.js" defer>setInterval(loadGeoIntelligence,30000);\n</script>
+<script src="/assets/js/ga4-domain-tracking.js" defer>setInterval(loadGeoIntelligence,30000);
+</script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="/admin/firebase-config.js"></script>
@@ -102,7 +103,8 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
  <section class="card span6"><h3>Audience momentum · hourly</h3><canvas class="live-graph" id="momentumGraph" aria-label="Hourly audience trend graph"></canvas><div class="small">Historical page views · UTC · recorded events only</div></section>
  <section class="card span6"><h3>Geographic signal · coarse location</h3><div class="geo-grid" id="geoCountries"><div class="empty-state">Waiting for new location-enabled sessions.</div></div><div class="small" id="geoMeta" style="margin-top:10px">Country and region only. No precise location or raw IP is stored.</div></section>
  <section class="card span6"><h3>Connection tracker · active sessions</h3><div id="connectionTracker"><div class="empty-state">Waiting for active connection signals.</div></div><div class="small" style="margin-top:10px">Anonymous sessions grouped by property and coarse region. No IP addresses or visitor identities.</div></section>
-</div>\n<div class="section">System pulse</div>
+</div>
+<div class="section">System pulse</div>
 <div class="grid">
  <section class="card span4"><h3>Direct experience</h3><div class="metric" id="apk-version">—</div><div class="small">Current installed release</div><div class="row"><span>Availability</span><span class="pill" id="apk-build">—</span></div></section>
  <section class="card span4"><h3>Play experience</h3><div class="metric" id="play-version">—</div><div class="small">Current Play release</div><div class="row"><span>Availability</span><span class="pill" id="play-build">—</span></div></section>
@@ -326,12 +328,14 @@ async function loadGeoIntelligence(){
  try{const r=await adminFetch("https://cloudtv-stats.jarfri3000.workers.dev/api/geo/stats?ts="+Date.now());if(!r.ok)throw new Error("HTTP "+r.status);renderGeo(await r.json());}
  catch(e){$("geoMeta").textContent="Geographic telemetry unavailable: "+e.message;}
 }
-\nasync function loadActivityFeed(){
+
+async function loadActivityFeed(){
  try{
   const r=await adminFetch("https://cloudtv-stats.jarfri3000.workers.dev/api/activity?ts="+Date.now());
   if(!r.ok)throw new Error("HTTP "+r.status);
   const d=await r.json(),c=d.counts||{};
-  activityCache=d.events||[];\n  updateNeuralTelemetry(d);
+  activityCache=d.events||[];
+  updateNeuralTelemetry(d);
   $("activity-total").textContent=Number(c.total||0);
   $("activity-web").textContent=Number(c.website||0);
   $("activity-app").textContent=Number(c.app||0);
@@ -341,6 +345,10 @@ async function loadGeoIntelligence(){
   $("activity-insights").innerHTML=(d.insights||[]).map(x=>'<div class="activity-insight '+esc(x.level||"neutral")+'"><b>'+esc(x.title)+'</b><div class="small">'+esc(x.detail)+'</div></div>').join("");
   $("activity-updated").textContent="Updated "+fmtTime(d.generatedAt)+" · rolling "+Number(d.windowMinutes||30)+"-minute window · refreshes every 15 seconds";
   renderActivityFeed();
+  const bins=Array.from({length:30},(_,i)=>({minute:i,events:0}));
+  (d.events||[]).forEach(x=>{const age=Math.max(0,Math.min(29,29-Math.floor((Date.now()/1000-Number(x.at))/60)));bins[age].events++;});
+  drawLineGraph($("trafficGraph"),bins,"events","30M AGO");
+  $("trafficGraphMeta").textContent=(d.events||[]).length+" sampled events · "+fmtTime(d.generatedAt);
  }catch(e){
   $("activity-state").textContent="OFFLINE";
   $("activity-state").className="pill bad";
@@ -355,7 +363,8 @@ async function loadWebAnalytics(){
   const domains=["cloudtv.store","cloudtv.site.je","cloudtv.free.je","ultron3000.infinityfree.me"];
   const active=Object.fromEntries((d.activeByDomain||[]).map(x=>[x.domain,Number(x.count||0)]));
   $("web-live").textContent=n(d.liveVisitors);$("web-pages").textContent=n(d.last24Hours?.pageViews);$("web-clicks").textContent=n(d.last24Hours?.clicks);$("web-unique").textContent=n(d.last24Hours?.uniqueSessions);
-  $("web-updated").textContent="Live signal refreshed "+fmtTime(d.updatedAt)+" · Active window "+Math.round((d.liveWindowSeconds||180)/60)+" min";\n  drawLineGraph($("momentumGraph"),d.hourlyTrend||[],"pageViews","24H AGO");
+  $("web-updated").textContent="Live signal refreshed "+fmtTime(d.updatedAt)+" · Active window "+Math.round((d.liveWindowSeconds||180)/60)+" min";
+  drawLineGraph($("momentumGraph"),d.hourlyTrend||[],"pageViews","24H AGO");
   $("web-domains").innerHTML=domains.map((host,i)=>'<div class="tile"><div class="name"><span class="live-dot"></span>Property '+(i+1)+'</div><div class="metric">'+n(active[host])+'</div><div class="small">'+esc(host)+'</div><div class="small">active sessions now</div></div>').join("");
   const livePages=d.activeByPage||[];
   $("web-live-pages").innerHTML=livePages.length?livePages.map(x=>'<div class="insight-item"><span class="path"><b>'+n(x.active)+' active</b> · '+esc(x.page)+'<span class="small"> · '+esc(x.domain)+'</span></span><span class="pill ok">LIVE</span></div>').join(""):'<div class="empty-state">No visible browser sessions in the current live window. This is normal when nobody has the site open.</div>';
@@ -410,7 +419,9 @@ auth?.onAuthStateChanged(async user=>{
   $("loginPanel").hidden=true;
   $("dashboardContent").hidden=false;
   $("loginStatus").textContent="Administrator session verified.";
-  load();loadWebAnalytics();loadAppAnalytics();loadActivityFeed();\nloadGeoIntelligence();\ndrawNeural();
+  load();loadWebAnalytics();loadAppAnalytics();loadActivityFeed();
+loadGeoIntelligence();
+drawNeural();
  }catch(error){
   $("loginPanel").hidden=false;
   $("dashboardContent").hidden=true;
@@ -420,6 +431,7 @@ auth?.onAuthStateChanged(async user=>{
 setInterval(()=>{if(auth?.currentUser)loadWebAnalytics();},30000);
 setInterval(()=>{if(auth?.currentUser)loadAppAnalytics();},30000);
 setInterval(()=>{if(auth?.currentUser)loadActivityFeed();},15000);
+setInterval(()=>{if(auth?.currentUser)loadGeoIntelligence();},30000);
 $("refresh").addEventListener("click",()=>{if(auth?.currentUser){load();loadWebAnalytics();loadAppAnalytics();loadActivityFeed();}});
 setInterval(()=>{if(auth?.currentUser)load();},300000);
 </script>
