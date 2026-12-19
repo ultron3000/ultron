@@ -349,8 +349,8 @@ export default {
       const now = Math.floor(Date.now() / 1000);
       const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
       await env.DB.prepare(
-        "INSERT INTO app_events (install_hash, created_at, utc_day, event_type, app_version, app_version_code, duration_ms, distribution) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-      ).bind(installHash, now, utcDay, eventType, appVersion || null, appVersionCode, durationMs, distribution).run();
+        "INSERT INTO app_events (install_hash, created_at, utc_day, event_type, app_version, app_version_code, duration_ms, distribution, country_code, region_name, city_name, latitude, longitude, edge_colo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(installHash, now, utcDay, eventType, appVersion || null, appVersionCode, durationMs, distribution, String(request.cf?.country || "").slice(0,2) || null, String(request.cf?.region || "").replace(/[<>]/g,"").slice(0,80) || null, String(request.cf?.city || "").replace(/[<>]/g,"").slice(0,80) || null, Number.isFinite(Number(request.cf?.latitude)) && Number.isFinite(Number(request.cf?.longitude)) ? Math.round(Number(request.cf.latitude)*10)/10 : null, Number.isFinite(Number(request.cf?.latitude)) && Number.isFinite(Number(request.cf?.longitude)) ? Math.round(Number(request.cf.longitude)*10)/10 : null, String(request.cf?.colo || "").replace(/[^A-Z0-9]/g,"").slice(0,8) || null).run();
       return json({ ok: true }, 202, headers);
     }
 
@@ -379,10 +379,10 @@ export default {
       const sessionHash = await sha256Hex(sessionId);
       const now = Math.floor(Date.now() / 1000);
       await env.DB.prepare(
-        "INSERT INTO web_sessions (session_hash, domain, page_path, page_title, first_seen_at, last_seen_at, source_type, referrer_host, country_code, region_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
-        "ON CONFLICT(session_hash) DO UPDATE SET domain=excluded.domain, page_path=excluded.page_path, page_title=excluded.page_title, last_seen_at=excluded.last_seen_at, source_type=excluded.source_type, referrer_host=excluded.referrer_host, country_code=excluded.country_code, region_name=excluded.region_name " +
+        "INSERT INTO web_sessions (session_hash, domain, page_path, page_title, first_seen_at, last_seen_at, source_type, referrer_host, country_code, region_name, city_name, latitude, longitude, edge_colo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+        "ON CONFLICT(session_hash) DO UPDATE SET domain=excluded.domain, page_path=excluded.page_path, page_title=excluded.page_title, last_seen_at=excluded.last_seen_at, source_type=excluded.source_type, referrer_host=excluded.referrer_host, country_code=excluded.country_code, region_name=excluded.region_name, city_name=excluded.city_name, latitude=excluded.latitude, longitude=excluded.longitude, edge_colo=excluded.edge_colo " +
         "WHERE web_sessions.last_seen_at < excluded.last_seen_at - 45"
-      ).bind(sessionHash, domain, pagePath, pageTitle || null, now, now, sourceType, referrerHost, String(request.cf?.country || "").slice(0,2) || null, String(request.cf?.region || "").replace(/[<>]/g,"").slice(0,80) || null).run();
+      ).bind(sessionHash, domain, pagePath, pageTitle || null, now, now, sourceType, referrerHost, String(request.cf?.country || "").slice(0,2) || null, String(request.cf?.region || "").replace(/[<>]/g,"").slice(0,80) || null, String(request.cf?.city || "").replace(/[<>]/g,"").slice(0,80) || null, Number.isFinite(Number(request.cf?.latitude)) && Number.isFinite(Number(request.cf?.longitude)) ? Math.round(Number(request.cf.latitude)*10)/10 : null, Number.isFinite(Number(request.cf?.latitude)) && Number.isFinite(Number(request.cf?.longitude)) ? Math.round(Number(request.cf.longitude)*10)/10 : null, String(request.cf?.colo || "").replace(/[^A-Z0-9]/g,"").slice(0,8) || null).run();
       return json({ ok: true }, 200, headers);
     }
 
@@ -414,15 +414,47 @@ export default {
     if (url.pathname === "/api/geo/stats" && request.method === "GET") {
       try { await verifyFirebaseAdmin(request, env); }
       catch (error) { return json({ error: "Administrator access required" }, 403, headers); }
-      const since = Math.floor(Date.now() / 1000) - 180;
+      const now = Math.floor(Date.now() / 1000), since = now - 180, eventSince = now - 300;
       try {
-        const [active, locations, connections] = await Promise.all([
+        const [active, appActive, webLocations, appLocations, connections, webEvents, appEvents, edgeWeb, edgeApp, eventTotal] = await Promise.all([
           env.DB.prepare("SELECT COUNT(*) AS count FROM web_sessions WHERE last_seen_at >= ?").bind(since).first(),
-          env.DB.prepare("SELECT country_code AS country, region_name AS region, COUNT(*) AS sessions FROM web_sessions WHERE last_seen_at >= ? AND country_code IS NOT NULL GROUP BY country_code, region_name ORDER BY sessions DESC LIMIT 18").bind(since).all(),
-          env.DB.prepare("SELECT domain, page_path AS page, country_code AS country, region_name AS region, COUNT(*) AS sessions FROM web_sessions WHERE last_seen_at >= ? GROUP BY domain, page_path, country_code, region_name ORDER BY sessions DESC LIMIT 16").bind(since).all()
+          env.DB.prepare("SELECT COUNT(DISTINCT install_hash) AS count FROM app_events WHERE created_at >= ?").bind(since).first(),
+          env.DB.prepare("SELECT country_code AS country, region_name AS region, city_name AS city, latitude AS lat, longitude AS lon, COUNT(*) AS sessions FROM web_sessions WHERE last_seen_at >= ? AND latitude IS NOT NULL AND longitude IS NOT NULL GROUP BY country_code, region_name, city_name, latitude, longitude ORDER BY sessions DESC LIMIT 40").bind(since).all(),
+          env.DB.prepare("SELECT country_code AS country, region_name AS region, city_name AS city, latitude AS lat, longitude AS lon, COUNT(DISTINCT install_hash) AS signals FROM app_events WHERE created_at >= ? AND latitude IS NOT NULL AND longitude IS NOT NULL GROUP BY country_code, region_name, city_name, latitude, longitude ORDER BY signals DESC LIMIT 40").bind(since).all(),
+          env.DB.prepare("SELECT domain, page_path AS page, country_code AS country, region_name AS region, city_name AS city, COUNT(*) AS sessions FROM web_sessions WHERE last_seen_at >= ? GROUP BY domain, page_path, country_code, region_name, city_name ORDER BY sessions DESC LIMIT 18").bind(since).all(),
+          env.DB.prepare("SELECT e.event_type AS type, e.created_at AS at, e.domain, e.page_path AS page, s.country_code AS country, s.region_name AS region, s.city_name AS city, 'website' AS source FROM web_events e LEFT JOIN web_sessions s ON s.session_hash=e.session_hash WHERE e.created_at >= ? ORDER BY e.created_at DESC LIMIT 24").bind(eventSince).all(),
+          env.DB.prepare("SELECT event_type AS type, created_at AS at, distribution, app_version, country_code AS country, region_name AS region, city_name AS city, 'app' AS source FROM app_events WHERE created_at >= ? ORDER BY created_at DESC LIMIT 24").bind(eventSince).all(),
+          env.DB.prepare("SELECT edge_colo AS colo, country_code AS country, COUNT(*) AS signals FROM web_sessions WHERE last_seen_at >= ? AND edge_colo IS NOT NULL GROUP BY edge_colo, country_code ORDER BY signals DESC LIMIT 12").bind(since).all(),
+          env.DB.prepare("SELECT edge_colo AS colo, country_code AS country, COUNT(*) AS signals FROM app_events WHERE created_at >= ? AND edge_colo IS NOT NULL GROUP BY edge_colo, country_code ORDER BY signals DESC LIMIT 12").bind(since).all(),
+          env.DB.prepare("SELECT COUNT(*) AS count FROM (SELECT created_at FROM web_events WHERE created_at >= ? UNION ALL SELECT created_at FROM app_events WHERE created_at >= ?)").bind(eventSince,eventSince).first()
         ]);
-        return json({ activeSessions:Number(active?.count||0), locations:locations?.results||[], connections:connections?.results||[], windowSeconds:180, updatedAt:new Date().toISOString(), privacy:"Country and region only. Raw IP addresses are not stored or returned." },200,headers);
-      } catch (error) { return json({ error:"Geographic telemetry unavailable" },503,headers); }
+        const merged = new Map();
+        for (const row of webLocations?.results || []) {
+          const key = [row.country,row.lat,row.lon].join("|");
+          const item = merged.get(key) || { country:row.country,region:row.region,city:row.city,lat:Number(row.lat),lon:Number(row.lon),webSessions:0,appSignals:0 };
+          item.webSessions += Number(row.sessions || 0); merged.set(key,item);
+        }
+        for (const row of appLocations?.results || []) {
+          const key = [row.country,row.lat,row.lon].join("|");
+          const item = merged.get(key) || { country:row.country,region:row.region,city:row.city,lat:Number(row.lat),lon:Number(row.lon),webSessions:0,appSignals:0 };
+          item.appSignals += Number(row.signals || 0); merged.set(key,item);
+        }
+        const edgeMap = new Map();
+        for (const row of [...(edgeWeb?.results || []),...(edgeApp?.results || [])]) {
+          const key = [row.colo,row.country].join("|");
+          const item = edgeMap.get(key) || { colo:row.colo,country:row.country,signals:0 };
+          item.signals += Number(row.signals || 0); edgeMap.set(key,item);
+        }
+        const events = [...(webEvents?.results || []),...(appEvents?.results || [])].map(x => ({...x,at:Number(x.at)})).sort((a,b)=>b.at-a.at).slice(0,30);
+        return json({
+          activeSessions:Number(active?.count || 0), activeAppSources:Number(appActive?.count || 0),
+          locations:[...merged.values()].sort((a,b)=>(b.webSessions+b.appSignals)-(a.webSessions+a.appSignals)).slice(0,40),
+          connections:connections?.results || [], events, eventCount5m:Number(eventTotal?.count || 0),
+          edgeLocations:[...edgeMap.values()].sort((a,b)=>b.signals-a.signals).slice(0,12),
+          windowSeconds:180,eventWindowSeconds:300,updatedAt:new Date().toISOString(),
+          privacy:"Approximate coordinates rounded to one decimal degree (~11 km). No raw IP addresses, exact coordinates, or visitor identifiers are returned."
+        },200,headers);
+      } catch (error) { return json({ error:"Global network telemetry unavailable" },503,headers); }
     }
 
     if (url.pathname === "/api/activity" && request.method === "GET") {
