@@ -25,6 +25,8 @@ function headersFor(origin) {
 function json(data, status, headers) {
   return new Response(JSON.stringify(data), { status, headers });
 }
+async function readDashboardCache(key, freshSeconds = 30, allowStale = false) { try { const keyRequest = new Request("https://cloudtv-stats-cache.internal/dashboard/" + key); const cached = await caches.default.match(keyRequest); if (!cached) return null; const record = await cached.json(); const ageSeconds = Math.max(0, (Date.now() - Number(record.storedAt || 0)) / 1000); if (!record.data || (!allowStale && ageSeconds > freshSeconds) || ageSeconds > 21600) return null; return { data: record.data, ageSeconds }; } catch { return null; } }
+async function writeDashboardCache(key, data) { try { const keyRequest = new Request("https://cloudtv-stats-cache.internal/dashboard/" + key); await caches.default.put(keyRequest, new Response(JSON.stringify({ data, storedAt: Date.now() }), { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=21600" } })); } catch {} }
 
 async function hashInstallId(value) {
   const bytes = new TextEncoder().encode(value);
@@ -414,6 +416,8 @@ export default {
     if (url.pathname === "/api/geo/stats" && request.method === "GET") {
       try { await verifyFirebaseAdmin(request, env); }
       catch (error) { return json({ error: "Administrator access required" }, 403, headers); }
+      const cachedPayload = await readDashboardCache("geo", 30);
+      if (cachedPayload) return json(cachedPayload.data, 200, headers);
       const now = Math.floor(Date.now() / 1000), since = now - 180, eventSince = now - 300, previousEventSince = now - 600;
       try {
         const [active, appActive, webLocations, appLocations, connections, webEvents, appEvents, edgeWeb, edgeApp, eventTotal, previousEventTotal, errorTotal] = await Promise.all([
@@ -448,20 +452,24 @@ export default {
           item.signals += Number(row.signals || 0); edgeMap.set(key,item);
         }
         const events = [...(webEvents?.results || []),...(appEvents?.results || [])].map(x => ({...x,at:Number(x.at)})).sort((a,b)=>b.at-a.at).slice(0,30);
-        return json({
+        const payload = {
           activeSessions:Number(active?.count || 0), activeAppSources:Number(appActive?.count || 0),
           locations:[...merged.values()].sort((a,b)=>(b.webSessions+b.appSignals)-(a.webSessions+a.appSignals)).slice(0,40),
           connections:connections?.results || [], events, eventCount5m:Number(eventTotal?.count || 0), previousEventCount5m:Number(previousEventTotal?.count || 0), errorCount5m:Number(errorTotal?.count || 0),
           edgeLocations:[...edgeMap.values()].sort((a,b)=>b.signals-a.signals).slice(0,12),
           windowSeconds:180,eventWindowSeconds:300,updatedAt:new Date().toISOString(),
           privacy:"Approximate coordinates rounded to one decimal degree (~11 km). No raw IP addresses, exact coordinates, or visitor identifiers are returned."
-        },200,headers);
+        };
+        await writeDashboardCache("geo", payload);
+        return json(payload, 200, headers);
       } catch (error) { return json({ error:"Global network telemetry unavailable" },503,headers); }
     }
 
     if (url.pathname === "/api/activity" && request.method === "GET") {
       try { await verifyFirebaseAdmin(request, env); }
       catch (error) { return json({ error: "Administrator access required" }, 403, headers); }
+      const cachedPayload = await readDashboardCache("activity", 30);
+      if (cachedPayload) return json(cachedPayload.data, 200, headers);
       const since = Math.floor(Date.now() / 1000) - 30 * 60;
       try {
         const previousSince = since - 30 * 60;
@@ -498,12 +506,14 @@ export default {
         if (websiteCount && appCount) insights.push({ level:"good", title:"Cross-platform activity", detail:"Both website properties and Android app telemetry have reported activity in the last 30 minutes." });
         if (appCount && !websiteCount) insights.push({ level:"neutral", title:"App-only activity", detail:"Android app telemetry is active; no website events were recorded in this window." });
         if (websiteCount && !appCount) insights.push({ level:"neutral", title:"Website-only activity", detail:"Website activity is visible; no Android app events were recorded in this window." });
-        return json({
+        const payload = {
           events, insights,
           counts: { total: websiteCount + appCount, website: websiteCount, app: appCount, warnings: currentErrorCount, currentErrors: currentErrorCount, previousErrors: previousErrorCount },
           windowMinutes: 30, generatedAt: new Date().toISOString(),
           privacy: "Anonymous event metadata only. No visitor IDs, install IDs, emails, search phrases or full referrer URLs are returned."
-        }, 200, headers);
+        };
+        await writeDashboardCache("activity", payload);
+        return json(payload, 200, headers);
       } catch (error) {
         return json({ error: "Live activity query unavailable" }, 503, headers);
       }
@@ -512,6 +522,8 @@ export default {
     if (url.pathname === "/api/web/stats" && request.method === "GET") {
       try { await verifyFirebaseAdmin(request, env); }
       catch (error) { return json({ error: String(error?.message || "Not authorised") }, 403, headers); }
+      const cachedPayload = await readDashboardCache("web-stats", 120);
+      if (cachedPayload) return json(cachedPayload.data, 200, headers);
       const now = Math.floor(Date.now() / 1000);
       const since = now - 86400, weekSince = now - 7 * 86400, monthSince = now - 30 * 86400, liveSince = now - 180;
       const [live, domains, livePages, totals, pages, events, dailyTrend, domainTotals, sources, sourceDomains, topReferrers, topInteractions, hourlyTrend, liveRecent, webAiInsight] = await Promise.all([
@@ -531,7 +543,7 @@ export default {
         env.DB.prepare("SELECT domain, page_path AS page, event_type AS type, created_at AS at FROM web_events WHERE created_at >= ? ORDER BY created_at DESC LIMIT 14").bind(now - 900).all(),
         env.DB.prepare("SELECT summary, model, utc_day, created_at FROM web_ai_insights ORDER BY utc_day DESC LIMIT 1").first()
       ]);
-      return json({
+      const payload = {
         liveVisitors: Number(live?.count || 0), liveWindowSeconds: 180,
         activeByDomain: domains?.results || [], activeByPage: livePages?.results || [],
         last24Hours: { pageViews: Number(totals?.pageViews || 0), clicks: Number(totals?.clicks || 0), uniqueSessions: Number(totals?.visitors || 0) },
@@ -543,7 +555,9 @@ export default {
         aiInsight: webAiInsight?.summary || null, aiInsightModel: webAiInsight?.model || null, aiInsightDay: webAiInsight?.utc_day || null,
         updatedAt: new Date().toISOString(),
         privacy: "Aggregate activity only. Session identifiers are hashed; referrer URLs and query strings are not stored."
-      }, 200, headers);
+      };
+        await writeDashboardCache("web-stats", payload);
+        return json(payload, 200, headers);
     }
     if ((url.pathname === "/api/stats" || url.pathname === "/api/stats/public") && request.method === "GET") {
       // The public endpoint exposes aggregate telemetry only; the original admin endpoint remains protected.
@@ -552,6 +566,8 @@ export default {
         catch (error) { return json({ error: String(error?.message || "Not authorised") }, 403, headers); }
       }
       const now = Math.floor(Date.now() / 1000);
+      const cachedPayload = await readDashboardCache("app-stats", 120);
+      if (cachedPayload) return json(cachedPayload.data, 200, headers);
       const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
       const appWeekSince = now - 7 * 86400;
       const [active, activeByDistribution, daily, downloads, installations, installsByDistribution, events, versions, downloadSources, aiInsight, appHourlyTrend, appDailyTrend] = await Promise.all([
@@ -568,7 +584,7 @@ export default {
         env.DB.prepare("SELECT strftime('%H', datetime(created_at,'unixepoch')) AS hour, event_type, COUNT(*) AS count FROM app_events WHERE created_at >= ? GROUP BY hour, event_type ORDER BY hour, event_type").bind(now - 86400).all(),
         env.DB.prepare("SELECT utc_day AS day, event_type, COUNT(*) AS count FROM app_events WHERE created_at >= ? GROUP BY utc_day, event_type ORDER BY utc_day, event_type").bind(appWeekSince).all()
       ]);
-      return json({
+      const payload = {
         totalDownloads: downloads?.totalDownloads ?? null,
         downloadsToday: Number(daily?.count || 0),
         activeUsers: Number(active?.count || 0),
@@ -588,7 +604,9 @@ export default {
         totalDownloadsSource: "GitHub APK release asset download counts",
         downloadsTodaySource: "APK download redirects and legacy clicks today (UTC)",
         totalDownloadsAvailable: downloads !== null
-      }, 200, headers);
+      };
+        await writeDashboardCache("app-stats", payload);
+        return json(payload, 200, headers);
     }
     return json({ error: "Not found" }, 404, headers);
   },
