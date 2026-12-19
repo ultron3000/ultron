@@ -83,6 +83,61 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
 .neural-legend i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:#67e8f9;box-shadow:0 0 10px currentColor}
 @media(max-width:720px){.neural-shell canvas{height:230px}.geo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.connection-row{grid-template-columns:1fr 1fr auto}.connection-row span:nth-child(3){display:none}}
 @media(prefers-reduced-motion:reduce){.neural-shell canvas{opacity:.8}}
+
+/* Compact command-console layout */
+#dashboardContent{--console-gap:10px}
+#dashboardContent .hero{padding:12px 16px;margin:0 0 10px;border-radius:14px}
+#dashboardContent .hero h2{font-size:16px}
+#dashboardContent .hero p{font-size:11px;line-height:1.4}
+#dashboardContent .section{display:none}
+#dashboardContent .grid{gap:9px;margin:9px 0}
+#dashboardContent .card{padding:12px;border-radius:13px}
+#dashboardContent .card h3{font-size:13px;margin-bottom:8px}
+#dashboardContent .global-stage{border-radius:14px}
+#dashboardContent .global-stage canvas{height:clamp(260px,42vh,430px);touch-action:none;cursor:grab}
+#dashboardContent .global-stage canvas:active{cursor:grabbing}
+#dashboardContent .global-kpis{grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;margin:8px 0}
+#dashboardContent .global-kpi{padding:9px}
+#dashboardContent .global-kpi strong{font-size:19px}
+#dashboardContent .global-columns{grid-template-columns:1.2fr .8fr;gap:9px}
+#dashboardContent .global-panel{padding:10px}
+#dashboardContent .neural-shell{min-height:190px}
+#dashboardContent .neural-shell canvas{height:190px}
+#dashboardContent .live-graph{height:160px}
+#dashboardContent .global-bottom{font-size:9px}
+.console-nav{display:flex;gap:6px;overflow-x:auto;padding:7px;margin:0 0 9px;background:#081421dd;border:1px solid #24455d;border-radius:13px;position:sticky;top:6px;z-index:20;scrollbar-width:none}
+.console-nav button{flex:0 0 auto;padding:8px 11px;border-radius:9px;font-size:11px;background:#0b1a29;border-color:#29455a}
+.console-nav button[aria-selected=true]{background:linear-gradient(120deg,#0b4055,#24234a);border-color:#62dff5;color:#c8f8ff;box-shadow:0 0 18px #22d3ee20}
+.console-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 8px}
+.console-tools button{padding:6px 9px;font-size:10px}
+.console-view[hidden]{display:none!important}
+.globe-detail{position:absolute;left:12px;bottom:12px;max-width:min(340px,75%);padding:9px 11px;border:1px solid #3b91b2;background:#061321eF;border-radius:10px;color:#d9f7ff;font:11px/1.45 ui-monospace,monospace;pointer-events:none;box-shadow:0 8px 28px #0008}
+.globe-detail b{display:block;font-size:12px;color:#fff}
+.globe-help{position:absolute;right:12px;bottom:12px;padding:6px 8px;border-radius:8px;background:#061321c9;color:#8cb9ce;font:9px ui-monospace,monospace;pointer-events:none}
+@media(max-width:850px){#dashboardContent .global-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}#dashboardContent .global-columns{grid-template-columns:1fr}}
+@media(max-width:600px){
+ main{padding:10px 8px 24px}
+ .top{gap:8px;margin-bottom:9px}
+ .brand{gap:8px}.orb{width:32px;height:32px;flex-basis:32px}
+ h1{font-size:18px;letter-spacing:-.5px}.sub{font-size:10px}
+ .statusline{width:auto;gap:6px;font-size:10px;flex-wrap:wrap}
+ .visitor-link{padding:7px 9px;font-size:10px}
+ .statusline #updated{display:none}
+ #dashboardContent .global-stage canvas{height:270px}
+ #dashboardContent .global-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #dashboardContent .global-kpi{padding:8px 7px}
+ #dashboardContent .global-kpi small{font-size:8px}
+ #dashboardContent .global-kpi strong{font-size:17px}
+ #dashboardContent .global-columns{grid-template-columns:1fr}
+ #dashboardContent .connection-row{grid-template-columns:1fr 1fr}
+ #dashboardContent .connection-row span:nth-child(3),#dashboardContent .connection-row span:nth-child(4){display:none}
+ #dashboardContent .web-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #dashboardContent .card{padding:10px}
+ .console-nav{top:0;border-radius:0 0 12px 12px;margin-left:-8px;margin-right:-8px;padding:6px}
+ .console-nav button{padding:8px 9px;font-size:10px}
+ .globe-detail{max-width:78%;font-size:10px}
+}
+@media(prefers-reduced-motion:reduce){.console-nav button{transition:none}}
 </style>
 <script src="/assets/js/ga4-domain-tracking.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -121,11 +176,12 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
  <div><h2 id="overall">Connecting to monitoring data</h2><p id="summary">Live website activity, content engagement, app reliability and release signals across Cloud TV. Analytics are anonymous and aggregate-only.</p></div>
  <div class="pulse" id="pulse"></div>
 </section>
+<nav class="console-nav" id="consoleNav" aria-label="Dashboard views"></nav>
 <div class="section">Global network command centre <span class="global-status" id="global-live-state">CONNECTING TO EDGE TELEMETRY</span></div>
 <div class="grid">
  <section class="card span12">
   <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap"><div><h3 style="margin:0">Cloud TV · global traffic field</h3><p class="small" style="margin:5px 0 0">Live website and app signals, geographically clustered from Cloudflare edge telemetry.</p></div><span class="pill ok" id="global-map-updated">AWAITING LIVE SIGNAL</span></div>
-  <div class="global-stage" style="margin-top:12px"><canvas id="globalGlobe" aria-label="Globe showing approximate live Cloud TV audience locations"></canvas><div class="global-overlay"><span>GLOBAL NETWORK / 3D ORTHOGRAPHIC VIEW</span><span id="global-map-count">0 LIVE GEO CLUSTERS</span></div><div class="global-bottom"><span>GEO COORDINATES ROUNDED TO ~11 KM</span><span>LOCATION CLUSTERS · NOT PACKET ROUTES</span><span id="global-map-window">ROLLING 180 SECOND WINDOW</span></div></div>
+  <div class="global-stage" style="margin-top:12px"><canvas id="globalGlobe" aria-label="Globe showing approximate live Cloud TV audience locations"></canvas><div class="globe-detail" id="globeDetail"><b>Global signal field</b>Select a glowing node to inspect live regional activity.</div><div class="globe-help">DRAG ROTATE · SCROLL ZOOM · TAP NODE</div><div class="global-overlay"><span>GLOBAL NETWORK / 3D ORTHOGRAPHIC VIEW</span><span id="global-map-count">0 LIVE GEO CLUSTERS</span></div><div class="global-bottom"><span>GEO COORDINATES ROUNDED TO ~11 KM</span><span>LOCATION CLUSTERS · NOT PACKET ROUTES</span><span id="global-map-window">ROLLING 180 SECOND WINDOW</span></div></div>
   <div class="global-kpis">
    <div class="global-kpi"><small>Active web sessions</small><strong id="global-active">—</strong><em>last 3 minutes</em></div>
    <div class="global-kpi"><small>App signal sources</small><strong id="global-app">—</strong><em>unique app installs · 3m</em></div>
@@ -348,13 +404,32 @@ function globeProject(lon,lat,rot,cx,cy,r){
  const L=(lon+rot)*Math.PI/180,P=lat*Math.PI/180,x=Math.cos(P)*Math.sin(L),y=Math.sin(P),z=Math.cos(P)*Math.cos(L);
  if(z<-.04)return null;return {x:cx+r*x,y:cy-r*y,z};
 }
+let globeRotation=0,globeZoom=1,globeDragging=false,globePointer=null,globeSelected=-1,globeCanvasReady=false;
+function setupInteractiveGlobe(){
+ const canvas=$("globalGlobe");if(!canvas||globeCanvasReady)return;globeCanvasReady=true;
+ canvas.addEventListener("pointerdown",e=>{globeDragging=true;globePointer={x:e.clientX,y:e.clientY,rotation:globeRotation,moved:false};canvas.setPointerCapture(e.pointerId);});
+ canvas.addEventListener("pointermove",e=>{if(!globeDragging||!globePointer)return;const dx=e.clientX-globePointer.x,dy=e.clientY-globePointer.y;if(Math.abs(dx)+Math.abs(dy)>3)globePointer.moved=true;globeRotation=globePointer.rotation+dx*.42;});
+ canvas.addEventListener("pointerup",e=>{if(!globePointer)return;const moved=globePointer.moved;globeDragging=false;if(!moved)selectGlobeLocation(e);globePointer=null;});
+ canvas.addEventListener("pointercancel",()=>{globeDragging=false;globePointer=null;});
+ canvas.addEventListener("wheel",e=>{e.preventDefault();globeZoom=Math.max(.78,Math.min(1.8,globeZoom+(e.deltaY<0?.08:-.08)));},{passive:false});
+ canvas.addEventListener("click",e=>{if(e.detail===0)selectGlobeLocation(e);});
+}
+function selectGlobeLocation(e){
+ const canvas=$("globalGlobe"),rect=canvas.getBoundingClientRect(),w=rect.width,h=rect.height,cx=w*.5,cy=h*.53,r=Math.min(h*.39,w*.27)*globeZoom;
+ const x=e.clientX-rect.left,y=e.clientY-rect.top;let best=-1,dist=22;
+ globalLocations.forEach((loc,i)=>{const p=globeProject(Number(loc.lon),Number(loc.lat),globeRotation,cx,cy,r);if(!p)return;const d=Math.hypot(p.x-x,p.y-y);if(d<dist){dist=d;best=i;}});
+ globeSelected=best;
+ const panel=$("globeDetail");
+ if(best>=0){const loc=globalLocations[best];panel.innerHTML="<b>"+esc(loc.city||loc.region||"Observed region")+" · "+esc(loc.country||"")+"</b>"+Number(loc.webSessions||0)+" web sessions · "+Number(loc.appSignals||0)+" app signals<br>Approximate location · rounded coordinates";}
+ else panel.innerHTML="<b>Global signal field</b>"+globalLocations.length+" observed clusters · select a glowing node to inspect it.";
+}
 function drawGlobalGlobe(){
  if($("dashboardContent").hidden||document.visibilityState==="hidden")return;
- const canvas=$("globalGlobe");if(!canvas)return;
+ const canvas=$("globalGlobe");if(!canvas)return;setupInteractiveGlobe();
  const dpr=Math.min(window.devicePixelRatio||1,1.6),w=Math.max(300,canvas.clientWidth||900),h=canvas.clientHeight||440;
  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
  const c=canvas.getContext("2d");c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
- const cx=w*.5,cy=h*.53,r=Math.min(h*.39,w*.27),rot=(performance.now()/900000*360)%360,t=performance.now()/1000;
+ const cx=w*.5,cy=h*.53,r=Math.min(h*.39,w*.27)*globeZoom,rot=globeRotation+(globeDragging?0:(performance.now()/180000*360)%360),t=performance.now()/1000;
  const glow=c.createRadialGradient(cx,cy-r*.25,r*.08,cx,cy,r*1.3);glow.addColorStop(0,"rgba(23,112,153,.24)");glow.addColorStop(1,"rgba(4,13,24,0)");c.fillStyle=glow;c.fillRect(0,0,w,h);
  c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.fillStyle="#071b2b";c.fill();c.strokeStyle="#3aa5c6";c.lineWidth=1.1;c.shadowColor="#159cc7";c.shadowBlur=22;c.stroke();c.shadowBlur=0;
  c.save();c.beginPath();c.arc(cx,cy,r-1,0,Math.PI*2);c.clip();
@@ -362,8 +437,8 @@ function drawGlobalGlobe(){
  for(let lon=-150;lon<=180;lon+=30){c.beginPath();let started=false;for(let lat=-89;lat<=89;lat+=3){const p=globeProject(lon,lat,rot,cx,cy,r);if(p){if(!started){c.moveTo(p.x,p.y);started=true;}else c.lineTo(p.x,p.y);}else started=false;}c.strokeStyle="rgba(71,172,205,.16)";c.lineWidth=.65;c.stroke();}
  continentShapes.forEach(shape=>{c.beginPath();let started=false;shape.forEach(([lo,la])=>{const p=globeProject(lo,la,rot,cx,cy,r);if(p){if(!started){c.moveTo(p.x,p.y);started=true;}else c.lineTo(p.x,p.y);}});c.closePath();c.fillStyle="rgba(22,88,111,.48)";c.strokeStyle="rgba(71,190,213,.4)";c.lineWidth=.8;c.fill();c.stroke();});
  const plotted=[];
- globalLocations.forEach((loc,i)=>{const p=globeProject(Number(loc.lon),Number(loc.lat),rot,cx,cy,r);if(!p)return;plotted.push({...p,loc});const strength=Math.min(1,(Number(loc.webSessions||0)+Number(loc.appSignals||0))/5),pulse=(Math.sin(t*3+i)+1)/2,rad=3+strength*3+pulse*1.5;c.beginPath();c.arc(p.x,p.y,rad+5+pulse*5,0,Math.PI*2);c.strokeStyle="rgba(67,225,255,"+(.12+strength*.25)+")";c.lineWidth=1;c.stroke();c.beginPath();c.arc(p.x,p.y,rad,0,Math.PI*2);c.fillStyle=Number(loc.appSignals||0)>0?"#b69aff":"#69efff";c.shadowColor=c.fillStyle;c.shadowBlur=12;c.fill();c.shadowBlur=0;});
- // Decorative arcs connect observed audience clusters; they are not traced packet routes.
+ globalLocations.forEach((loc,i)=>{const p=globeProject(Number(loc.lon),Number(loc.lat),rot,cx,cy,r);if(!p)return;plotted.push({...p,loc,index:i});const strength=Math.min(1,(Number(loc.webSessions||0)+Number(loc.appSignals||0))/5),pulse=(Math.sin(t*3+i)+1)/2,rad=3+strength*3+pulse*1.5;c.beginPath();c.arc(p.x,p.y,rad+5+pulse*5,0,Math.PI*2);c.strokeStyle="rgba(67,225,255,"+(.12+strength*.25)+")";c.lineWidth=1;c.stroke();c.beginPath();c.arc(p.x,p.y,rad,0,Math.PI*2);c.fillStyle=Number(loc.appSignals||0)>0?"#b69aff":"#69efff";c.shadowColor=c.fillStyle;c.shadowBlur=12;c.fill();c.shadowBlur=0;if(i===globeSelected){c.beginPath();c.arc(p.x,p.y,rad+11,0,Math.PI*2);c.strokeStyle="#fff";c.lineWidth=1.4;c.stroke();}});
+ // Connectors are visual links between observed clusters, not packet paths.
  if(plotted.length>1){for(let i=0;i<Math.min(plotted.length-1,7);i++){const a=plotted[i],b=plotted[(i+1)%plotted.length];if(a.z<.25||b.z<.25)continue;const mx=(a.x+b.x)/2,my=(a.y+b.y)/2-r*.13;c.beginPath();c.moveTo(a.x,a.y);c.quadraticCurveTo(mx,my,b.x,b.y);c.strokeStyle="rgba(91,207,244,.22)";c.lineWidth=.8;c.stroke();const q=(t*.16+i*.19)%1,x=(1-q)*(1-q)*a.x+2*(1-q)*q*mx+q*q*b.x,y=(1-q)*(1-q)*a.y+2*(1-q)*q*my+q*q*b.y;c.beginPath();c.arc(x,y,1.7,0,Math.PI*2);c.fillStyle="#c9f9ff";c.shadowColor="#55ddff";c.shadowBlur=8;c.fill();c.shadowBlur=0;}}
  c.restore();c.fillStyle="rgba(134,205,228,.65)";c.font="9px ui-monospace,monospace";c.fillText("CLOUD TV / EDGE SIGNAL FIELD",16,h-18);
  if(!window.matchMedia("(prefers-reduced-motion: reduce)").matches)requestAnimationFrame(drawGlobalGlobe);
@@ -514,6 +589,17 @@ $("adminLogin").addEventListener("click",async()=>{
  finally{$("adminLogin").disabled=false;}
 });
 $("adminSignOut").addEventListener("click",()=>auth.signOut());
+
+function initConsoleNavigation(){
+ const root=$("dashboardContent"),nav=$("consoleNav");if(root.dataset.navReady)return;root.dataset.navReady="1";
+ const sections=Array.from(root.querySelectorAll(":scope > .section"));
+ const names=["Network","Neural","System","Properties","Audience","App & diagnostics","Reliability"];
+ const groups=sections.map((head,i)=>{const nodes=[];let n=head;while(n&&n!==sections[i+1]){nodes.push(n);n=n.nextElementSibling;}return {head,nodes,label:names[i]||head.textContent.trim().split(" ")[0]};});
+ groups.forEach((g,i)=>{g.nodes.forEach(n=>n.classList.add("console-view"));g.nodes.forEach(n=>{n.hidden=i!==0;});const b=document.createElement("button");b.type="button";b.textContent=g.label;b.setAttribute("aria-selected",i===0?"true":"false");b.addEventListener("click",()=>{groups.forEach((x,j)=>x.nodes.forEach(n=>n.hidden=j!==i));nav.querySelectorAll("button").forEach((x,j)=>x.setAttribute("aria-selected",j===i?"true":"false"));if(i===1)drawNeural();if(i===0)drawGlobalGlobe();});nav.appendChild(b);});
+ const tools=document.createElement("div");tools.className="console-tools";tools.innerHTML='<button type="button" id="globeReset">Reset globe</button><button type="button" id="consoleRefresh">Sync live data</button><span class="small">Telemetry refreshes automatically</span>';nav.after(tools);
+ $("globeReset").addEventListener("click",()=>{globeRotation=0;globeZoom=1;globeSelected=-1;$("globeDetail").innerHTML="<b>Global signal field</b>Select a glowing node to inspect live regional activity.";});
+ $("consoleRefresh").addEventListener("click",()=>{load();loadWebAnalytics();loadAppAnalytics();loadActivityFeed();loadGeoIntelligence();});
+}
 auth?.onAuthStateChanged(async user=>{
  $("dashboardContent").hidden=true;
  $("loginPanel").hidden=false;
@@ -527,6 +613,7 @@ auth?.onAuthStateChanged(async user=>{
   if(!response.ok)throw new Error("This account is not authorised for the Cloud TV Command Centre.");
   $("loginPanel").hidden=true;
   $("dashboardContent").hidden=false;
+  initConsoleNavigation();
   $("loginStatus").textContent="Administrator session verified.";
   load();loadWebAnalytics();loadAppAnalytics();loadActivityFeed();
 loadGeoIntelligence();
