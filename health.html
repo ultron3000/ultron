@@ -354,7 +354,7 @@ function drawGlobalGlobe(){
  const dpr=Math.min(window.devicePixelRatio||1,1.6),w=Math.max(300,canvas.clientWidth||900),h=canvas.clientHeight||440;
  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
  const c=canvas.getContext("2d");c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
- const cx=w*.5,cy=h*.53,r=Math.min(h*.39,w*.27),rot=(performance.now()/90000*360)%360,t=performance.now()/1000;
+ const cx=w*.5,cy=h*.53,r=Math.min(h*.39,w*.27),rot=(performance.now()/900000*360)%360,t=performance.now()/1000;
  const glow=c.createRadialGradient(cx,cy-r*.25,r*.08,cx,cy,r*1.3);glow.addColorStop(0,"rgba(23,112,153,.24)");glow.addColorStop(1,"rgba(4,13,24,0)");c.fillStyle=glow;c.fillRect(0,0,w,h);
  c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.fillStyle="#071b2b";c.fill();c.strokeStyle="#3aa5c6";c.lineWidth=1.1;c.shadowColor="#159cc7";c.shadowBlur=22;c.stroke();c.shadowBlur=0;
  c.save();c.beginPath();c.arc(cx,cy,r-1,0,Math.PI*2);c.clip();
@@ -369,10 +369,12 @@ function drawGlobalGlobe(){
  if(!window.matchMedia("(prefers-reduced-motion: reduce)").matches)requestAnimationFrame(drawGlobalGlobe);
 }
 function renderGlobalIntelligence(d){
- const events=d.events||[],locs=d.locations||[],web=Number(d.activeSessions||0),app=Number(d.activeAppSources||0),errors=events.filter(x=>/error/i.test(x.type||""));
- const count5=Number(d.eventCount5m||events.length),epm=Math.round(count5/5),countries=new Set(locs.map(x=>x.country).filter(Boolean)).size,insights=[];
- if(errors.length)insights.push({level:"warn",title:"Reliability signal detected",body:errors.length+" error event(s) appear in the recent sampled feed. Inspect the event stream and compare with the 30-minute error baseline."});
- if(count5>=20)insights.push({level:"good",title:"Traffic activity elevated",body:count5+" events were measured in the latest five-minute window ("+epm+" per minute)."});
+ const events=d.events||[],locs=d.locations||[],web=Number(d.activeSessions||0),app=Number(d.activeAppSources||0);
+ const count5=Number(d.eventCount5m||events.length),previous=Number(d.previousEventCount5m||0),errors=Number(d.errorCount5m||0),epm=Math.round(count5/5),countries=new Set(locs.map(x=>x.country).filter(Boolean)).size,insights=[];
+ if(errors>0)insights.push({level:"warn",title:"Reliability signal detected",body:errors+" playback or catalogue error(s) measured in the latest five minutes. Compare with the preceding window and inspect the event stream."});
+ if(previous>=5&&count5>=Math.max(10,previous*1.8))insights.push({level:"warn",title:"Traffic surge detected",body:"Event volume increased from "+previous+" to "+count5+" compared with the preceding five-minute window."});
+ else if(count5>=20)insights.push({level:"good",title:"Traffic activity elevated",body:count5+" events were measured in the latest five-minute window ("+epm+" per minute)."});
+ if(previous>=8&&count5<=previous*.35)insights.push({level:"",title:"Traffic activity cooling",body:"Event volume is lower than the preceding five-minute window. This is a change signal, not by itself an outage."});
  else if(count5===0)insights.push({level:"",title:"Quiet network window",body:"No events were recorded in the latest five-minute window. Monitoring remains connected."});
  if(countries>=3)insights.push({level:"good",title:"Multi-region audience",body:"Live sessions are currently observed across "+countries+" countries. Locations are approximate and clustered."});
  if(web===0&&app===0)insights.push({level:"",title:"No active audience sessions",body:"No website heartbeat or app event source was seen in the current three-minute window."});
