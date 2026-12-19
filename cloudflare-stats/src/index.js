@@ -414,9 +414,9 @@ export default {
     if (url.pathname === "/api/geo/stats" && request.method === "GET") {
       try { await verifyFirebaseAdmin(request, env); }
       catch (error) { return json({ error: "Administrator access required" }, 403, headers); }
-      const now = Math.floor(Date.now() / 1000), since = now - 180, eventSince = now - 300;
+      const now = Math.floor(Date.now() / 1000), since = now - 180, eventSince = now - 300, previousEventSince = now - 600;
       try {
-        const [active, appActive, webLocations, appLocations, connections, webEvents, appEvents, edgeWeb, edgeApp, eventTotal] = await Promise.all([
+        const [active, appActive, webLocations, appLocations, connections, webEvents, appEvents, edgeWeb, edgeApp, eventTotal, previousEventTotal, errorTotal] = await Promise.all([
           env.DB.prepare("SELECT COUNT(*) AS count FROM web_sessions WHERE last_seen_at >= ?").bind(since).first(),
           env.DB.prepare("SELECT COUNT(DISTINCT install_hash) AS count FROM app_events WHERE created_at >= ?").bind(since).first(),
           env.DB.prepare("SELECT country_code AS country, region_name AS region, city_name AS city, latitude AS lat, longitude AS lon, COUNT(*) AS sessions FROM web_sessions WHERE last_seen_at >= ? AND latitude IS NOT NULL AND longitude IS NOT NULL GROUP BY country_code, region_name, city_name, latitude, longitude ORDER BY sessions DESC LIMIT 40").bind(since).all(),
@@ -426,7 +426,9 @@ export default {
           env.DB.prepare("SELECT event_type AS type, created_at AS at, distribution, app_version, country_code AS country, region_name AS region, city_name AS city, 'app' AS source FROM app_events WHERE created_at >= ? ORDER BY created_at DESC LIMIT 24").bind(eventSince).all(),
           env.DB.prepare("SELECT edge_colo AS colo, country_code AS country, COUNT(*) AS signals FROM web_sessions WHERE last_seen_at >= ? AND edge_colo IS NOT NULL GROUP BY edge_colo, country_code ORDER BY signals DESC LIMIT 12").bind(since).all(),
           env.DB.prepare("SELECT edge_colo AS colo, country_code AS country, COUNT(*) AS signals FROM app_events WHERE created_at >= ? AND edge_colo IS NOT NULL GROUP BY edge_colo, country_code ORDER BY signals DESC LIMIT 12").bind(since).all(),
-          env.DB.prepare("SELECT COUNT(*) AS count FROM (SELECT created_at FROM web_events WHERE created_at >= ? UNION ALL SELECT created_at FROM app_events WHERE created_at >= ?)").bind(eventSince,eventSince).first()
+          env.DB.prepare("SELECT COUNT(*) AS count FROM (SELECT created_at FROM web_events WHERE created_at >= ? UNION ALL SELECT created_at FROM app_events WHERE created_at >= ?)").bind(eventSince,eventSince).first(),
+          env.DB.prepare("SELECT COUNT(*) AS count FROM (SELECT created_at FROM web_events WHERE created_at >= ? AND created_at < ? UNION ALL SELECT created_at FROM app_events WHERE created_at >= ? AND created_at < ?)").bind(previousEventSince,eventSince,previousEventSince,eventSince).first(),
+          env.DB.prepare("SELECT COUNT(*) AS count FROM (SELECT created_at FROM web_events WHERE created_at >= ? AND event_type='media_error' UNION ALL SELECT created_at FROM app_events WHERE created_at >= ? AND event_type IN ('playback_error','catalogue_error'))").bind(eventSince,eventSince).first()
         ]);
         const merged = new Map();
         for (const row of webLocations?.results || []) {
@@ -449,7 +451,7 @@ export default {
         return json({
           activeSessions:Number(active?.count || 0), activeAppSources:Number(appActive?.count || 0),
           locations:[...merged.values()].sort((a,b)=>(b.webSessions+b.appSignals)-(a.webSessions+a.appSignals)).slice(0,40),
-          connections:connections?.results || [], events, eventCount5m:Number(eventTotal?.count || 0),
+          connections:connections?.results || [], events, eventCount5m:Number(eventTotal?.count || 0), previousEventCount5m:Number(previousEventTotal?.count || 0), errorCount5m:Number(errorTotal?.count || 0),
           edgeLocations:[...edgeMap.values()].sort((a,b)=>b.signals-a.signals).slice(0,12),
           windowSeconds:180,eventWindowSeconds:300,updatedAt:new Date().toISOString(),
           privacy:"Approximate coordinates rounded to one decimal degree (~11 km). No raw IP addresses, exact coordinates, or visitor identifiers are returned."
