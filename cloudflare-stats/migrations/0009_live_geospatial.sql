@@ -1,0 +1,12 @@
+ALTER TABLE web_sessions ADD COLUMN city_name TEXT;
+ALTER TABLE web_sessions ADD COLUMN latitude REAL;
+ALTER TABLE web_sessions ADD COLUMN longitude REAL;
+ALTER TABLE web_sessions ADD COLUMN edge_colo TEXT;
+ALTER TABLE app_events ADD COLUMN country_code TEXT;
+ALTER TABLE app_events ADD COLUMN region_name TEXT;
+ALTER TABLE app_events ADD COLUMN city_name TEXT;
+ALTER TABLE app_events ADD COLUMN latitude REAL;
+ALTER TABLE app_events ADD COLUMN longitude REAL;
+ALTER TABLE app_events ADD COLUMN edge_colo TEXT;
+CREATE INDEX IF NOT EXISTS idx_web_sessions_geo_active ON web_sessions(last_seen_at, latitude, longitude);
+CREATE INDEX IF NOT EXISTS idx_app_events_geo_recent ON app_events(created_at, latitude, longitude);
