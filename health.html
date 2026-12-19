@@ -449,13 +449,20 @@ function globeProject(lon,lat,rot,cx,cy,r){
  const L=(lon+rot)*Math.PI/180,P=lat*Math.PI/180,x=Math.cos(P)*Math.sin(L),y=Math.sin(P),z=Math.cos(P)*Math.cos(L);
  if(z<-.04)return null;return {x:cx+r*x,y:cy-r*y,z};
 }
-let globeRotation=0,globeZoom=1,globeSelected=-1,globeCanvasReady=false,globeInstance=null,globeResizeObserver=null,globeMapRequest=0;
+let globeRotation=0,globeZoom=1,globeSelected=-1,globeCanvasReady=false,globeInstance=null,globeResizeObserver=null,globeMapRequest=0,globeFallbackLoading=false;
 function setupInteractiveGlobe(){
  const host=$("globalGlobe3D");if(!host||globeCanvasReady||!host.isConnected)return;
  host.style.width="100%";host.style.height="100%";host.style.minHeight="320px";
  if(typeof Globe!=="function"){
-  host.innerHTML='<div class="empty-state" style="padding:35px;text-align:center"><b>3D Earth engine is unavailable</b><br>Check the connection to the globe library, then use Sync live data to retry.</div>';
-  globeCanvasReady=false;return;
+  host.innerHTML='<div class="empty-state" style="padding:35px;text-align:center"><b>Loading Earth renderer…</b><br>Connecting to the backup 3D map source.</div>';
+  if(!globeFallbackLoading){
+   globeFallbackLoading=true;const fallback=document.createElement("script");
+   fallback.src="https://cdn.jsdelivr.net/npm/globe.gl@2.41.12/dist/globe.gl.min.js";
+   fallback.onload=()=>{globeFallbackLoading=false;globeCanvasReady=false;setupInteractiveGlobe();};
+   fallback.onerror=()=>{globeFallbackLoading=false;host.innerHTML='<div class="empty-state" style="padding:35px;text-align:center"><b>3D Earth engine unavailable</b><br>Both map-library sources failed. Check connectivity and press Sync live data to retry.</div>';};
+   document.head.appendChild(fallback);
+  }
+  return;
  }
  try{
   globeInstance=Globe()(host)
@@ -665,7 +672,7 @@ function initConsoleNavigation(){
  groups.forEach((g,i)=>{g.nodes.forEach(n=>n.classList.add("console-view"));g.nodes.forEach(n=>{n.hidden=i!==0;});const b=document.createElement("button");b.type="button";b.textContent=g.label;b.setAttribute("aria-selected",i===0?"true":"false");b.addEventListener("click",()=>{groups.forEach((x,j)=>x.nodes.forEach(n=>n.hidden=j!==i));nav.querySelectorAll("button").forEach((x,j)=>x.setAttribute("aria-selected",j===i?"true":"false"));if(i===1)drawNeural();if(i===0)drawGlobalGlobe();});nav.appendChild(b);});
  const tools=document.createElement("div");tools.className="console-tools";tools.innerHTML='<button type="button" id="globeReset">Reset globe</button><button type="button" id="consoleRefresh">Sync live data</button><span class="small">Telemetry refreshes automatically</span>';nav.after(tools);
  $("globeReset").addEventListener("click",()=>{globeRotation=0;globeZoom=1;globeSelected=-1;if(globeInstance){globeInstance.pointOfView({lat:18,lng:0,altitude:2.1},900);globeInstance.controls().autoRotate=true;}$("globeDetail").innerHTML="<b>Earth view reset</b>Drag to rotate · scroll or pinch to zoom · select a live signal.";});
- $("consoleRefresh").addEventListener("click",()=>{load();loadWebAnalytics();loadAppAnalytics();loadActivityFeed();loadGeoIntelligence();});
+ $("consoleRefresh").addEventListener("click",()=>{load();loadWebAnalytics();loadAppAnalytics();loadActivityFeed();loadGeoIntelligence();drawGlobalGlobe();});
 }
 auth?.onAuthStateChanged(async user=>{
  $("dashboardContent").hidden=true;
@@ -696,7 +703,7 @@ setInterval(()=>{if(auth?.currentUser)loadWebAnalytics();},30000);
 setInterval(()=>{if(auth?.currentUser)loadAppAnalytics();},30000);
 setInterval(()=>{if(auth?.currentUser)loadActivityFeed();},15000);
 setInterval(()=>{if(auth?.currentUser)loadGeoIntelligence();},15000);
-$("refresh").addEventListener("click",()=>{if(auth?.currentUser){load();loadWebAnalytics();loadAppAnalytics();loadActivityFeed();loadGeoIntelligence();}});
+$("refresh").addEventListener("click",()=>{if(auth?.currentUser){load();loadWebAnalytics();loadAppAnalytics();loadActivityFeed();loadGeoIntelligence();drawGlobalGlobe();}});
 setInterval(()=>{if(auth?.currentUser)load();},300000);
 </script>
 </body>
