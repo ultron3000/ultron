@@ -118,8 +118,8 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
 #dashboardContent .card{padding:12px;border-radius:13px}
 #dashboardContent .card h3{font-size:13px;margin-bottom:8px}
 #dashboardContent .global-stage{border-radius:14px}
-#dashboardContent .global-stage canvas{height:clamp(260px,42vh,430px);touch-action:none;cursor:grab}
-#dashboardContent .global-stage canvas:active{cursor:grabbing}
+#dashboardContent #globalGlobe3D{height:clamp(320px,52vh,520px);width:100%;touch-action:pan-y;cursor:grab}
+#dashboardContent #globalGlobe3D:active{cursor:grabbing}
 #dashboardContent .global-kpis{grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;margin:8px 0}
 #dashboardContent .global-kpi{padding:9px}
 #dashboardContent .global-kpi strong{font-size:19px}
@@ -147,7 +147,7 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
  .statusline{width:auto;gap:6px;font-size:10px;flex-wrap:wrap}
  .visitor-link{padding:7px 9px;font-size:10px}
  .statusline #updated{display:none}
- #dashboardContent .global-stage canvas{height:270px}
+ #dashboardContent #globalGlobe3D{height:340px}
  #dashboardContent .global-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
  #dashboardContent .global-kpi{padding:8px 7px}
  #dashboardContent .global-kpi small{font-size:8px}
@@ -166,6 +166,7 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
 <script src="/assets/js/ga4-domain-tracking.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://unpkg.com/globe.gl@2.41.12/dist/globe.gl.min.js"></script>
 <script src="/admin/firebase-config.js"></script>
 <link rel="canonical" href="https://cloudtv.store/health.html">
 <meta property="og:title" content="Cloud TV | Health Intelligence">
@@ -223,7 +224,7 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
 <div class="grid">
  <section class="card span12">
   <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap"><div><h3 style="margin:0">Cloud TV · global traffic field</h3><p class="small" style="margin:5px 0 0">Live website and app signals, geographically clustered from Cloudflare edge telemetry.</p></div><span class="pill ok" id="global-map-updated">AWAITING LIVE SIGNAL</span></div>
-  <div class="global-stage" style="margin-top:12px"><canvas id="globalGlobe" aria-label="Globe showing approximate live Cloud TV audience locations"></canvas><div class="globe-detail" id="globeDetail"><b>Global signal field</b>Select a glowing node to inspect live regional activity.</div><div class="globe-help">DRAG ROTATE · SCROLL ZOOM · TAP NODE</div><div class="global-overlay"><span>GLOBAL NETWORK / 3D ORTHOGRAPHIC VIEW</span><span id="global-map-count">0 LIVE GEO CLUSTERS</span></div><div class="global-bottom"><span>GEO COORDINATES ROUNDED TO ~11 KM</span><span>LOCATION CLUSTERS · NOT PACKET ROUTES</span><span id="global-map-window">ROLLING 180 SECOND WINDOW</span></div></div>
+  <div class="global-stage" style="margin-top:12px"><div id="globalGlobe3D" role="img" aria-label="Interactive 3D Earth showing country borders and approximate live Cloud TV audience locations"></div><div class="globe-detail" id="globeDetail"><b>Global signal field</b>Select a glowing node to inspect live regional activity.</div><div class="globe-help">DRAG ROTATE · SCROLL ZOOM · TAP NODE</div><div class="global-overlay"><span>GLOBAL NETWORK / 3D ORTHOGRAPHIC VIEW</span><span id="global-map-count">0 LIVE GEO CLUSTERS</span></div><div class="global-bottom"><span>GEO COORDINATES ROUNDED TO ~11 KM</span><span>LOCATION CLUSTERS · NOT PACKET ROUTES</span><span id="global-map-window">ROLLING 180 SECOND WINDOW</span></div></div>
   <div class="global-kpis">
    <div class="global-kpi"><small>Active web sessions</small><strong id="global-active">—</strong><em>last 3 minutes</em></div>
    <div class="global-kpi"><small>App signal sources</small><strong id="global-app">—</strong><em>unique app installs · 3m</em></div>
@@ -448,44 +449,45 @@ function globeProject(lon,lat,rot,cx,cy,r){
  const L=(lon+rot)*Math.PI/180,P=lat*Math.PI/180,x=Math.cos(P)*Math.sin(L),y=Math.sin(P),z=Math.cos(P)*Math.cos(L);
  if(z<-.04)return null;return {x:cx+r*x,y:cy-r*y,z};
 }
-let globeRotation=0,globeZoom=1,globeDragging=false,globePointer=null,globeSelected=-1,globeCanvasReady=false;
+let globeRotation=0,globeZoom=1,globeSelected=-1,globeCanvasReady=false,globeInstance=null,globeResizeObserver=null;
 function setupInteractiveGlobe(){
- const canvas=$("globalGlobe");if(!canvas||globeCanvasReady)return;globeCanvasReady=true;
- canvas.addEventListener("pointerdown",e=>{globeDragging=true;globePointer={x:e.clientX,y:e.clientY,rotation:globeRotation,moved:false};canvas.setPointerCapture(e.pointerId);});
- canvas.addEventListener("pointermove",e=>{if(!globeDragging||!globePointer)return;const dx=e.clientX-globePointer.x,dy=e.clientY-globePointer.y;if(Math.abs(dx)+Math.abs(dy)>3)globePointer.moved=true;globeRotation=globePointer.rotation+dx*.42;});
- canvas.addEventListener("pointerup",e=>{if(!globePointer)return;const moved=globePointer.moved;globeDragging=false;if(!moved)selectGlobeLocation(e);globePointer=null;});
- canvas.addEventListener("pointercancel",()=>{globeDragging=false;globePointer=null;});
- canvas.addEventListener("wheel",e=>{e.preventDefault();globeZoom=Math.max(.78,Math.min(1.8,globeZoom+(e.deltaY<0?.08:-.08)));},{passive:false});
- canvas.addEventListener("click",e=>{if(e.detail===0)selectGlobeLocation(e);});
+ const host=$("globalGlobe3D");if(!host||globeCanvasReady)return;globeCanvasReady=true;
+ if(typeof Globe!=="function"){host.innerHTML='<div class="empty-state" style="padding:35px">3D Earth library could not load. Check the network connection and refresh.</div>';return;}
+ globeInstance=Globe()(host)
+  .backgroundColor("rgba(0,0,0,0)")
+  .showAtmosphere(true).atmosphereColor("#55c8f2").atmosphereAltitude(.16)
+  .globeImageUrl("https://unpkg.com/three-globe@2.41.12/example/img/earth-blue-marble.jpg")
+  .bumpImageUrl("https://unpkg.com/three-globe@2.41.12/example/img/earth-topology.png")
+  .polygonsData([]).polygonCapColor(()=> "rgba(20,105,145,.10)")
+  .polygonSideColor(()=> "rgba(30,125,160,.10)").polygonStrokeColor(()=> "rgba(130,218,245,.72)")
+  .polygonAltitude(.004).polygonLabel(d=>'<b style="color:#dff8ff">'+esc(d.properties?.ADMIN||d.properties?.NAME||"Country")+'</b>')
+  .pointsData([]).pointLat(d=>Number(d.lat)).pointLng(d=>Number(d.lon))
+  .pointColor(d=>Number(d.appSignals||0)>0?"#b69aff":"#69efff")
+  .pointAltitude(.018).pointRadius(d=>Math.max(.22,Math.min(.65,.22+(Number(d.webSessions||0)+Number(d.appSignals||0))*.045)))
+  .pointResolution(12).pointLabel(d=>'<b>'+esc(d.city||d.region||"Observed region")+' · '+esc(d.country||"")+'</b><br>'+Number(d.webSessions||0)+' web sessions · '+Number(d.appSignals||0)+' app signals<br><small>Approximate, rounded location</small>');
+ globeInstance.controls().autoRotate=true;globeInstance.controls().autoRotateSpeed=.28;
+ globeInstance.controls().enableDamping=true;globeInstance.controls().dampingFactor=.08;
+ globeInstance.controls().minDistance=globeInstance.camera().position.length()*.72;
+ globeInstance.controls().maxDistance=globeInstance.camera().position.length()*2.25;
+ globeInstance.onPointClick(d=>{const idx=globalLocations.indexOf(d);globeSelected=idx;const panel=$("globeDetail");panel.innerHTML="<b>"+esc(d.city||d.region||"Observed region")+" · "+esc(d.country||"")+"</b>"+Number(d.webSessions||0)+" web sessions · "+Number(d.appSignals||0)+" app signals<br>Approximate location · rounded coordinates";});
+ globeInstance.width(host.clientWidth||900).height(host.clientHeight||440);
+ fetch("https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson",{cache:"force-cache"})
+  .then(r=>{if(!r.ok)throw new Error("Country boundary data HTTP "+r.status);return r.json();})
+  .then(g=>{if(globeInstance)globeInstance.polygonsData(g.features||[]);})
+  .catch(()=>{const panel=$("globeDetail");panel.innerHTML="<b>Country outlines unavailable</b>Earth imagery is active, but the country-boundary dataset could not be loaded.";});
+ if(window.ResizeObserver){globeResizeObserver=new ResizeObserver(()=>{if(globeInstance)globeInstance.width(host.clientWidth||900).height(host.clientHeight||440);});globeResizeObserver.observe(host);}
+ updateGlobeTelemetry();
 }
-function selectGlobeLocation(e){
- const canvas=$("globalGlobe"),rect=canvas.getBoundingClientRect(),w=rect.width,h=rect.height,cx=w*.5,cy=h*.53,r=Math.min(h*.39,w*.27)*globeZoom;
- const x=e.clientX-rect.left,y=e.clientY-rect.top;let best=-1,dist=22;
- globalLocations.forEach((loc,i)=>{const p=globeProject(Number(loc.lon),Number(loc.lat),globeRotation,cx,cy,r);if(!p)return;const d=Math.hypot(p.x-x,p.y-y);if(d<dist){dist=d;best=i;}});
- globeSelected=best;
+function updateGlobeTelemetry(){
+ if(!globeInstance)return;
+ globeInstance.pointsData(globalLocations||[]);
  const panel=$("globeDetail");
- if(best>=0){const loc=globalLocations[best];panel.innerHTML="<b>"+esc(loc.city||loc.region||"Observed region")+" · "+esc(loc.country||"")+"</b>"+Number(loc.webSessions||0)+" web sessions · "+Number(loc.appSignals||0)+" app signals<br>Approximate location · rounded coordinates";}
- else panel.innerHTML="<b>Global signal field</b>"+globalLocations.length+" observed clusters · select a glowing node to inspect it.";
+ if(globeSelected>=0&&globalLocations[globeSelected]){const d=globalLocations[globeSelected];panel.innerHTML="<b>"+esc(d.city||d.region||"Observed region")+" · "+esc(d.country||"")+"</b>"+Number(d.webSessions||0)+" web sessions · "+Number(d.appSignals||0)+" app signals<br>Approximate location · rounded coordinates";}
 }
 function drawGlobalGlobe(){
  if($("dashboardContent").hidden||document.visibilityState==="hidden")return;
- const canvas=$("globalGlobe");if(!canvas)return;setupInteractiveGlobe();
- const dpr=Math.min(window.devicePixelRatio||1,1.6),w=Math.max(300,canvas.clientWidth||900),h=canvas.clientHeight||440;
- if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
- const c=canvas.getContext("2d");c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
- const cx=w*.5,cy=h*.53,r=Math.min(h*.39,w*.27)*globeZoom,rot=globeRotation,t=performance.now()/1000;
- const glow=c.createRadialGradient(cx,cy-r*.25,r*.08,cx,cy,r*1.3);glow.addColorStop(0,"rgba(23,112,153,.24)");glow.addColorStop(1,"rgba(4,13,24,0)");c.fillStyle=glow;c.fillRect(0,0,w,h);
- c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.fillStyle="#071b2b";c.fill();c.strokeStyle="#3aa5c6";c.lineWidth=1.1;c.shadowColor="#159cc7";c.shadowBlur=22;c.stroke();c.shadowBlur=0;
- c.save();c.beginPath();c.arc(cx,cy,r-1,0,Math.PI*2);c.clip();
- for(let lat=-60;lat<=60;lat+=30){c.beginPath();let started=false;for(let lon=-180;lon<=180;lon+=3){const p=globeProject(lon,lat,rot,cx,cy,r);if(p){if(!started){c.moveTo(p.x,p.y);started=true;}else c.lineTo(p.x,p.y);}}c.strokeStyle="rgba(71,172,205,.18)";c.lineWidth=.65;c.stroke();}
- for(let lon=-150;lon<=180;lon+=30){c.beginPath();let started=false;for(let lat=-89;lat<=89;lat+=3){const p=globeProject(lon,lat,rot,cx,cy,r);if(p){if(!started){c.moveTo(p.x,p.y);started=true;}else c.lineTo(p.x,p.y);}else started=false;}c.strokeStyle="rgba(71,172,205,.16)";c.lineWidth=.65;c.stroke();}
- continentShapes.forEach(shape=>{c.beginPath();let started=false;shape.forEach(([lo,la])=>{const p=globeProject(lo,la,rot,cx,cy,r);if(p){if(!started){c.moveTo(p.x,p.y);started=true;}else c.lineTo(p.x,p.y);}});c.closePath();c.fillStyle="rgba(22,88,111,.48)";c.strokeStyle="rgba(71,190,213,.4)";c.lineWidth=.8;c.fill();c.stroke();});
- const plotted=[];
- globalLocations.forEach((loc,i)=>{const p=globeProject(Number(loc.lon),Number(loc.lat),rot,cx,cy,r);if(!p)return;plotted.push({...p,loc,index:i});const strength=Math.min(1,(Number(loc.webSessions||0)+Number(loc.appSignals||0))/5),pulse=(Math.sin(t*3+i)+1)/2,rad=3+strength*3+pulse*1.5;c.beginPath();c.arc(p.x,p.y,rad+5+pulse*5,0,Math.PI*2);c.strokeStyle="rgba(67,225,255,"+(.12+strength*.25)+")";c.lineWidth=1;c.stroke();c.beginPath();c.arc(p.x,p.y,rad,0,Math.PI*2);c.fillStyle=Number(loc.appSignals||0)>0?"#b69aff":"#69efff";c.shadowColor=c.fillStyle;c.shadowBlur=12;c.fill();c.shadowBlur=0;if(i===globeSelected){c.beginPath();c.arc(p.x,p.y,rad+11,0,Math.PI*2);c.strokeStyle="#fff";c.lineWidth=1.4;c.stroke();}});
- // Connectors are visual links between observed clusters, not packet paths.
- if(plotted.length>1){for(let i=0;i<Math.min(plotted.length-1,7);i++){const a=plotted[i],b=plotted[(i+1)%plotted.length];if(a.z<.25||b.z<.25)continue;const mx=(a.x+b.x)/2,my=(a.y+b.y)/2-r*.13;c.beginPath();c.moveTo(a.x,a.y);c.quadraticCurveTo(mx,my,b.x,b.y);c.strokeStyle="rgba(91,207,244,.22)";c.lineWidth=.8;c.stroke();const q=(t*.16+i*.19)%1,x=(1-q)*(1-q)*a.x+2*(1-q)*q*mx+q*q*b.x,y=(1-q)*(1-q)*a.y+2*(1-q)*q*my+q*q*b.y;c.beginPath();c.arc(x,y,1.7,0,Math.PI*2);c.fillStyle="#c9f9ff";c.shadowColor="#55ddff";c.shadowBlur=8;c.fill();c.shadowBlur=0;}}
- c.restore();c.fillStyle="rgba(134,205,228,.65)";c.font="9px ui-monospace,monospace";c.fillText("CLOUD TV / EDGE SIGNAL FIELD",16,h-18);
- if(!window.matchMedia("(prefers-reduced-motion: reduce)").matches)requestAnimationFrame(drawGlobalGlobe);
+ if(!globeCanvasReady)setupInteractiveGlobe();
+ else updateGlobeTelemetry();
 }
 function setFeedState(feed,state,detail){
  const el=$("ov-state-"+feed);if(!el)return;
@@ -558,7 +560,7 @@ function renderGeo(d){
  neuralSessions=Number(d.activeSessions||0);$("neural-active").textContent="ACTIVE SESSIONS · "+neuralSessions;
 }
 async function loadGeoIntelligence(){
- try{const r=await adminFetch("https://cloudtv-stats.jarfri3000.workers.dev/api/geo/stats?ts="+Date.now());if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();globalLocations=d.locations||[];globalEvents=d.events||[];globalEdges=d.edgeLocations||[];renderGeo(d);renderGlobalIntelligence(d);setFeedState("geo","ok","Cloudflare geospatial telemetry");}
+ try{const r=await adminFetch("https://cloudtv-stats.jarfri3000.workers.dev/api/geo/stats?ts="+Date.now());if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();globalLocations=d.locations||[];globalEvents=d.events||[];globalEdges=d.edgeLocations||[];renderGeo(d);renderGlobalIntelligence(d);updateGlobeTelemetry();setFeedState("geo","ok","Cloudflare geospatial telemetry");}
  catch(e){$("geoMeta").textContent="Geographic telemetry unavailable: "+e.message;$("global-live-state").textContent="EDGE TELEMETRY OFFLINE";setFeedState("geo","bad",e.message);}
 }
 
@@ -649,7 +651,7 @@ function initConsoleNavigation(){
  const groups=sections.map((head,i)=>{const nodes=[];let n=head;while(n&&n!==sections[i+1]){nodes.push(n);n=n.nextElementSibling;}return {head,nodes,label:names[i]||head.textContent.trim().split(" ")[0]};});
  groups.forEach((g,i)=>{g.nodes.forEach(n=>n.classList.add("console-view"));g.nodes.forEach(n=>{n.hidden=i!==0;});const b=document.createElement("button");b.type="button";b.textContent=g.label;b.setAttribute("aria-selected",i===0?"true":"false");b.addEventListener("click",()=>{groups.forEach((x,j)=>x.nodes.forEach(n=>n.hidden=j!==i));nav.querySelectorAll("button").forEach((x,j)=>x.setAttribute("aria-selected",j===i?"true":"false"));if(i===1)drawNeural();if(i===0)drawGlobalGlobe();});nav.appendChild(b);});
  const tools=document.createElement("div");tools.className="console-tools";tools.innerHTML='<button type="button" id="globeReset">Reset globe</button><button type="button" id="consoleRefresh">Sync live data</button><span class="small">Telemetry refreshes automatically</span>';nav.after(tools);
- $("globeReset").addEventListener("click",()=>{globeRotation=0;globeZoom=1;globeSelected=-1;$("globeDetail").innerHTML="<b>Global signal field</b>Select a glowing node to inspect live regional activity.";});
+ $("globeReset").addEventListener("click",()=>{globeRotation=0;globeZoom=1;globeSelected=-1;if(globeInstance){globeInstance.pointOfView({lat:18,lng:0,altitude:2.1},900);globeInstance.controls().autoRotate=true;}$("globeDetail").innerHTML="<b>Earth view reset</b>Drag to rotate · scroll or pinch to zoom · select a live signal.";});
  $("consoleRefresh").addEventListener("click",()=>{load();loadWebAnalytics();loadAppAnalytics();loadActivityFeed();loadGeoIntelligence();});
 }
 auth?.onAuthStateChanged(async user=>{
