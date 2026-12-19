@@ -118,7 +118,7 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
 #dashboardContent .card{padding:12px;border-radius:13px}
 #dashboardContent .card h3{font-size:13px;margin-bottom:8px}
 #dashboardContent .global-stage{border-radius:14px}
-#dashboardContent #globalGlobe3D{height:clamp(320px,52vh,520px);width:100%;touch-action:pan-y;cursor:grab}
+#dashboardContent #globalGlobe3D{height:clamp(320px,52vh,520px);min-height:320px;width:100%;position:relative;overflow:hidden;touch-action:pan-y;cursor:grab}
 #dashboardContent #globalGlobe3D:active{cursor:grabbing}
 #dashboardContent .global-kpis{grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;margin:8px 0}
 #dashboardContent .global-kpi{padding:9px}
@@ -449,34 +449,47 @@ function globeProject(lon,lat,rot,cx,cy,r){
  const L=(lon+rot)*Math.PI/180,P=lat*Math.PI/180,x=Math.cos(P)*Math.sin(L),y=Math.sin(P),z=Math.cos(P)*Math.cos(L);
  if(z<-.04)return null;return {x:cx+r*x,y:cy-r*y,z};
 }
-let globeRotation=0,globeZoom=1,globeSelected=-1,globeCanvasReady=false,globeInstance=null,globeResizeObserver=null;
+let globeRotation=0,globeZoom=1,globeSelected=-1,globeCanvasReady=false,globeInstance=null,globeResizeObserver=null,globeMapRequest=0;
 function setupInteractiveGlobe(){
- const host=$("globalGlobe3D");if(!host||globeCanvasReady)return;globeCanvasReady=true;
- if(typeof Globe!=="function"){host.innerHTML='<div class="empty-state" style="padding:35px">3D Earth library could not load. Check the network connection and refresh.</div>';return;}
- globeInstance=Globe()(host)
-  .backgroundColor("rgba(0,0,0,0)")
-  .showAtmosphere(true).atmosphereColor("#55c8f2").atmosphereAltitude(.16)
-  .globeImageUrl("https://unpkg.com/three-globe@2.41.12/example/img/earth-blue-marble.jpg")
-  .bumpImageUrl("https://unpkg.com/three-globe@2.41.12/example/img/earth-topology.png")
-  .polygonsData([]).polygonCapColor(()=> "rgba(20,105,145,.10)")
-  .polygonSideColor(()=> "rgba(30,125,160,.10)").polygonStrokeColor(()=> "rgba(130,218,245,.72)")
-  .polygonAltitude(.004).polygonLabel(d=>'<b style="color:#dff8ff">'+esc(d.properties?.ADMIN||d.properties?.NAME||"Country")+'</b>')
-  .pointsData([]).pointLat(d=>Number(d.lat)).pointLng(d=>Number(d.lon))
-  .pointColor(d=>Number(d.appSignals||0)>0?"#b69aff":"#69efff")
-  .pointAltitude(.018).pointRadius(d=>Math.max(.22,Math.min(.65,.22+(Number(d.webSessions||0)+Number(d.appSignals||0))*.045)))
-  .pointResolution(12).pointLabel(d=>'<b>'+esc(d.city||d.region||"Observed region")+' · '+esc(d.country||"")+'</b><br>'+Number(d.webSessions||0)+' web sessions · '+Number(d.appSignals||0)+' app signals<br><small>Approximate, rounded location</small>');
- globeInstance.controls().autoRotate=true;globeInstance.controls().autoRotateSpeed=.28;
- globeInstance.controls().enableDamping=true;globeInstance.controls().dampingFactor=.08;
- globeInstance.controls().minDistance=globeInstance.camera().position.length()*.72;
- globeInstance.controls().maxDistance=globeInstance.camera().position.length()*2.25;
- globeInstance.onPointClick(d=>{const idx=globalLocations.indexOf(d);globeSelected=idx;const panel=$("globeDetail");panel.innerHTML="<b>"+esc(d.city||d.region||"Observed region")+" · "+esc(d.country||"")+"</b>"+Number(d.webSessions||0)+" web sessions · "+Number(d.appSignals||0)+" app signals<br>Approximate location · rounded coordinates";});
- globeInstance.width(host.clientWidth||900).height(host.clientHeight||440);
- fetch("https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson",{cache:"force-cache"})
-  .then(r=>{if(!r.ok)throw new Error("Country boundary data HTTP "+r.status);return r.json();})
-  .then(g=>{if(globeInstance)globeInstance.polygonsData(g.features||[]);})
-  .catch(()=>{const panel=$("globeDetail");panel.innerHTML="<b>Country outlines unavailable</b>Earth imagery is active, but the country-boundary dataset could not be loaded.";});
- if(window.ResizeObserver){globeResizeObserver=new ResizeObserver(()=>{if(globeInstance)globeInstance.width(host.clientWidth||900).height(host.clientHeight||440);});globeResizeObserver.observe(host);}
- updateGlobeTelemetry();
+ const host=$("globalGlobe3D");if(!host||globeCanvasReady||!host.isConnected)return;
+ host.style.width="100%";host.style.height="100%";host.style.minHeight="320px";
+ if(typeof Globe!=="function"){
+  host.innerHTML='<div class="empty-state" style="padding:35px;text-align:center"><b>3D Earth engine is unavailable</b><br>Check the connection to the globe library, then use Sync live data to retry.</div>';
+  globeCanvasReady=false;return;
+ }
+ try{
+  globeInstance=Globe()(host)
+   .width(Math.max(320,host.clientWidth||900)).height(Math.max(320,host.clientHeight||440))
+   .backgroundColor("rgba(0,0,0,0)")
+   .showAtmosphere(true).atmosphereColor("#55c8f2").atmosphereAltitude(.16)
+   .showGraticules(true)
+   .globeImageUrl("https://unpkg.com/three-globe@2.41.12/example/img/earth-blue-marble.jpg")
+   .bumpImageUrl("https://unpkg.com/three-globe@2.41.12/example/img/earth-topology.png")
+   .polygonsData([]).polygonCapColor(()=> "rgba(20,105,145,.10)")
+   .polygonSideColor(()=> "rgba(30,125,160,.10)").polygonStrokeColor(()=> "rgba(130,218,245,.82)")
+   .polygonAltitude(.004).polygonLabel(d=>'<b style="color:#dff8ff">'+esc(d.properties?.ADMIN||d.properties?.NAME||"Country")+'</b>')
+   .pointsData([]).pointLat(d=>Number(d.lat)).pointLng(d=>Number(d.lon))
+   .pointColor(d=>Number(d.appSignals||0)>0?"#b69aff":"#69efff")
+   .pointAltitude(.018).pointRadius(d=>Math.max(.22,Math.min(.65,.22+(Number(d.webSessions||0)+Number(d.appSignals||0))*.045)))
+   .pointResolution(12).pointLabel(d=>'<b>'+esc(d.city||d.region||"Observed region")+' · '+esc(d.country||"")+'</b><br>'+Number(d.webSessions||0)+' web sessions · '+Number(d.appSignals||0)+' app signals<br><small>Approximate, rounded location</small>');
+  globeCanvasReady=true;
+  const controls=globeInstance.controls(),reduceMotion=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  controls.autoRotate=!reduceMotion;controls.autoRotateSpeed=.28;
+  controls.enableDamping=true;controls.dampingFactor=.08;
+  controls.minDistance=globeInstance.camera().position.length()*.72;
+  controls.maxDistance=globeInstance.camera().position.length()*2.25;
+  globeInstance.onPointClick(d=>{const idx=globalLocations.indexOf(d);globeSelected=idx;const panel=$("globeDetail");panel.innerHTML="<b>"+esc(d.city||d.region||"Observed region")+" · "+esc(d.country||"")+"</b>"+Number(d.webSessions||0)+" web sessions · "+Number(d.appSignals||0)+" app signals<br>Approximate location · rounded coordinates";});
+  const request=++globeMapRequest;
+  fetch("https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson",{cache:"force-cache"})
+   .then(r=>{if(!r.ok)throw new Error("Country boundary data HTTP "+r.status);return r.json();})
+   .then(g=>{if(globeInstance&&request===globeMapRequest){const features=(g.features||[]).filter(x=>x&&x.geometry&&x.properties);globeInstance.polygonsData(features);$("global-map-updated").textContent="EARTH + "+features.length+" COUNTRY BOUNDARIES";}})
+   .catch(()=>{const panel=$("globeDetail");if(panel)panel.innerHTML="<b>Country boundary layer unavailable</b>The textured Earth remains active. Sync live data to retry the country map.";});
+  if(window.ResizeObserver){if(globeResizeObserver)globeResizeObserver.disconnect();globeResizeObserver=new ResizeObserver(()=>{if(globeInstance&&host.clientWidth&&host.clientHeight)globeInstance.width(host.clientWidth).height(host.clientHeight);});globeResizeObserver.observe(host);}
+  updateGlobeTelemetry();
+ }catch(error){
+  globeCanvasReady=false;globeInstance=null;
+  host.innerHTML='<div class="empty-state" style="padding:35px;text-align:center"><b>Earth renderer could not start</b><br>'+esc(error.message||"Unknown rendering error")+'<br>Use Sync live data to retry.</div>';
+ }
 }
 function updateGlobeTelemetry(){
  if(!globeInstance)return;
@@ -672,7 +685,7 @@ auth?.onAuthStateChanged(async user=>{
   load();loadWebAnalytics();loadAppAnalytics();loadActivityFeed();
 loadGeoIntelligence();
 drawNeural();
-if(!window.matchMedia("(prefers-reduced-motion: reduce)").matches)drawGlobalGlobe();
+drawGlobalGlobe();
  }catch(error){
   $("loginPanel").hidden=false;
   $("dashboardContent").hidden=true;
