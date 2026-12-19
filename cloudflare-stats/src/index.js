@@ -462,7 +462,11 @@ export default {
         };
         await writeDashboardCache("geo", payload);
         return json(payload, 200, headers);
-      } catch (error) { return json({ error:"Global network telemetry unavailable" },503,headers); }
+      } catch (error) {
+        const stalePayload = await readDashboardCache("geo", 21600, true);
+        if (stalePayload) return json({ ...stalePayload.data, cacheStatus: "stale", cacheAgeSeconds: Math.round(stalePayload.ageSeconds) }, 200, headers);
+        return json({ error:"Global network telemetry unavailable" },503,headers);
+      }
     }
 
     if (url.pathname === "/api/activity" && request.method === "GET") {
@@ -515,6 +519,8 @@ export default {
         await writeDashboardCache("activity", payload);
         return json(payload, 200, headers);
       } catch (error) {
+        const stalePayload = await readDashboardCache("activity", 21600, true);
+        if (stalePayload) return json({ ...stalePayload.data, cacheStatus: "stale", cacheAgeSeconds: Math.round(stalePayload.ageSeconds) }, 200, headers);
         return json({ error: "Live activity query unavailable" }, 503, headers);
       }
     }
@@ -524,6 +530,7 @@ export default {
       catch (error) { return json({ error: String(error?.message || "Not authorised") }, 403, headers); }
       const cachedPayload = await readDashboardCache("web-stats", 120);
       if (cachedPayload) return json(cachedPayload.data, 200, headers);
+      try {
       const now = Math.floor(Date.now() / 1000);
       const since = now - 86400, weekSince = now - 7 * 86400, monthSince = now - 30 * 86400, liveSince = now - 180;
       const [live, domains, livePages, totals, pages, events, dailyTrend, domainTotals, sources, sourceDomains, topReferrers, topInteractions, hourlyTrend, liveRecent, webAiInsight] = await Promise.all([
@@ -558,6 +565,11 @@ export default {
       };
         await writeDashboardCache("web-stats", payload);
         return json(payload, 200, headers);
+      } catch (error) {
+        const stalePayload = await readDashboardCache("web-stats", 21600, true);
+        if (stalePayload) return json({ ...stalePayload.data, cacheStatus: "stale", cacheAgeSeconds: Math.round(stalePayload.ageSeconds) }, 200, headers);
+        return json({ error: "Website statistics temporarily unavailable" }, 503, headers);
+      }
     }
     if ((url.pathname === "/api/stats" || url.pathname === "/api/stats/public") && request.method === "GET") {
       // The public endpoint exposes aggregate telemetry only; the original admin endpoint remains protected.
@@ -565,6 +577,7 @@ export default {
         try { await verifyFirebaseAdmin(request, env); }
         catch (error) { return json({ error: String(error?.message || "Not authorised") }, 403, headers); }
       }
+      try {
       const now = Math.floor(Date.now() / 1000);
       const cachedPayload = await readDashboardCache("app-stats", 120);
       if (cachedPayload) return json(cachedPayload.data, 200, headers);
@@ -607,6 +620,11 @@ export default {
       };
         await writeDashboardCache("app-stats", payload);
         return json(payload, 200, headers);
+      } catch (error) {
+        const stalePayload = await readDashboardCache("app-stats", 21600, true);
+        if (stalePayload) return json({ ...stalePayload.data, cacheStatus: "stale", cacheAgeSeconds: Math.round(stalePayload.ageSeconds) }, 200, headers);
+        return json({ error: "App statistics temporarily unavailable" }, 503, headers);
+      }
     }
     return json({ error: "Not found" }, 404, headers);
   },
