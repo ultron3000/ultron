@@ -154,7 +154,7 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
  </section>
  <section class="card span6"><h3>Live traffic waveform · last 30 minutes</h3><canvas class="live-graph" id="trafficGraph" aria-label="Live traffic event graph"></canvas><div class="small" id="trafficGraphMeta">Waiting for traffic samples…</div></section>
  <section class="card span6"><h3>Audience momentum · hourly</h3><canvas class="live-graph" id="momentumGraph" aria-label="Hourly audience trend graph"></canvas><div class="small">Historical page views · UTC · recorded events only</div></section>
- <section class="card span6"><h3>Geographic signal · coarse location</h3><div class="geo-grid" id="geoCountries"><div class="empty-state">Waiting for new location-enabled sessions.</div></div><div class="small" id="geoMeta" style="margin-top:10px">Country and region only. No precise location or raw IP is stored.</div></section>
+ <section class="card span6"><h3>Geographic signal · coarse location</h3><div class="geo-grid" id="geoCountries"><div class="empty-state">Waiting for new location-enabled sessions.</div></div><div class="small" id="geoMeta" style="margin-top:10px">Approximate city/region only; coordinates are rounded to about 11 km. No raw IP is stored.</div></section>
  <section class="card span6"><h3>Connection tracker · active sessions</h3><div id="connectionTracker"><div class="empty-state">Waiting for active connection signals.</div></div><div class="small" style="margin-top:10px">Anonymous sessions grouped by property and coarse region. No IP addresses or visitor identities.</div></section>
 </div>
 <div class="section">System pulse</div>
@@ -427,7 +427,7 @@ function updateNeuralTelemetry(d){
 function renderGeo(d){
  const rows=d.locations||[];
  $("geoCountries").innerHTML=rows.length?rows.slice(0,9).map(x=>'<div class="geo-item"><b>'+(Number(x.webSessions||0)+Number(x.appSignals||0)).toLocaleString()+'</b><span>'+esc(x.city||x.region||"Unknown region")+' · '+esc(x.country||"—")+'</span></div>').join(""):'<div class="empty-state">No new geo-tagged sessions yet. Location signals begin with new visits after this upgrade.</div>';
- $("geoMeta").textContent="Updated "+fmtTime(d.updatedAt)+" · country / region only · raw IP discarded at ingestion.";
+ $("geoMeta").textContent="Updated "+fmtTime(d.updatedAt)+" · approximate city / region · coordinates rounded · raw IP never stored.";
  const con=d.connections||[];
  $("connectionTracker").innerHTML=con.length?con.slice(0,8).map(x=>'<div class="connection-row"><span><b>'+esc(x.domain)+'</b><div class="muted">'+esc(x.region||x.country||"Unknown")+'</div></span><span>'+Number(x.sessions||0).toLocaleString()+' active</span><span class="muted">'+esc(x.page||"/")+'</span><span class="pill ok">LIVE</span></div>').join(""):'<div class="empty-state">No active sessions in the last 3 minutes.</div>';
  neuralSessions=Number(d.activeSessions||0);$("neural-active").textContent="ACTIVE SESSIONS · "+neuralSessions;
