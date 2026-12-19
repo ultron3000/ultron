@@ -383,7 +383,7 @@ function renderGlobalIntelligence(d){
  $("global-active").textContent=web.toLocaleString();$("global-app").textContent=app.toLocaleString();$("global-web-events").textContent=count5.toLocaleString();$("global-regions").textContent=countries.toLocaleString();$("global-edge-count").textContent=(d.edgeLocations||[]).length.toLocaleString();$("global-epm").textContent=epm.toLocaleString();
  $("global-map-count").textContent=locs.length+" LIVE GEO CLUSTERS";$("global-map-updated").textContent="UPDATED "+fmtTime(d.updatedAt);$("global-map-window").textContent="ROLLING "+Math.round((d.windowSeconds||180)/60)+" MINUTE WINDOW";$("global-live-state").textContent="LIVE EDGE TELEMETRY · "+fmtTime(d.updatedAt);
  const stream=events.slice(0,14);
- $("global-event-stream").innerHTML=stream.length?stream.map(x=>'<div class="global-event"><span class="time">'+fmtTime(x.at)+'</span><span><b>'+esc(x.type||"event")+'</b><small>'+esc(x.city||x.region||x.country||"Location unavailable")+' · '+esc(x.source==="app"?"Android app":x.domain||"Cloud TV")+(x.page?" · "+esc(x.page):"")+'</small></span><span class="global-tag">'+esc(x.source||"WEB").toUpperCase()+'</span></div>').join(""):'<div class="empty-state">No events in the latest five-minute sample. Live tracking remains connected.</div>';
+ $("global-event-stream").innerHTML=stream.length?stream.map(x=>'<div class="global-event"><span class="time">'+fmtTime(Number(x.at)*1000)+'</span><span><b>'+esc(x.type||"event")+'</b><small>'+esc(x.city||x.region||x.country||"Location unavailable")+' · '+esc(x.source==="app"?"Android app":x.domain||"Cloud TV")+(x.page?" · "+esc(x.page):"")+'</small></span><span class="global-tag">'+esc(x.source||"WEB").toUpperCase()+'</span></div>').join(""):'<div class="empty-state">No events in the latest five-minute sample. Live tracking remains connected.</div>';
  const edges=d.edgeLocations||[];$("global-edge-list").innerHTML=edges.length?edges.slice(0,10).map(x=>'<div class="global-edge"><span><b>'+esc(x.colo||"Unknown PoP")+'</b> · '+esc(x.country||"—")+'</span><span>'+Number(x.signals||0).toLocaleString()+' signals</span></div>').join(""):'<div class="empty-state">No Cloudflare PoP codes in this window yet.</div>';
 }
 
@@ -433,8 +433,8 @@ function renderGeo(d){
  neuralSessions=Number(d.activeSessions||0);$("neural-active").textContent="ACTIVE SESSIONS · "+neuralSessions;
 }
 async function loadGeoIntelligence(){
- try{const r=await adminFetch("https://cloudtv-stats.jarfri3000.workers.dev/api/geo/stats?ts="+Date.now());if(!r.ok)throw new Error("HTTP "+r.status);renderGeo(await r.json());}
- catch(e){$("geoMeta").textContent="Geographic telemetry unavailable: "+e.message;}
+ try{const r=await adminFetch("https://cloudtv-stats.jarfri3000.workers.dev/api/geo/stats?ts="+Date.now());if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();globalLocations=d.locations||[];globalEvents=d.events||[];globalEdges=d.edgeLocations||[];renderGeo(d);renderGlobalIntelligence(d);}
+ catch(e){$("geoMeta").textContent="Geographic telemetry unavailable: "+e.message;$("global-live-state").textContent="EDGE TELEMETRY OFFLINE";}
 }
 
 async function loadActivityFeed(){
