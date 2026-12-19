@@ -84,6 +84,30 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
 @media(max-width:720px){.neural-shell canvas{height:230px}.geo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.connection-row{grid-template-columns:1fr 1fr auto}.connection-row span:nth-child(3){display:none}}
 @media(prefers-reduced-motion:reduce){.neural-shell canvas{opacity:.8}}
 
+
+/* High-density operations overview */
+.command-overview{margin:8px 0 12px;padding:10px;border:1px solid #24475e;border-radius:15px;background:linear-gradient(145deg,#091827f5,#0b1525f5 58%,#101b30f5);box-shadow:0 12px 34px #0005}
+.command-metrics{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.command-metric{min-width:0;padding:11px 12px;border:1px solid #203e54;border-radius:11px;background:linear-gradient(145deg,#102438,#0a1725)}
+.command-metric span{display:block;color:#8db4c9;font:9px/1.35 ui-monospace,monospace;letter-spacing:.08em}
+.command-metric strong{display:block;margin:7px 0 3px;color:#e7faff;font:700 clamp(20px,2vw,29px)/1 ui-monospace,monospace;text-shadow:0 0 16px #39c9f655}
+.command-metric small{display:block;color:#6f91a7;font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.data-source-bar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:9px;padding-top:9px;border-top:1px solid #1e394d}
+.source-label,.source-state,.source-updated{font:9px ui-monospace,monospace}
+.source-label{color:#6c8ca2;letter-spacing:.1em;margin-right:3px}
+.source-state{padding:5px 8px;border:1px solid #36516a;border-radius:20px;color:#a8c2d3;background:#0b1c2b}
+.source-state.ok{color:#8ef0c0;border-color:#236c58;background:#0c2c29}
+.source-state.bad{color:#ffb2b2;border-color:#743d4b;background:#321b27}
+.source-state.warn{color:#ffd58b;border-color:#735a30;background:#2b2417}
+.source-updated{margin-left:auto;color:#7697ac}
+#dashboardContent .global-stage{background:radial-gradient(ellipse at 50% 46%,#102e43 0%,#081522 58%,#050d18 100%);box-shadow:inset 0 0 65px #0009,0 14px 36px #0005}
+#dashboardContent .global-panel{background:linear-gradient(145deg,#0d2031,#091523);border:1px solid #23465d;border-radius:12px}
+#dashboardContent .global-event{border-bottom:1px solid #193448}
+#dashboardContent .global-kpi{background:linear-gradient(145deg,#11283a,#0a1725);border:1px solid #214258}
+#dashboardContent .global-kpi strong{color:#e6faff;text-shadow:0 0 15px #35c7f044}
+@media(max-width:900px){.command-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.command-overview{padding:8px}.command-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.command-metric{padding:9px}.command-metric strong{font-size:21px}.source-updated{width:100%;margin-left:0}.data-source-bar{gap:5px}}
+
 /* Compact command-console layout */
 #dashboardContent{--console-gap:10px}
 #dashboardContent .hero{padding:12px 16px;margin:0 0 10px;border-radius:14px}
@@ -178,6 +202,24 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
 </section>
 <nav class="console-nav" id="consoleNav" aria-label="Dashboard views"></nav>
 <div class="section">Global network command centre <span class="global-status" id="global-live-state">CONNECTING TO EDGE TELEMETRY</span></div>
+<div class="command-overview">
+ <div class="command-metrics">
+  <div class="command-metric"><span>WEB · ACTIVE NOW</span><strong id="ov-web-active">—</strong><small>rolling 3-minute window</small></div>
+  <div class="command-metric"><span>PAGE VIEWS · 24H</span><strong id="ov-pageviews">—</strong><small>all four properties</small></div>
+  <div class="command-metric"><span>APP · ACTIVE</span><strong id="ov-app-active">—</strong><small>observed installations</small></div>
+  <div class="command-metric"><span>APP EVENTS · TODAY</span><strong id="ov-app-events">—</strong><small>UTC day</small></div>
+  <div class="command-metric"><span>EVENTS / MIN</span><strong id="ov-epm">—</strong><small>measured rolling 5m</small></div>
+  <div class="command-metric"><span>ERRORS · 5M</span><strong id="ov-errors">—</strong><small>reported playback / catalogue</small></div>
+ </div>
+ <div class="data-source-bar" aria-label="Live data source status">
+  <span class="source-label">DATA FEEDS</span>
+  <span class="source-state" id="ov-state-geo">EDGE · CONNECTING</span>
+  <span class="source-state" id="ov-state-web">WEB · CONNECTING</span>
+  <span class="source-state" id="ov-state-app">APP · CONNECTING</span>
+  <span class="source-state" id="ov-state-activity">EVENTS · CONNECTING</span>
+  <span class="source-updated" id="ov-last-sync">Waiting for authenticated telemetry…</span>
+ </div>
+</div>
 <div class="grid">
  <section class="card span12">
   <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap"><div><h3 style="margin:0">Cloud TV · global traffic field</h3><p class="small" style="margin:5px 0 0">Live website and app signals, geographically clustered from Cloudflare edge telemetry.</p></div><span class="pill ok" id="global-map-updated">AWAITING LIVE SIGNAL</span></div>
@@ -339,10 +381,11 @@ async function loadAppAnalytics(){
   const r=await adminFetch("https://cloudtv-stats.jarfri3000.workers.dev/api/stats?ts="+Date.now());
   if(!r.ok)throw new Error("App analytics service returned HTTP "+r.status);
   const d=await r.json();
+  setFeedState("app","ok","Android app telemetry");
   const active=Object.fromEntries((d.activeByDistribution||[]).map(x=>[x.distribution,Number(x.count||0)]));
   const installs=Object.fromEntries((d.installsByDistribution||[]).map(x=>[x.distribution,Number(x.count||0)]));
   const today=(d.todayEvents||[]).reduce((sum,x)=>sum+Number(x.count||0),0);
-  $("app-active").textContent=Number(d.activeUsers||0).toLocaleString();
+  $("app-active").textContent=Number(d.activeUsers||0).toLocaleString();$("ov-app-active").textContent=Number(d.activeUsers||0).toLocaleString();$("ov-app-events").textContent=today.toLocaleString();
   $("app-installs").textContent=Number(d.totalInstallations||0).toLocaleString();
   $("app-events").textContent=today.toLocaleString();
   $("app-apk-downloads").textContent=d.totalDownloads==null?"—":Number(d.totalDownloads).toLocaleString();
@@ -370,6 +413,7 @@ async function loadAppAnalytics(){
   const insight=d.aiInsight||"The daily system analysis will appear here after the next scheduled intelligence cycle.";
   $("app-ai-insight").innerHTML='<b>Daily operations insight'+(d.aiInsightDay?' · '+esc(d.aiInsightDay):'')+'</b><p>'+esc(insight)+'</p>';
  }catch(e){
+  setFeedState("app","bad",e.message);
   $("app-versions").innerHTML='<div class="empty-state">App telemetry unavailable: '+esc(e.message)+'</div>';
  }
 }
@@ -443,9 +487,15 @@ function drawGlobalGlobe(){
  c.restore();c.fillStyle="rgba(134,205,228,.65)";c.font="9px ui-monospace,monospace";c.fillText("CLOUD TV / EDGE SIGNAL FIELD",16,h-18);
  if(!window.matchMedia("(prefers-reduced-motion: reduce)").matches)requestAnimationFrame(drawGlobalGlobe);
 }
+function setFeedState(feed,state,detail){
+ const el=$("ov-state-"+feed);if(!el)return;
+ el.className="source-state "+state;el.textContent=feed.toUpperCase()+" · "+(state==="ok"?"LIVE":state==="bad"?"ERROR":"WAITING");
+ if(detail)el.title=detail;
+ const stamp=$("ov-last-sync");if(stamp&&state==="ok")stamp.textContent="Last successful sync · "+new Date().toLocaleTimeString();
+}
 function renderGlobalIntelligence(d){
  const events=d.events||[],locs=d.locations||[],web=Number(d.activeSessions||0),app=Number(d.activeAppSources||0);
- const count5=Number(d.eventCount5m||events.length),previous=Number(d.previousEventCount5m||0),errors=Number(d.errorCount5m||0),epm=Math.round(count5/5),countries=new Set(locs.map(x=>x.country).filter(Boolean)).size,insights=[];
+ const count5=Number(d.eventCount5m??events.length),previous=Number(d.previousEventCount5m||0),errors=Number(d.errorCount5m||0),epm=Math.round(count5/5),countries=new Set(locs.map(x=>x.country).filter(Boolean)).size,insights=[];
  if(errors>0)insights.push({level:"warn",title:"Reliability signal detected",body:errors+" playback or catalogue error(s) measured in the latest five minutes. Compare with the preceding window and inspect the event stream."});
  if(previous>=5&&count5>=Math.max(10,previous*1.8))insights.push({level:"warn",title:"Traffic surge detected",body:"Event volume increased from "+previous+" to "+count5+" compared with the preceding five-minute window."});
  else if(count5>=20)insights.push({level:"good",title:"Traffic activity elevated",body:count5+" events were measured in the latest five-minute window ("+epm+" per minute)."});
@@ -455,7 +505,7 @@ function renderGlobalIntelligence(d){
  if(web===0&&app===0)insights.push({level:"",title:"No active audience sessions",body:"No website heartbeat or app event source was seen in the current three-minute window."});
  if(!insights.length)insights.push({level:"good",title:"No immediate anomaly detected",body:"Monitoring real incoming events and active session heartbeats. This is explainable live rule-based analysis, not a generative AI prediction."});
  $("global-intelligence").innerHTML=insights.slice(0,4).map(x=>'<div class="global-insight '+x.level+'"><strong>'+esc(x.title)+'</strong>'+esc(x.body)+'</div>').join("");
- $("global-active").textContent=web.toLocaleString();$("global-app").textContent=app.toLocaleString();$("global-web-events").textContent=count5.toLocaleString();$("global-regions").textContent=countries.toLocaleString();$("global-edge-count").textContent=new Set((d.edgeLocations||[]).map(x=>x.colo)).size.toLocaleString();$("global-epm").textContent=epm.toLocaleString();
+ $("global-active").textContent=web.toLocaleString();$("global-app").textContent=app.toLocaleString();$("global-web-events").textContent=count5.toLocaleString();$("ov-epm").textContent=epm.toLocaleString();$("ov-errors").textContent=errors.toLocaleString();$("ov-errors").style.color=errors?"#ff9292":"";$("global-regions").textContent=countries.toLocaleString();$("global-edge-count").textContent=new Set((d.edgeLocations||[]).map(x=>x.colo)).size.toLocaleString();$("global-epm").textContent=epm.toLocaleString();
  $("global-map-count").textContent=locs.length+" LIVE GEO CLUSTERS";$("global-map-updated").textContent="UPDATED "+fmtTime(d.updatedAt);$("global-map-window").textContent="ROLLING "+Math.round((d.windowSeconds||180)/60)+" MINUTE WINDOW";$("global-live-state").textContent="LIVE EDGE TELEMETRY · "+fmtTime(d.updatedAt);
  const stream=events.slice(0,14);
  $("global-event-stream").innerHTML=stream.length?stream.map(x=>'<div class="global-event"><span class="time">'+fmtTime(Number(x.at)*1000)+'</span><span><b>'+esc(x.type||"event")+'</b><small>'+esc(x.city||x.region||x.country||"Location unavailable")+' · '+esc(x.source==="app"?"Android app":x.domain||"Cloud TV")+(x.page?" · "+esc(x.page):"")+'</small></span><span class="global-tag">'+esc(x.source||"WEB").toUpperCase()+'</span></div>').join(""):'<div class="empty-state">No events in the latest five-minute sample. Live tracking remains connected.</div>';
@@ -508,8 +558,8 @@ function renderGeo(d){
  neuralSessions=Number(d.activeSessions||0);$("neural-active").textContent="ACTIVE SESSIONS · "+neuralSessions;
 }
 async function loadGeoIntelligence(){
- try{const r=await adminFetch("https://cloudtv-stats.jarfri3000.workers.dev/api/geo/stats?ts="+Date.now());if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();globalLocations=d.locations||[];globalEvents=d.events||[];globalEdges=d.edgeLocations||[];renderGeo(d);renderGlobalIntelligence(d);}
- catch(e){$("geoMeta").textContent="Geographic telemetry unavailable: "+e.message;$("global-live-state").textContent="EDGE TELEMETRY OFFLINE";}
+ try{const r=await adminFetch("https://cloudtv-stats.jarfri3000.workers.dev/api/geo/stats?ts="+Date.now());if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();globalLocations=d.locations||[];globalEvents=d.events||[];globalEdges=d.edgeLocations||[];renderGeo(d);renderGlobalIntelligence(d);setFeedState("geo","ok","Cloudflare geospatial telemetry");}
+ catch(e){$("geoMeta").textContent="Geographic telemetry unavailable: "+e.message;$("global-live-state").textContent="EDGE TELEMETRY OFFLINE";setFeedState("geo","bad",e.message);}
 }
 
 async function loadActivityFeed(){
@@ -518,6 +568,7 @@ async function loadActivityFeed(){
   if(!r.ok)throw new Error("HTTP "+r.status);
   const d=await r.json(),c=d.counts||{};
   activityCache=d.events||[];
+  setFeedState("activity","ok","Unified website and Android event feed");
   updateNeuralTelemetry(d);
   $("activity-total").textContent=Number(c.total||0);
   $("activity-web").textContent=Number(c.website||0);
@@ -535,7 +586,7 @@ async function loadActivityFeed(){
  }catch(e){
   $("activity-state").textContent="OFFLINE";
   $("activity-state").className="pill bad";
-  $("activity-updated").textContent="Live stream unavailable: "+e.message;
+  $("activity-updated").textContent="Live stream unavailable: "+e.message;setFeedState("activity","bad",e.message);
  }
 }
 async function loadWebAnalytics(){
@@ -543,6 +594,7 @@ async function loadWebAnalytics(){
   const r=await adminFetch("https://cloudtv-stats.jarfri3000.workers.dev/api/web/stats?ts="+Date.now());
   if(!r.ok)throw new Error("Audience intelligence unavailable · HTTP "+r.status);
   const d=await r.json(), n=v=>Number(v||0).toLocaleString();
+  setFeedState("web","ok","Four-property audience analytics");$("ov-web-active").textContent=n(d.liveVisitors);$("ov-pageviews").textContent=n(d.last24Hours?.pageViews);
   const domains=["cloudtv.store","cloudtv.site.je","cloudtv.free.je","ultron3000.infinityfree.me"];
   const active=Object.fromEntries((d.activeByDomain||[]).map(x=>[x.domain,Number(x.count||0)]));
   $("web-live").textContent=n(d.liveVisitors);$("web-pages").textContent=n(d.last24Hours?.pageViews);$("web-clicks").textContent=n(d.last24Hours?.clicks);$("web-unique").textContent=n(d.last24Hours?.uniqueSessions);
@@ -580,7 +632,7 @@ async function loadWebAnalytics(){
   if(errors&&Number(errors.count)>0)recs.push({title:"Playback quality signal",body:n(errors.count)+" native media errors in the last 24 hours. Third-party iframe errors may not be measurable."});
   if(starts&&Number(starts.count)>0)recs.push({title:"Playback interest",body:n(starts.count)+" native media starts. Player-open events are intent, not proof of successful playback."});
   $("web-recommendations").innerHTML=recs.length?recs.map(x=>'<div class="insight-card"><b>'+esc(x.title)+'</b><p>'+esc(x.body)+'</p></div>').join(""):'<div class="empty-state">The intelligence layer is ready. Signals appear as measured audience activity accumulates.</div>';
- }catch(e){$("web-updated").textContent="Audience signal unavailable: "+e.message;["web-live","web-pages","web-clicks","web-unique"].forEach(id=>$(id).textContent="—");}
+ }catch(e){$("web-updated").textContent="Audience signal unavailable: "+e.message;setFeedState("web","bad",e.message);["web-live","web-pages","web-clicks","web-unique"].forEach(id=>$(id).textContent="—");}
 }
 $("adminLogin").addEventListener("click",async()=>{
  $("adminLogin").disabled=true;$("loginStatus").textContent="Signing in…";
@@ -593,7 +645,7 @@ $("adminSignOut").addEventListener("click",()=>auth.signOut());
 function initConsoleNavigation(){
  const root=$("dashboardContent"),nav=$("consoleNav");if(root.dataset.navReady)return;root.dataset.navReady="1";
  const sections=Array.from(root.querySelectorAll(":scope > .section"));
- const names=["Network","Neural","System","Properties","Audience","Diagnostics","App","Reliability"];
+ const names=["Overview","Neural","System","Properties","Audience","Diagnostics","App","Reliability"];
  const groups=sections.map((head,i)=>{const nodes=[];let n=head;while(n&&n!==sections[i+1]){nodes.push(n);n=n.nextElementSibling;}return {head,nodes,label:names[i]||head.textContent.trim().split(" ")[0]};});
  groups.forEach((g,i)=>{g.nodes.forEach(n=>n.classList.add("console-view"));g.nodes.forEach(n=>{n.hidden=i!==0;});const b=document.createElement("button");b.type="button";b.textContent=g.label;b.setAttribute("aria-selected",i===0?"true":"false");b.addEventListener("click",()=>{groups.forEach((x,j)=>x.nodes.forEach(n=>n.hidden=j!==i));nav.querySelectorAll("button").forEach((x,j)=>x.setAttribute("aria-selected",j===i?"true":"false"));if(i===1)drawNeural();if(i===0)drawGlobalGlobe();});nav.appendChild(b);});
  const tools=document.createElement("div");tools.className="console-tools";tools.innerHTML='<button type="button" id="globeReset">Reset globe</button><button type="button" id="consoleRefresh">Sync live data</button><span class="small">Telemetry refreshes automatically</span>';nav.after(tools);
