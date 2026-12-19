@@ -379,10 +379,10 @@ export default {
       const sessionHash = await sha256Hex(sessionId);
       const now = Math.floor(Date.now() / 1000);
       await env.DB.prepare(
-        "INSERT INTO web_sessions (session_hash, domain, page_path, page_title, first_seen_at, last_seen_at, source_type, referrer_host) VALUES (?, ?, ?, ?, ?, ?, ?, ?) " +
-        "ON CONFLICT(session_hash) DO UPDATE SET domain=excluded.domain, page_path=excluded.page_path, page_title=excluded.page_title, last_seen_at=excluded.last_seen_at, source_type=excluded.source_type, referrer_host=excluded.referrer_host " +
+        "INSERT INTO web_sessions (session_hash, domain, page_path, page_title, first_seen_at, last_seen_at, source_type, referrer_host, country_code, region_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+        "ON CONFLICT(session_hash) DO UPDATE SET domain=excluded.domain, page_path=excluded.page_path, page_title=excluded.page_title, last_seen_at=excluded.last_seen_at, source_type=excluded.source_type, referrer_host=excluded.referrer_host, country_code=excluded.country_code, region_name=excluded.region_name " +
         "WHERE web_sessions.last_seen_at < excluded.last_seen_at - 45"
-      ).bind(sessionHash, domain, pagePath, pageTitle || null, now, now, sourceType, referrerHost).run();
+      ).bind(sessionHash, domain, pagePath, pageTitle || null, now, now, sourceType, referrerHost, String(request.cf?.country || "").slice(0,2) || null, String(request.cf?.region || "").replace(/[<>]/g,"").slice(0,80) || null).run();
       return json({ ok: true }, 200, headers);
     }
 
@@ -410,6 +410,20 @@ export default {
       return json({ ok: true }, 202, headers);
     }
 
+
+    if (url.pathname === "/api/geo/stats" && request.method === "GET") {
+      try { await verifyFirebaseAdmin(request, env); }
+      catch (error) { return json({ error: "Administrator access required" }, 403, headers); }
+      const since = Math.floor(Date.now() / 1000) - 180;
+      try {
+        const [active, locations, connections] = await Promise.all([
+          env.DB.prepare("SELECT COUNT(*) AS count FROM web_sessions WHERE last_seen_at >= ?").bind(since).first(),
+          env.DB.prepare("SELECT country_code AS country, region_name AS region, COUNT(*) AS sessions FROM web_sessions WHERE last_seen_at >= ? AND country_code IS NOT NULL GROUP BY country_code, region_name ORDER BY sessions DESC LIMIT 18").bind(since).all(),
+          env.DB.prepare("SELECT domain, page_path AS page, country_code AS country, region_name AS region, COUNT(*) AS sessions FROM web_sessions WHERE last_seen_at >= ? GROUP BY domain, page_path, country_code, region_name ORDER BY sessions DESC LIMIT 16").bind(since).all()
+        ]);
+        return json({ activeSessions:Number(active?.count||0), locations:locations?.results||[], connections:connections?.results||[], windowSeconds:180, updatedAt:new Date().toISOString(), privacy:"Country and region only. Raw IP addresses are not stored or returned." },200,headers);
+      } catch (error) { return json({ error:"Geographic telemetry unavailable" },503,headers); }
+    }
 
     if (url.pathname === "/api/activity" && request.method === "GET") {
       try { await verifyFirebaseAdmin(request, env); }
