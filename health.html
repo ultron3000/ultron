@@ -446,11 +446,25 @@ function globeProject(lon,lat,rot,cx,cy,r){
  const L=(lon+rot)*Math.PI/180,P=lat*Math.PI/180,x=Math.cos(P)*Math.sin(L),y=Math.sin(P),z=Math.cos(P)*Math.cos(L);
  if(z<-.04)return null;return {x:cx+r*x,y:cy-r*y,z};
 }
-function setFeedState(feed,state,detail){
- const el=$("ov-state-"+feed);if(!el)return;
- el.className="source-state "+state;el.textContent=feed.toUpperCase()+" · "+(state==="ok"?"LIVE":state==="bad"?"ERROR":"WAITING");
- if(detail)el.title=detail;
- const stamp=$("ov-last-sync");if(stamp&&state==="ok")stamp.textContent="Last successful sync · "+new Date().toLocaleTimeString();
+function drawGlobalGlobe(){
+ if($("dashboardContent").hidden||document.visibilityState==="hidden")return;
+ const canvas=$("globalGlobe");if(!canvas)return;
+ const dpr=Math.min(window.devicePixelRatio||1,1.6),w=Math.max(300,canvas.clientWidth||900),h=canvas.clientHeight||440;
+ if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
+ const c=canvas.getContext("2d");c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
+ const cx=w*.5,cy=h*.53,r=Math.min(h*.39,w*.27),rot=(performance.now()/900000*360)%360,t=performance.now()/1000;
+ const glow=c.createRadialGradient(cx,cy-r*.25,r*.08,cx,cy,r*1.3);glow.addColorStop(0,"rgba(23,112,153,.24)");glow.addColorStop(1,"rgba(4,13,24,0)");c.fillStyle=glow;c.fillRect(0,0,w,h);
+ c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.fillStyle="#071b2b";c.fill();c.strokeStyle="#3aa5c6";c.lineWidth=1.1;c.shadowColor="#159cc7";c.shadowBlur=22;c.stroke();c.shadowBlur=0;
+ c.save();c.beginPath();c.arc(cx,cy,r-1,0,Math.PI*2);c.clip();
+ for(let lat=-60;lat<=60;lat+=30){c.beginPath();let started=false;for(let lon=-180;lon<=180;lon+=3){const p=globeProject(lon,lat,rot,cx,cy,r);if(p){if(!started){c.moveTo(p.x,p.y);started=true;}else c.lineTo(p.x,p.y);}}c.strokeStyle="rgba(71,172,205,.18)";c.lineWidth=.65;c.stroke();}
+ for(let lon=-150;lon<=180;lon+=30){c.beginPath();let started=false;for(let lat=-89;lat<=89;lat+=3){const p=globeProject(lon,lat,rot,cx,cy,r);if(p){if(!started){c.moveTo(p.x,p.y);started=true;}else c.lineTo(p.x,p.y);}else started=false;}c.strokeStyle="rgba(71,172,205,.16)";c.lineWidth=.65;c.stroke();}
+ continentShapes.forEach(shape=>{c.beginPath();let started=false;shape.forEach(([lo,la])=>{const p=globeProject(lo,la,rot,cx,cy,r);if(p){if(!started){c.moveTo(p.x,p.y);started=true;}else c.lineTo(p.x,p.y);}});c.closePath();c.fillStyle="rgba(22,88,111,.48)";c.strokeStyle="rgba(71,190,213,.4)";c.lineWidth=.8;c.fill();c.stroke();});
+ const plotted=[];
+ globalLocations.forEach((loc,i)=>{const p=globeProject(Number(loc.lon),Number(loc.lat),rot,cx,cy,r);if(!p)return;plotted.push({...p,loc});const strength=Math.min(1,(Number(loc.webSessions||0)+Number(loc.appSignals||0))/5),pulse=(Math.sin(t*3+i)+1)/2,rad=3+strength*3+pulse*1.5;c.beginPath();c.arc(p.x,p.y,rad+5+pulse*5,0,Math.PI*2);c.strokeStyle="rgba(67,225,255,"+(.12+strength*.25)+")";c.lineWidth=1;c.stroke();c.beginPath();c.arc(p.x,p.y,rad,0,Math.PI*2);c.fillStyle=Number(loc.appSignals||0)>0?"#b69aff":"#69efff";c.shadowColor=c.fillStyle;c.shadowBlur=12;c.fill();c.shadowBlur=0;});
+ // Decorative arcs connect observed audience clusters; they are not traced packet routes.
+ if(plotted.length>1){for(let i=0;i<Math.min(plotted.length-1,7);i++){const a=plotted[i],b=plotted[(i+1)%plotted.length];if(a.z<.25||b.z<.25)continue;const mx=(a.x+b.x)/2,my=(a.y+b.y)/2-r*.13;c.beginPath();c.moveTo(a.x,a.y);c.quadraticCurveTo(mx,my,b.x,b.y);c.strokeStyle="rgba(91,207,244,.22)";c.lineWidth=.8;c.stroke();const q=(t*.16+i*.19)%1,x=(1-q)*(1-q)*a.x+2*(1-q)*q*mx+q*q*b.x,y=(1-q)*(1-q)*a.y+2*(1-q)*q*my+q*q*b.y;c.beginPath();c.arc(x,y,1.7,0,Math.PI*2);c.fillStyle="#c9f9ff";c.shadowColor="#55ddff";c.shadowBlur=8;c.fill();c.shadowBlur=0;}}
+ c.restore();c.fillStyle="rgba(134,205,228,.65)";c.font="9px ui-monospace,monospace";c.fillText("CLOUD TV / EDGE SIGNAL FIELD",16,h-18);
+ if(!window.matchMedia("(prefers-reduced-motion: reduce)").matches)requestAnimationFrame(drawGlobalGlobe);
 }
 function renderGlobalIntelligence(d){
  const events=d.events||[],locs=d.locations||[],web=Number(d.activeSessions||0),app=Number(d.activeAppSources||0);
