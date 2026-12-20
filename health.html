@@ -348,6 +348,12 @@ async function adminFetch(url,options={}){
 }
 function pill(el,value){el.textContent=value||"Unknown";el.className="pill "+(value==="OK"||value==="Success"||value==="Published"||value==="Operational"||value==="Stable"?"ok":value==="Failed"||value==="Down"||value==="Attention"?"bad":"warn")}
 function fmtTime(v){if(!v)return"Not available";const d=new Date(v);return isNaN(d)?"Not available":d.toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"})}
+function setFeedState(source,state,detail){
+ const el=$("ov-state-"+source);
+ if(el){const labels={geo:"EDGE",web:"WEB",app:"APP",activity:"EVENTS"};el.className="source-state "+(state==="ok"?"ok":state==="bad"?"bad":"warn");el.textContent=(labels[source]||String(source).toUpperCase())+" · "+(state==="ok"?"ONLINE":state==="bad"?"OFFLINE":"PARTIAL");el.title=String(detail||"");}
+ const sync=$("ov-last-sync");
+ if(sync&&state==="ok")sync.textContent=String(detail||"Telemetry connected")+" · "+new Date().toLocaleTimeString();
+}
 async function load(){
  $("refresh").disabled=true;
  try{
@@ -544,7 +550,7 @@ function renderGeo(d){
  neuralSessions=Number(d.activeSessions||0);$("neural-active").textContent="ACTIVE SESSIONS · "+neuralSessions;
 }
 async function loadGeoIntelligence(){
- try{const r=await adminFetch("https://cloudtv-stats.jarfri3000.workers.dev/api/geo/stats?ts="+Date.now());if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();globalLocations=d.locations||[];globalEvents=d.events||[];globalEdges=d.edgeLocations||[];renderGeo(d);renderGlobalIntelligence(d);drawGlobalGlobe();setFeedState("geo","ok","Cloudflare geospatial telemetry");}
+ try{const r=await adminFetch("https://cloudtv-stats.jarfri3000.workers.dev/api/geo/stats?ts="+Date.now());if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();globalLocations=d.locations||[];globalEvents=d.events||[];globalEdges=d.edgeLocations||[];renderGeo(d);renderGlobalIntelligence(d);drawGlobalGlobe();setFeedState("geo",d.queryWarnings?.length?"warn":"ok",d.queryWarnings?.length?"Partial geospatial data · "+d.queryWarnings.join(", "):"Cloudflare geospatial telemetry");}
  catch(e){$("geoMeta").textContent="Geographic telemetry unavailable: "+e.message;$("global-live-state").textContent="EDGE TELEMETRY OFFLINE";setFeedState("geo","bad",e.message);}
 }
 
@@ -554,7 +560,7 @@ async function loadActivityFeed(){
   if(!r.ok)throw new Error("HTTP "+r.status);
   const d=await r.json(),c=d.counts||{};
   activityCache=d.events||[];
-  setFeedState("activity","ok","Unified website and Android event feed");
+  setFeedState("activity",d.queryWarnings?.length?"warn":"ok",d.queryWarnings?.length?"Partial feed · "+d.queryWarnings.join(", "):"Unified website and Android event feed");
   updateNeuralTelemetry(d);
   $("activity-total").textContent=Number(c.total||0);
   $("activity-web").textContent=Number(c.website||0);
@@ -580,7 +586,7 @@ async function loadWebAnalytics(){
   const r=await adminFetch("https://cloudtv-stats.jarfri3000.workers.dev/api/web/stats?ts="+Date.now());
   if(!r.ok)throw new Error("Audience intelligence unavailable · HTTP "+r.status);
   const d=await r.json(), n=v=>Number(v||0).toLocaleString();
-  setFeedState("web","ok","Four-property audience analytics");$("ov-web-active").textContent=n(d.liveVisitors);$("ov-pageviews").textContent=n(d.last24Hours?.pageViews);
+  setFeedState("web",d.queryWarnings?.length?"warn":"ok",d.queryWarnings?.length?"Partial audience data · "+d.queryWarnings.join(", "):"Four-property audience analytics");$("ov-web-active").textContent=n(d.liveVisitors);$("ov-pageviews").textContent=n(d.last24Hours?.pageViews);
   const domains=["cloudtv.store","cloudtv.site.je","cloudtv.free.je","ultron3000.infinityfree.me"];
   const active=Object.fromEntries((d.activeByDomain||[]).map(x=>[x.domain,Number(x.count||0)]));
   $("web-live").textContent=n(d.liveVisitors);$("web-pages").textContent=n(d.last24Hours?.pageViews);$("web-clicks").textContent=n(d.last24Hours?.clicks);$("web-unique").textContent=n(d.last24Hours?.uniqueSessions);
@@ -671,7 +677,7 @@ drawGlobalGlobe();
 });
 setInterval(()=>{if(auth?.currentUser)loadWebAnalytics();},600000);
 setInterval(()=>{if(auth?.currentUser)loadAppAnalytics();},600000);
-setInterval(()=>{if(auth?.currentUser)loadActivityFeed();},300000);
+setInterval(()=>{if(auth?.currentUser)loadActivityFeed();},60000);
 setInterval(()=>{if(auth?.currentUser)loadGeoIntelligence();},60000);
 $("refresh").addEventListener("click",()=>{if(auth?.currentUser){load();loadWebAnalytics();loadAppAnalytics();loadActivityFeed();loadGeoIntelligence();drawGlobalGlobe();}});
 setInterval(()=>{if(auth?.currentUser)load();},300000);
