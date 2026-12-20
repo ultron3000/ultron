@@ -67,44 +67,18 @@ jobs:
           echo "database_id=$DB_ID" >> "$GITHUB_OUTPUT"
           echo "Cloud TV D1 database is ready."
 
-      - name: Find or create the persistent dashboard KV namespace
-        id: dashboard_cache
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: cab70ccf512f445d493f818ce1be6e87
-        run: |
-          set -euo pipefail
-          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/storage/kv/namespaces"
-          RESPONSE="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API")"
-          KV_ID="$(printf '%s' "$RESPONSE" | jq -r '.result[]? | select(.title == "cloudtv-dashboard-cache") | .id' | head -n 1)"
-          if [ -z "$KV_ID" ] || [ "$KV_ID" = "null" ]; then
-            CREATED="$(curl --fail-with-body --silent --show-error -X POST "$API" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data '{"title":"cloudtv-dashboard-cache"}')"
-            if [ "$(printf '%s' "$CREATED" | jq -r '.success')" != "true" ]; then
-              echo "$CREATED"
-              echo "::error::Cloudflare could not create the dashboard KV namespace. The API token needs Workers KV Storage Read and Edit permissions."
-              exit 1
-            fi
-            KV_ID="$(printf '%s' "$CREATED" | jq -r '.result.id')"
-          fi
-          if ! printf '%s' "$KV_ID" | grep -Eq '^[a-f0-9]{32}$'; then
-            echo "::error::Cloudflare returned an invalid dashboard KV namespace ID."
-            exit 1
-          fi
-          echo "namespace_id=$KV_ID" >> "$GITHUB_OUTPUT"
-          echo "Persistent Cloud TV dashboard cache is ready."
-
-      - name: Configure Wrangler for the discovered D1 database and dashboard KV
+      - name: Configure Wrangler for the discovered D1 database and persistent dashboard KV
         env:
           DB_ID: ${{ steps.database.outputs.database_id }}
-          KV_ID: ${{ steps.dashboard_cache.outputs.namespace_id }}
         run: |
           set -euo pipefail
           sed -i "s/REPLACED_BY_DEPLOY_WORKFLOW/$DB_ID/" cloudflare-stats/wrangler.toml
-          sed -i "s/REPLACED_BY_DEPLOY_WORKFLOW_KV/$KV_ID/" cloudflare-stats/wrangler.toml
-          if grep -Eq "REPLACED_BY_DEPLOY_WORKFLOW" cloudflare-stats/wrangler.toml; then
+          sed -i "s/REPLACED_BY_DEPLOY_WORKFLOW_KV/acc9230fa2d24474b74156f16b5a6430/" cloudflare-stats/wrangler.toml
+          if grep -q "REPLACED_BY_DEPLOY_WORKFLOW" cloudflare-stats/wrangler.toml; then
             echo "::error::D1 or KV configuration was not populated."
             exit 1
           fi
+
       - name: Apply D1 migrations
         if: github.event_name == 'workflow_dispatch' || contains(join(github.event.head_commit.added, ','), 'cloudflare-stats/migrations/') || contains(join(github.event.head_commit.modified, ','), 'cloudflare-stats/migrations/') || contains(join(github.event.head_commit.removed, ','), 'cloudflare-stats/migrations/')
         working-directory: cloudflare-stats
