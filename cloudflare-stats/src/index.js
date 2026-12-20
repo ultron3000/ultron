@@ -430,15 +430,15 @@ export default {
     if (url.pathname === "/api/geo/stats" && request.method === "GET") {
       try { await verifyFirebaseAdmin(request, env); }
       catch (error) { return json({ error: "Administrator access required" }, 403, headers); }
-      const cachedPayload = await readDashboardCache(env, "geo", 300);
+      const cachedPayload = await readDashboardCache(env, "geo", 45);
       if (cachedPayload) return json(cachedPayload.data, 200, headers);
       const now = Math.floor(Date.now() / 1000), since = now - 180, eventSince = now - 300, previousEventSince = now - 600;
       try {
         const [active, appActive, webLocations, appLocations, connections, webEvents, appEvents, edgeWeb, edgeApp, eventTotal, previousEventTotal, errorTotal] = await Promise.all([
           env.DB.prepare("SELECT COUNT(*) AS count FROM web_sessions WHERE last_seen_at >= ?").bind(since).first(),
           env.DB.prepare("SELECT COUNT(DISTINCT install_hash) AS count FROM app_events WHERE created_at >= ?").bind(since).first(),
-          env.DB.prepare("SELECT country_code AS country, region_name AS region, city_name AS city, latitude AS lat, longitude AS lon, COUNT(*) AS sessions FROM web_sessions WHERE last_seen_at >= ? AND latitude IS NOT NULL AND longitude IS NOT NULL GROUP BY country_code, region_name, city_name, latitude, longitude ORDER BY sessions DESC LIMIT 40").bind(since).all(),
-          env.DB.prepare("SELECT country_code AS country, region_name AS region, city_name AS city, latitude AS lat, longitude AS lon, COUNT(DISTINCT install_hash) AS signals FROM app_events WHERE created_at >= ? AND latitude IS NOT NULL AND longitude IS NOT NULL GROUP BY country_code, region_name, city_name, latitude, longitude ORDER BY signals DESC LIMIT 40").bind(since).all(),
+          env.DB.prepare("SELECT country_code AS country, region_name AS region, city_name AS city, latitude AS lat, longitude AS lon, COUNT(*) AS sessions FROM web_sessions WHERE last_seen_at >= ? GROUP BY country_code, region_name, city_name, latitude, longitude ORDER BY sessions DESC LIMIT 80").bind(since).all(),
+          env.DB.prepare("SELECT country_code AS country, region_name AS region, city_name AS city, latitude AS lat, longitude AS lon, COUNT(DISTINCT install_hash) AS signals FROM app_events WHERE created_at >= ? GROUP BY country_code, region_name, city_name, latitude, longitude ORDER BY signals DESC LIMIT 80").bind(since).all(),
           env.DB.prepare("SELECT domain, page_path AS page, country_code AS country, region_name AS region, city_name AS city, COUNT(*) AS sessions FROM web_sessions WHERE last_seen_at >= ? GROUP BY domain, page_path, country_code, region_name, city_name ORDER BY sessions DESC LIMIT 18").bind(since).all(),
           env.DB.prepare("SELECT e.event_type AS type, e.created_at AS at, e.domain, e.page_path AS page, s.country_code AS country, s.region_name AS region, s.city_name AS city, 'website' AS source FROM web_events e LEFT JOIN web_sessions s ON s.session_hash=e.session_hash WHERE e.created_at >= ? ORDER BY e.created_at DESC LIMIT 24").bind(eventSince).all(),
           env.DB.prepare("SELECT event_type AS type, created_at AS at, distribution, app_version, country_code AS country, region_name AS region, city_name AS city, 'app' AS source FROM app_events WHERE created_at >= ? ORDER BY created_at DESC LIMIT 24").bind(eventSince).all(),
@@ -450,13 +450,17 @@ export default {
         ]);
         const merged = new Map();
         for (const row of webLocations?.results || []) {
-          const key = [row.country,row.lat,row.lon].join("|");
-          const item = merged.get(key) || { country:row.country,region:row.region,city:row.city,lat:Number(row.lat),lon:Number(row.lon),webSessions:0,appSignals:0 };
+          const key = [row.country || "XX",row.region || "",row.city || "City not reported"].join("|");
+          const item = merged.get(key) || { country:row.country,region:row.region,city:row.city,lat:null,lon:null,webSessions:0,appSignals:0 };
+          const lat = row.lat == null ? null : Number(row.lat), lon = row.lon == null ? null : Number(row.lon);
+          if (item.lat == null && Number.isFinite(lat) && Number.isFinite(lon)) { item.lat=lat; item.lon=lon; }
           item.webSessions += Number(row.sessions || 0); merged.set(key,item);
         }
         for (const row of appLocations?.results || []) {
-          const key = [row.country,row.lat,row.lon].join("|");
-          const item = merged.get(key) || { country:row.country,region:row.region,city:row.city,lat:Number(row.lat),lon:Number(row.lon),webSessions:0,appSignals:0 };
+          const key = [row.country || "XX",row.region || "",row.city || "City not reported"].join("|");
+          const item = merged.get(key) || { country:row.country,region:row.region,city:row.city,lat:null,lon:null,webSessions:0,appSignals:0 };
+          const lat = row.lat == null ? null : Number(row.lat), lon = row.lon == null ? null : Number(row.lon);
+          if (item.lat == null && Number.isFinite(lat) && Number.isFinite(lon)) { item.lat=lat; item.lon=lon; }
           item.appSignals += Number(row.signals || 0); merged.set(key,item);
         }
         const edgeMap = new Map();
@@ -472,7 +476,7 @@ export default {
           connections:connections?.results || [], events, eventCount5m:Number(eventTotal?.count || 0), previousEventCount5m:Number(previousEventTotal?.count || 0), errorCount5m:Number(errorTotal?.count || 0),
           edgeLocations:[...edgeMap.values()].sort((a,b)=>b.signals-a.signals).slice(0,12),
           windowSeconds:180,eventWindowSeconds:300,updatedAt:new Date().toISOString(),
-          privacy:"Approximate coordinates rounded to one decimal degree (~11 km). No raw IP addresses, exact coordinates, or visitor identifiers are returned."
+          privacy:"City and country labels come from Cloudflare request geolocation. Coordinates are approximate and rounded to one decimal degree (~11 km); places without coordinates remain in the place list but are not plotted. No raw IP addresses or visitor identifiers are returned."
         };
         await writeDashboardCache(env, "geo", payload);
         return json(payload, 200, headers);
