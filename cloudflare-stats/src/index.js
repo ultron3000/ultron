@@ -490,7 +490,7 @@ export default {
     if (url.pathname === "/api/activity" && request.method === "GET") {
       try { await verifyFirebaseAdmin(request, env); }
       catch (error) { return json({ error: "Administrator access required" }, 403, headers); }
-      const cachedPayload = await readDashboardCache(env, "activity", 300);
+      const cachedPayload = await readDashboardCache(env, "activity", 30);
       if (cachedPayload) return json(cachedPayload.data, 200, headers);
       const since = Math.floor(Date.now() / 1000) - 30 * 60;
       try {
@@ -546,7 +546,7 @@ export default {
     if (url.pathname === "/api/web/stats" && request.method === "GET") {
       try { await verifyFirebaseAdmin(request, env); }
       catch (error) { return json({ error: String(error?.message || "Not authorised") }, 403, headers); }
-      const cachedPayload = await readDashboardCache(env, "web-stats", 600);
+      const cachedPayload = await readDashboardCache(env, "web-stats", 30);
       if (cachedPayload) return json(cachedPayload.data, 200, headers);
       try {
       const now = Math.floor(Date.now() / 1000);
