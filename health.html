@@ -42,6 +42,16 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
 .global-overlay span{font:10px ui-monospace,monospace;letter-spacing:1px;color:#a7eaff;text-shadow:0 0 12px #22d3ee88}
 .global-bottom{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:0 16px 14px;color:#8ba9bf;font:10px ui-monospace,monospace;letter-spacing:.7px}
 .global-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;margin:12px 0}
+.app-globe-signals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:0 0 12px}
+.app-globe-signal{padding:10px 12px;border:1px solid #29435d;background:#0a1726;border-radius:10px;min-width:0}
+.app-globe-signal strong{display:block;font-size:20px;color:#eaf7ff;font-variant-numeric:tabular-nums}
+.app-globe-signal span{display:block;font:10px ui-monospace,monospace;color:#9bb4c7;margin-top:3px}
+.app-globe-signal i,.app-globe-legend i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px}
+.app-globe-legend{display:flex;gap:12px;flex-wrap:wrap;padding:0 16px 12px;color:#9bb4c7;font:10px ui-monospace,monospace}
+.app-hourly{display:grid;gap:6px;margin-top:12px}
+.app-hour-row{display:grid;grid-template-columns:42px minmax(0,1fr) 44px;gap:8px;align-items:center;font:10px ui-monospace,monospace;color:#91aabe}
+.app-hour-track{height:8px;border-radius:8px;background:#14283a;overflow:hidden}
+.app-hour-fill{height:100%;border-radius:8px;background:linear-gradient(90deg,#5eead4,#818cf8)}
 .global-kpi{padding:13px 12px;border:1px solid #1b3c53;background:linear-gradient(145deg,#0b1b2b,#0a1421);border-radius:12px;min-width:0}
 .global-kpi small{display:block;color:#8ba9bf;font:9px ui-monospace,monospace;letter-spacing:.8px;text-transform:uppercase}
 .global-kpi strong{display:block;font-size:23px;line-height:1.3;color:#d8f7ff;margin-top:4px;font-variant-numeric:tabular-nums}
@@ -221,14 +231,19 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
 <div class="grid">
  <section class="card span12">
   <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap"><div><h3 style="margin:0">Cloud TV · global traffic field</h3><p class="small" style="margin:5px 0 0">Live website and app signals, geographically clustered from Cloudflare edge telemetry.</p></div><span class="pill ok" id="global-map-updated">AWAITING LIVE SIGNAL</span></div>
-  <div class="global-stage" style="margin-top:12px"><canvas id="globalGlobe" aria-label="Globe showing approximate live Cloud TV audience locations"></canvas><div class="globe-detail" id="globeDetail"><b>Global signal field</b>Select a glowing node to inspect live regional activity.</div><div class="globe-help">DRAG ROTATE · SCROLL ZOOM · TAP NODE</div><div class="global-overlay"><span>GLOBAL NETWORK / 3D ORTHOGRAPHIC VIEW</span><span id="global-map-count">0 LIVE GEO CLUSTERS</span></div><div class="global-bottom"><span>GEO COORDINATES ROUNDED TO ~11 KM</span><span>LOCATION CLUSTERS · NOT PACKET ROUTES</span><span id="global-map-window">ROLLING 180 SECOND WINDOW</span></div></div></div>
+  <div class="global-stage" style="margin-top:12px"><canvas id="globalGlobe" aria-label="Globe showing approximate live Cloud TV website and Android app variant event locations"></canvas><div class="globe-detail" id="globeDetail"><b>Global signal field</b>Select a glowing node to inspect website and APK / Play event signals by region.</div><div class="globe-help">DRAG ROTATE · SCROLL ZOOM · TAP NODE</div><div class="global-overlay"><span>GLOBAL NETWORK / 3D ORTHOGRAPHIC VIEW</span><span id="global-map-count">0 LIVE GEO CLUSTERS</span></div><div class="global-bottom"><span>GEO COORDINATES ROUNDED TO ~11 KM</span><span>LOCATION CLUSTERS · NOT PACKET ROUTES</span><span id="global-map-window">ROLLING 180 SECOND WINDOW</span></div><div class="app-globe-legend"><span><i style="background:#69efff"></i>Website</span><span><i style="background:#ffb86b"></i>Direct APK event</span><span><i style="background:#a78bfa"></i>Google Play event</span><span><i style="background:#f472b6"></i>Legacy / unknown app event</span></div></div></div>
   <div class="global-kpis">
    <div class="global-kpi"><small>Active web sessions</small><strong id="global-active">—</strong><em>last 3 minutes</em></div>
-   <div class="global-kpi"><small>App signal sources</small><strong id="global-app">—</strong><em>unique app installs · 3m</em></div>
+   <div class="global-kpi"><small>Active app installs</small><strong id="global-app">—</strong><em>heartbeat · last 5 min</em></div>
    <div class="global-kpi"><small>Live web events</small><strong id="global-web-events">—</strong><em>last 5 minutes</em></div>
    <div class="global-kpi"><small>Countries / regions</small><strong id="global-regions">—</strong><em>observed live clusters</em></div>
    <div class="global-kpi"><small>Edge locations</small><strong id="global-edge-count">—</strong><em>Cloudflare PoP codes</em></div>
    <div class="global-kpi"><small>Events / minute</small><strong id="global-epm">—</strong><em>measured · rolling 5m</em></div>
+  </div>
+  <div class="app-globe-signals" id="global-app-variants">
+   <div class="app-globe-signal"><strong>—</strong><span><i style="background:#ffb86b"></i>DIRECT APK · HEARTBEATS</span></div>
+   <div class="app-globe-signal"><strong>—</strong><span><i style="background:#a78bfa"></i>GOOGLE PLAY · HEARTBEATS</span></div>
+   <div class="app-globe-signal"><strong>—</strong><span><i style="background:#f472b6"></i>LEGACY / UNKNOWN · HEARTBEATS</span></div>
   </div>
   <div class="global-columns">
    <div class="global-panel"><h3>Live global event stream</h3><div id="global-event-stream"><div class="empty-state">Waiting for incoming website and app events.</div></div></div>
@@ -319,7 +334,7 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
   <div class="web-kpi"><strong id="app-catalogue-errors">—</strong><span>Catalogue sync errors · today UTC</span></div>
   <div class="web-kpi"><strong id="app-catalogue-latency">—</strong><span>Average catalogue refresh · ms</span></div>
  </div>
- <div id="app-event-breakdown" class="insight-list" style="margin-top:12px"><div class="empty-state">Event breakdown will appear when app events arrive.</div></div>
+ <h3 style="margin:16px 0 6px">App event volume · last 24 hours (UTC)</h3><div id="app-hourly-trend" class="app-hourly"><div class="empty-state">Waiting for hourly app events.</div></div><h3 style="margin:16px 0 6px">Event breakdown by variant</h3><div id="app-event-breakdown" class="insight-list" style="margin-top:8px"><div class="empty-state">Event breakdown will appear when app events arrive.</div></div>
  <div id="app-versions" class="insight-list" style="margin-top:14px"><div class="empty-state">Version distribution will appear after app heartbeats.</div></div>
  <div class="insight-card" id="app-ai-insight" style="margin-top:14px"><b>Daily operations insight</b><p>Waiting for the scheduled aggregate report.</p></div>
  <div class="small" style="margin-top:10px">APK and Play variants are separated using the native build flag. “Observed installations” means installations that have sent a heartbeat; it is not a substitute for Google Play Console install totals. APK release download counts are shown separately from active installations.</div>
@@ -425,7 +440,11 @@ async function loadAppAnalytics(){
    const sdk=buildInfo.androidSdk??"—";
    return '<div class="tile"><div class="row"><span class="name">'+esc(x.name)+'</span><span class="pill '+pillClass+'">'+state+'</span></div><div class="metric">'+live.toLocaleString()+'</div><div class="small">active in last 5 min · '+observed.toLocaleString()+' observed installations</div><div class="small">'+esc(x.packageName)+'</div><div class="small">Latest reporting build: '+build+' · Android SDK '+esc(sdk)+'</div><div class="small">Last heartbeat: '+esc(fmtEpoch(s.lastHeartbeatAt))+'</div><div class="small">Last app event: '+esc(fmtEpoch(e.lastEventAt))+' · '+Number(e.events24h||0).toLocaleString()+' events / 24h</div></div>';
   }).join("");
-  $("app-telemetry-meta").textContent="Updated "+fmtTime(d.updatedAt)+" · Live window "+Math.round(Number(d.activeWindowSeconds||300)/60)+" minutes · heartbeat interval 4 minutes while the app is foregrounded. Observed installations are anonymous devices that have reported at least once, not Play Console install totals.";
+  $("app-telemetry-meta").textContent="Updated "+fmtTime(d.updatedAt)+" · Active = anonymous app heartbeat within 5 minutes. Heartbeat interval 4 minutes while foregrounded. Event counts require app actions; they are separate from heartbeats. Installation totals are observed devices, not Play Console install totals.";
+  const hours=Array.from({length:24},(_,i)=>({hour:String(i).padStart(2,"0"),count:0}));
+  (d.appHourlyTrend||[]).forEach(x=>{const hour=Number(x.hour);if(Number.isInteger(hour)&&hour>=0&&hour<24)hours[hour].count+=Number(x.count||0);});
+  const maxHour=Math.max(1,...hours.map(x=>x.count));
+  $("app-hourly-trend").innerHTML=hours.some(x=>x.count>0)?hours.map(x=>'<div class="app-hour-row"><span>'+x.hour+':00</span><div class="app-hour-track"><div class="app-hour-fill" style="width:'+Math.round(x.count/maxHour*100)+'%"></div></div><b>'+x.count.toLocaleString()+'</b></div>').join(""):'<div class="empty-state">No app events have been recorded in the last 24 hours.</div>';
   $("app-versions").innerHTML=(d.installedVersions||[]).length?(d.installedVersions||[]).map(x=>'<div class="insight-item"><span class="path">'+esc(x.distribution||"unknown")+' · '+esc(x.app_version||"unknown")+' (code '+esc(x.app_version_code??"—")+')</span><b>'+Number(x.installations||0).toLocaleString()+'</b></div>').join(""):'<div class="empty-state">No version heartbeats received yet.</div>';
   const insight=d.aiInsight||"The daily system analysis will appear here after the next scheduled intelligence cycle.";
   $("app-ai-insight").innerHTML='<b>Daily operations insight'+(d.aiInsightDay?' · '+esc(d.aiInsightDay):'')+'</b><p>'+esc(insight)+'</p>';
@@ -470,7 +489,7 @@ function globeProject(lon,lat,rot,cx,cy,r,tilt=globeTilt){
 }
 function showGlobeLocation(loc){
  if(!loc)return;const city=loc.city||"City not reported",region=loc.region||"",country=countryLabel(loc.country);
- $("globeDetail").innerHTML="<b>"+esc(city)+" · "+esc(country)+"</b>"+(region?esc(region)+" · ":"")+Number(loc.webSessions||0)+" active web session(s) · "+Number(loc.appSignals||0)+" app signal(s) · approximate location";
+ $("globeDetail").innerHTML="<b>"+esc(city)+" · "+esc(country)+"</b>"+(region?esc(region)+" · ":"")+Number(loc.webSessions||0)+" active web session(s) · APK "+Number(loc.apkSignals||0)+" · Play "+Number(loc.playSignals||0)+" · Legacy "+Number(loc.unknownSignals||0)+" app event source(s) · approximate location";
 }
 function bindGlobeControls(canvas){
  if(canvas.dataset.controlsReady)return;canvas.dataset.controlsReady="1";canvas.style.cursor="grab";canvas.style.touchAction="none";
@@ -491,7 +510,7 @@ function drawGlobalGlobe(){
  for(let lon=-150;lon<=180;lon+=30){c.beginPath();let started=false;for(let lat=-89;lat<=89;lat+=3){const p=globeProject(lon,lat,rot,cx,cy,r);if(p){if(!started){c.moveTo(p.x,p.y);started=true;}else c.lineTo(p.x,p.y);}else started=false;}c.strokeStyle="rgba(71,172,205,.17)";c.lineWidth=.65;c.stroke();}
  continentShapes.forEach(shape=>{c.beginPath();let started=false;shape.forEach(([lo,la])=>{const p=globeProject(lo,la,rot,cx,cy,r);if(p){if(!started){c.moveTo(p.x,p.y);started=true;}else c.lineTo(p.x,p.y);}});c.closePath();c.fillStyle="rgba(22,88,111,.55)";c.strokeStyle="rgba(71,190,213,.46)";c.lineWidth=.8;c.fill();c.stroke();});
  const shade=c.createRadialGradient(cx-r*.38,cy-r*.42,r*.04,cx,cy,r*1.18);shade.addColorStop(0,"rgba(151,231,255,.14)");shade.addColorStop(.58,"rgba(2,13,25,.03)");shade.addColorStop(1,"rgba(0,3,12,.68)");c.fillStyle=shade;c.fillRect(cx-r,cy-r,r*2,r*2);
- const plotted=[];globalLocations.forEach((loc,i)=>{const lon=Number(loc.lon),lat=Number(loc.lat);if(loc.lon==null||loc.lat==null||!Number.isFinite(lon)||!Number.isFinite(lat)||Math.abs(lat)>90||Math.abs(lon)>180)return;const p=globeProject(lon,lat,rot,cx,cy,r);if(!p)return;plotted.push({...p,loc,index:i});const strength=Math.min(1,(Number(loc.webSessions||0)+Number(loc.appSignals||0))/5),pulse=(Math.sin(t*3+i)+1)/2,rad=3+strength*3+pulse*1.5;c.beginPath();c.arc(p.x,p.y,rad+5+pulse*5,0,Math.PI*2);c.strokeStyle="rgba(67,225,255,"+(.12+strength*.25)+")";c.lineWidth=1;c.stroke();c.beginPath();c.arc(p.x,p.y,rad,0,Math.PI*2);c.fillStyle=Number(loc.appSignals||0)>0?"#b69aff":"#69efff";c.shadowColor=c.fillStyle;c.shadowBlur=12;c.fill();c.shadowBlur=0;if(globeSelected===i){c.beginPath();c.arc(p.x,p.y,rad+9,0,Math.PI*2);c.strokeStyle="#fff";c.lineWidth=1.5;c.stroke();}});
+ const plotted=[];globalLocations.forEach((loc,i)=>{const lon=Number(loc.lon),lat=Number(loc.lat);if(loc.lon==null||loc.lat==null||!Number.isFinite(lon)||!Number.isFinite(lat)||Math.abs(lat)>90||Math.abs(lon)>180)return;const p=globeProject(lon,lat,rot,cx,cy,r);if(!p)return;plotted.push({...p,loc,index:i});const strength=Math.min(1,(Number(loc.webSessions||0)+Number(loc.appSignals||0))/5),pulse=(Math.sin(t*3+i)+1)/2,rad=3+strength*3+pulse*1.5;const apk=Number(loc.apkSignals||0),play=Number(loc.playSignals||0),legacy=Number(loc.unknownSignals||0);const variant=apk>=play&&apk>=legacy&&apk>0?"#ffb86b":play>=legacy&&play>0?"#a78bfa":legacy>0?"#f472b6":"#69efff";c.beginPath();c.arc(p.x,p.y,rad+5+pulse*5,0,Math.PI*2);c.strokeStyle=variant;c.globalAlpha=.18+strength*.28;c.lineWidth=1.2;c.stroke();c.globalAlpha=1;c.beginPath();c.arc(p.x,p.y,rad,0,Math.PI*2);c.fillStyle=variant;c.shadowColor=variant;c.shadowBlur=12;c.fill();c.shadowBlur=0;if(globeSelected===i){c.beginPath();c.arc(p.x,p.y,rad+9,0,Math.PI*2);c.strokeStyle="#fff";c.lineWidth=1.5;c.stroke();}});
  globePlotted=plotted;
  if(plotted.length>1){for(let i=0;i<Math.min(plotted.length-1,7);i++){const a=plotted[i],b=plotted[(i+1)%plotted.length];if(a.z<.25||b.z<.25)continue;const mx=(a.x+b.x)/2,my=(a.y+b.y)/2-r*.13;c.beginPath();c.moveTo(a.x,a.y);c.quadraticCurveTo(mx,my,b.x,b.y);c.strokeStyle="rgba(91,207,244,.22)";c.lineWidth=.8;c.stroke();const q=(t*.16+i*.19)%1,x=(1-q)*(1-q)*a.x+2*(1-q)*q*mx+q*q*b.x,y=(1-q)*(1-q)*a.y+2*(1-q)*q*my+q*q*b.y;c.beginPath();c.arc(x,y,1.7,0,Math.PI*2);c.fillStyle="#c9f9ff";c.shadowColor="#55ddff";c.shadowBlur=8;c.fill();c.shadowBlur=0;}}
  c.restore();c.fillStyle="rgba(134,205,228,.65)";c.font="9px ui-monospace,monospace";c.fillText("CLOUD TV / EDGE SIGNAL FIELD",16,h-18);
@@ -501,7 +520,9 @@ function drawGlobalGlobe(){
 function renderGlobalIntelligence(d){
  const events=d.events||[],locs=d.locations||[],web=Number(d.activeSessions||0),app=Number(d.activeAppSources||0);
  const count5=Number(d.eventCount5m??events.length),previous=Number(d.previousEventCount5m||0),errors=Number(d.errorCount5m||0),epm=Math.round(count5/5),countries=new Set(locs.map(x=>x.country).filter(Boolean)).size,insights=[];
- if(errors>0)insights.push({level:"warn",title:"Reliability signal detected",body:errors+" playback or catalogue error(s) measured in the latest five minutes. Compare with the preceding window and inspect the event stream."});
+ const variantLive=d.activeAppVariants||{};
+  if(Number(variantLive.apk||0)+Number(variantLive.play||0)+Number(variantLive.unknown||0)>0)insights.push({level:"good",title:"Android app heartbeat online",body:"APK "+Number(variantLive.apk||0)+", Google Play "+Number(variantLive.play||0)+", legacy / unknown "+Number(variantLive.unknown||0)+" installation(s) checked in during the last five minutes."});
+  if(errors>0)insights.push({level:"warn",title:"Reliability signal detected",body:errors+" playback or catalogue error(s) measured in the latest five minutes. Compare with the preceding window and inspect the event stream."});
  if(previous>=5&&count5>=Math.max(10,previous*1.8))insights.push({level:"warn",title:"Traffic surge detected",body:"Event volume increased from "+previous+" to "+count5+" compared with the preceding five-minute window."});
  else if(count5>=20)insights.push({level:"good",title:"Traffic activity elevated",body:count5+" events were measured in the latest five-minute window ("+epm+" per minute)."});
  if(previous>=8&&count5<=previous*.35)insights.push({level:"",title:"Traffic activity cooling",body:"Event volume is lower than the preceding five-minute window. This is a change signal, not by itself an outage."});
@@ -511,6 +532,8 @@ function renderGlobalIntelligence(d){
  if(!insights.length)insights.push({level:"good",title:"No immediate anomaly detected",body:"Monitoring real incoming events and active session heartbeats. This is explainable live rule-based analysis, not a generative AI prediction."});
  $("global-intelligence").innerHTML=insights.slice(0,4).map(x=>'<div class="global-insight '+x.level+'"><strong>'+esc(x.title)+'</strong>'+esc(x.body)+'</div>').join("");
  $("global-active").textContent=web.toLocaleString();$("global-app").textContent=app.toLocaleString();$("global-web-events").textContent=count5.toLocaleString();$("ov-epm").textContent=epm.toLocaleString();$("ov-errors").textContent=errors.toLocaleString();$("ov-errors").style.color=errors?"#ff9292":"";$("global-regions").textContent=countries.toLocaleString();$("global-edge-count").textContent=new Set((d.edgeLocations||[]).map(x=>x.colo)).size.toLocaleString();$("global-epm").textContent=epm.toLocaleString();
+  const variants=d.activeAppVariants||{},variantCards=[["apk","DIRECT APK","#ffb86b"],["play","GOOGLE PLAY","#a78bfa"],["unknown","LEGACY / UNKNOWN","#f472b6"]];
+  $("global-app-variants").innerHTML=variantCards.map(([key,label,color])=>'<div class="app-globe-signal"><strong>'+Number(variants[key]||0).toLocaleString()+'</strong><span><i style="background:'+color+'"></i>'+label+' · ACTIVE HEARTBEATS / 5M</span></div>').join("");
  $("global-map-count").textContent=locs.length+" LIVE GEO CLUSTERS";$("global-map-updated").textContent="UPDATED "+fmtTime(d.updatedAt);$("global-map-window").textContent="ROLLING "+Math.round((d.windowSeconds||180)/60)+" MINUTE WINDOW";$("global-live-state").textContent="LIVE EDGE TELEMETRY · "+fmtTime(d.updatedAt);
  const stream=events.slice(0,14);
  $("global-event-stream").innerHTML=stream.length?stream.map(x=>'<div class="global-event"><span class="time">'+fmtTime(Number(x.at)*1000)+'</span><span><b>'+esc(x.type||"event")+'</b><small>'+esc([x.city,x.region,countryLabel(x.country)].filter(Boolean).join(", ")||"Location unavailable")+' · '+esc(x.source==="app"?"Android app":x.domain||"Cloud TV")+(x.page?" · "+esc(x.page):"")+'</small></span><span class="global-tag">'+esc(x.source||"WEB").toUpperCase()+'</span></div>').join(""):'<div class="empty-state">No events in the latest five-minute sample. Live tracking remains connected.</div>';
