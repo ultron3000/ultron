@@ -24,7 +24,8 @@ struct CloudItem: Identifiable, Hashable {
 
     init(_ value: [String: Any], kind: String) {
         title = (value["title"] as? String) ?? (value["name"] as? String) ?? "Untitled"
-        image = (value["image"] as? String) ?? (value["img"] as? String) ?? (value["poster"] as? String) ?? (value["logo"] as? String) ?? ""
+        let rawImage = (value["image"] as? String) ?? (value["img"] as? String) ?? (value["poster"] as? String) ?? (value["posterUrl"] as? String) ?? (value["thumbnail"] as? String) ?? (value["logo"] as? String) ?? ""
+        image = Self.normalizedImageURL(rawImage)
         description = (value["description"] as? String) ?? (value["desc"] as? String) ?? (value["overview"] as? String) ?? ""
         category = (value["category"] as? String) ?? (value["genre"] as? String) ?? (value["language"] as? String) ?? ""
         let rawURL = (value["url"] as? String) ?? (value["href"] as? String) ?? ""
@@ -39,6 +40,17 @@ struct CloudItem: Identifiable, Hashable {
         source = value
         self.kind = kind
         id = "\(kind)-\(title.lowercased())-\(playback)-\(pageURL)-\(seasonNumber)-\(episodeNumber)"
+    }
+
+    private static func normalizedImageURL(_ raw: String) -> String {
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return "" }
+        if value.hasPrefix("//") { return "https:" + value }
+        if let url = URL(string: value), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) {
+            return value
+        }
+        if value.hasPrefix("/") { return "https://cloudtv.store" + value }
+        return ""
     }
 
     private static func resolvePlayback(_ value: [String: Any]) -> String {
@@ -182,6 +194,10 @@ final class CatalogueStore: ObservableObject {
 
 @main
 struct CloudTVApp: App {
+    init() {
+        URLCache.shared = URLCache(memoryCapacity: 96 * 1024 * 1024, diskCapacity: 512 * 1024 * 1024, diskPath: "cloudtv-image-cache")
+    }
+
     @StateObject private var store = CatalogueStore()
     var body: some Scene {
         WindowGroup {
