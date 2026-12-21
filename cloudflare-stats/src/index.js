@@ -340,7 +340,8 @@ export default {
         "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(install_hash) DO UPDATE SET " +
         "last_seen_at = excluded.last_seen_at, app_version = excluded.app_version, " +
         "app_version_code = excluded.app_version_code, android_sdk = excluded.android_sdk, distribution = excluded.distribution " +
-        "WHERE install_registry.app_version IS NOT excluded.app_version " +
+        "WHERE install_registry.last_seen_at < excluded.last_seen_at - 180 " +
+        "OR install_registry.app_version IS NOT excluded.app_version " +
         "OR install_registry.app_version_code IS NOT excluded.app_version_code " +
         "OR install_registry.android_sdk IS NOT excluded.android_sdk " +
         "OR install_registry.distribution IS NOT excluded.distribution"
@@ -597,11 +598,11 @@ export default {
       }
       try {
       const now = Math.floor(Date.now() / 1000);
-      const cachedPayload = await readDashboardCache(env, "app-stats", 600);
+      const cachedPayload = await readDashboardCache(env, "app-stats", 20);
       if (cachedPayload) return json(cachedPayload.data, 200, headers);
       const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
       const appWeekSince = now - 7 * 86400;
-      const [active, activeByDistribution, daily, downloads, installations, installsByDistribution, events, versions, downloadSources, aiInsight, appHourlyTrend, appDailyTrend] = await Promise.all([
+      const [active, activeByDistribution, daily, downloads, installations, installsByDistribution, events, versions, downloadSources, aiInsight, appHourlyTrend, appDailyTrend, variantSignals, latestVariantBuilds, appEventSignals] = await Promise.all([
         env.DB.prepare("SELECT COUNT(*) AS count FROM active_installs WHERE last_seen_at >= ?").bind(now - 300).first(),
         env.DB.prepare("SELECT COALESCE(ir.distribution,'unknown') AS distribution, COUNT(*) AS count FROM active_installs ai LEFT JOIN install_registry ir ON ir.install_hash=ai.install_hash WHERE ai.last_seen_at >= ? GROUP BY COALESCE(ir.distribution,'unknown')").bind(now - 300).all(),
         env.DB.prepare("SELECT COUNT(*) AS count FROM download_events WHERE utc_day = ? AND event_type IN ('apk_click','apk_download_redirect')").bind(utcDay).first(),
@@ -613,7 +614,10 @@ export default {
         env.DB.prepare("SELECT source, COUNT(*) AS count FROM download_events WHERE utc_day = ? GROUP BY source ORDER BY count DESC").bind(utcDay).all(),
         env.DB.prepare("SELECT summary, model, utc_day, created_at FROM ai_insights ORDER BY utc_day DESC LIMIT 1").first(),
         env.DB.prepare("SELECT strftime('%H', datetime(created_at,'unixepoch')) AS hour, event_type, COUNT(*) AS count FROM app_events WHERE created_at >= ? GROUP BY hour, event_type ORDER BY hour, event_type").bind(now - 86400).all(),
-        env.DB.prepare("SELECT utc_day AS day, event_type, COUNT(*) AS count FROM app_events WHERE created_at >= ? GROUP BY utc_day, event_type ORDER BY utc_day, event_type").bind(appWeekSince).all()
+        env.DB.prepare("SELECT utc_day AS day, event_type, COUNT(*) AS count FROM app_events WHERE created_at >= ? GROUP BY utc_day, event_type ORDER BY utc_day, event_type").bind(appWeekSince).all(),
+        env.DB.prepare("SELECT COALESCE(distribution,'unknown') AS distribution, COUNT(*) AS installations, MAX(last_seen_at) AS lastHeartbeatAt, MAX(android_sdk) AS maxAndroidSdk FROM install_registry GROUP BY COALESCE(distribution,'unknown') ORDER BY distribution").all(),
+        env.DB.prepare("SELECT distribution, app_version AS appVersion, app_version_code AS appVersionCode, android_sdk AS androidSdk, last_seen_at AS lastHeartbeatAt FROM install_registry i WHERE install_hash = (SELECT install_hash FROM install_registry WHERE COALESCE(distribution,'unknown') = COALESCE(i.distribution,'unknown') ORDER BY last_seen_at DESC LIMIT 1)").all(),
+        env.DB.prepare("SELECT COALESCE(distribution,'unknown') AS distribution, MAX(created_at) AS lastEventAt, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS events24h FROM app_events GROUP BY COALESCE(distribution,'unknown')").bind(now - 86400).all()
       ]);
       const payload = {
         totalDownloads: downloads?.totalDownloads ?? null,
@@ -627,11 +631,15 @@ export default {
         downloadSources: downloadSources?.results || [],
         appHourlyTrend: appHourlyTrend?.results || [],
         appDailyTrend: appDailyTrend?.results || [],
+        variantSignals: variantSignals?.results || [],
+        latestVariantBuilds: latestVariantBuilds?.results || [],
+        appEventSignals: appEventSignals?.results || [],
         aiInsight: aiInsight?.summary || null,
         aiInsightModel: aiInsight?.model || null,
         aiInsightDay: aiInsight?.utc_day || null,
         updatedAt: new Date().toISOString(),
         activeWindowSeconds: 300,
+        heartbeatIntervalSeconds: 240,
         totalDownloadsSource: "GitHub APK release asset download counts",
         downloadsTodaySource: "APK download redirects and legacy clicks today (UTC)",
         totalDownloadsAvailable: downloads !== null
