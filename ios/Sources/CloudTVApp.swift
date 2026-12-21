@@ -214,6 +214,7 @@ struct CloudHomeView: View {
     @State private var selectedTab = "For You"
     @State private var searchText = ""
     @State private var selectedItem: CloudItem?
+    @State private var selectedLiveChannel: CloudItem?
     @State private var selectedCategory = "All"
     @State private var showDiscovery = false
     @State private var heroIndex = 0
@@ -239,24 +240,17 @@ struct CloudHomeView: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .top) {
-                Color(red: 0.025, green: 0.035, blue: 0.065)
-                    .ignoresSafeArea()
-                VStack(spacing: 0) {
-                    header
-                    searchBar
-                    catalogueContent
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    bottomNavigation
-                }
-                .padding(.top, geometry.safeAreaInsets.top)
-                .padding(.bottom, geometry.safeAreaInsets.bottom)
-                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
+        ZStack {
+            Color(red: 0.025, green: 0.035, blue: 0.065).ignoresSafeArea()
+            VStack(spacing: 0) {
+                header
+                searchBar
+                catalogueContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                bottomNavigation
             }
-            .frame(width: geometry.size.width, height: geometry.size.height)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .ignoresSafeArea(.container, edges: .all)
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 20_000_000_000)
@@ -265,6 +259,9 @@ struct CloudHomeView: View {
         }
         .sheet(item: $selectedItem) { item in
             ItemDetailView(item: item)
+        }
+        .fullScreenCover(item: $selectedLiveChannel) { item in
+            CloudPlayerView(item: item, channels: store.channels)
         }
         .sheet(isPresented: $showDiscovery) {
             DiscoveryGameView(items: store.movies + store.series) { item in
@@ -403,7 +400,7 @@ struct CloudHomeView: View {
                 if selectedTab == "Live TV" {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 14) {
                         ForEach(filtered) { item in
-                            ChannelCard(item: item) { selectedItem = item }
+                            ChannelCard(item: item) { selectedLiveChannel = item }
                         }
                     }
                     .padding(.horizontal, 14).padding(.top, 4)
@@ -503,7 +500,7 @@ struct CloudHomeView: View {
                 HStack(alignment: .top, spacing: 11) {
                     ForEach(items) { item in
                         if title == "Live TV" {
-                            ChannelCard(item: item, compact: true) { selectedItem = item }
+                            ChannelCard(item: item, compact: true) { selectedLiveChannel = item }
                         } else {
                             PosterCard(item: item, compact: true) { selectedItem = item }
                         }
@@ -611,8 +608,11 @@ struct ChannelCard: View {
                     .font(.system(size: 12, weight: .semibold))
                     .lineLimit(2).multilineTextAlignment(.leading)
                     .foregroundStyle(.white)
-                if !item.category.isEmpty {
-                    Text(item.category.uppercased())
+                HStack(spacing: 5) {
+                    Circle().fill(Color.red).frame(width: 6, height: 6)
+                    Text("LIVE").font(.system(size: 8, weight: .black)).foregroundStyle(.red)
+                    Spacer(minLength: 4)
+                    Text((item.source["language"] as? String) ?? item.category)
                         .font(.system(size: 8, weight: .bold))
                         .foregroundStyle(.cyan).lineLimit(1)
                 }
