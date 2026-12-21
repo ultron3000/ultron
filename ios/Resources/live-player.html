@@ -344,7 +344,10 @@ const playbackModal = document.getElementById('playbackModal');
     }
     function isYouTube(url) {
       if (!url) return false;
-      return url.includes('youtube.com') || url.includes('youtu.be') || url.includes('youtube-nocookie.com') || url.includes('/embed/');
+      try {
+        const host = new URL(url).hostname.toLowerCase().replace(/^www\\./, '');
+        return host === 'youtu.be' || host === 'youtube.com' || host.endsWith('.youtube.com') || host === 'youtube-nocookie.com' || host.endsWith('.youtube-nocookie.com');
+      } catch (_) { return false; }
     }
 
     // Load heavy playback engines only for the stream type that needs them.
@@ -388,17 +391,7 @@ const playbackModal = document.getElementById('playbackModal');
     }
 
     async function openPlayer(list, index) {
-      // Gate playback without changing the page URL or reloading on channel click.
-      // The Check Again button performs the fresh reload after Shields are changed.
-      if (!window.__ultronAdblockVerified) {
-        if (typeof window.__ultronDetectAdBlocker === "function" && window.__ultronDetectAdBlocker()) {
-          window.__ultronPendingChannel = [list, index];
-          window.__ultronShowAdblockMessage();
-          return;
-        }
-
-        window.__ultronAdblockVerified = true;
-      }
+      // iOS build is intentionally ad-free; do not run Android ad-blocker gates.
       if (!Array.isArray(list) || list.length === 0 || index == null || index < 0 || index >= list.length) return;
       
       currentFiltered = list;
@@ -432,23 +425,36 @@ const playbackModal = document.getElementById('playbackModal');
         }
       }, 100);
 
-      // DASH / MPD Key setup
-      if (typeof movie.video === 'object' && movie.video.mpd) {
+      // DASH / MPD: use Shaka only when this iOS WebKit build exposes MSE.
+      // ClearKey values are passed through unchanged; unsupported DRM is reported clearly.
+      if ((typeof movie.video === 'object' && movie.video && movie.video.mpd) || /\\.mpd(?:$|[?#])/i.test(src)) {
         const v = document.getElementById(modalVideoId);
+        const manifest = (typeof movie.video === 'object' && movie.video && movie.video.mpd) || src;
         try {
-          if (!window.shaka || !window.shaka.Player) await ensurePlayerScript('https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.7.11/shaka-player.compiled.js');
-          window.shakaPlayer = new shaka.Player(v);
-          window.shakaPlayer.addEventListener('error', () => triggerExternalFallback(movie, src));
-          if (movie.video.key) {
-            const [kid, key] = movie.video.key.split(':');
-            window.shakaPlayer.configure({ drm: { clearKeys: { [kid]: key } } });
+          if (!window.MediaSource || !window.MediaSource.isTypeSupported) {
+            throw new Error('This iOS version does not expose Media Source Extensions for DASH playback.');
           }
-          await window.shakaPlayer.load(movie.video.mpd);
-          v.play().catch(()=>{});
+          if (!window.shaka || !window.shaka.Player) await ensurePlayerScript('https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.7.11/shaka-player.compiled.js');
+          if (!shaka.Player.isBrowserSupported()) throw new Error('The DASH engine is not supported by this iOS version.');
+          window.shakaPlayer = new shaka.Player(v);
+          window.shakaPlayer.addEventListener('error', event => {
+            const detail = event.detail || {};
+            triggerExternalFallback(movie, src);
+            console.warn('Cloud TV iOS DASH error', detail);
+          });
+          if (typeof movie.video === 'object' && movie.video && movie.video.key) {
+            const parts = String(movie.video.key).split(':');
+            if (parts.length === 2 && parts[0] && parts[1]) {
+              window.shakaPlayer.configure({ drm: { clearKeys: { [parts[0]]: parts[1] } } });
+            }
+          }
+          await window.shakaPlayer.load(manifest);
+          v.play().catch(() => {});
           playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
           return;
-        } catch (e) { 
-          triggerExternalFallback(movie, src);
+        } catch (e) {
+          modalDesc.textContent = 'DASH playback unavailable on this device';
+          console.warn('Cloud TV iOS DASH playback failed:', e);
           return;
         }
       }
@@ -475,9 +481,16 @@ const playbackModal = document.getElementById('playbackModal');
         return;
       }
 
-      // Optimized Lag-Fixing HLS Stream Engine Implementation with advanced configuration tuning
+      // Prefer iOS native HLS playback. WebKit's AVFoundation pipeline is more reliable
+      // and avoids loading the Android-oriented JavaScript HLS engine on iPhone/iPad.
       if (isHls(src)) {
         const v = document.getElementById(modalVideoId);
+        if (v.canPlayType('application/vnd.apple.mpegurl')) {
+          v.src = src;
+          v.play().catch(() => { modalDesc.textContent = 'Tap Play to start this live stream'; });
+          playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
+          return;
+        }
         try { if (!window.Hls) await ensurePlayerScript('https://cdn.jsdelivr.net/npm/hls.js@1.5.1/dist/hls.min.js'); } catch (e) { console.warn('HLS engine unavailable', e); }
         if (window.Hls && Hls.isSupported()) {
           currentHls = new Hls({
@@ -526,12 +539,8 @@ const playbackModal = document.getElementById('playbackModal');
   playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
 });
 
-        } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
-          v.src = src;
-          v.play().catch(()=>{});
-          playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
         } else {
-          triggerExternalFallback(movie, src);
+          modalDesc.textContent = 'This live stream format is not supported by this iOS version.';
         }
         return;
       }
