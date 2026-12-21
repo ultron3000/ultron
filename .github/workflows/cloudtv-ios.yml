@@ -85,6 +85,7 @@ jobs:
           mkdir -p simulator-output
           ditto -c -k --sequesterRsrc --keepParent "$APP" CloudTV-iOS-Simulator.zip
           cp "$APP/Info.plist" simulator-output/app-Info.plist
+          xcrun simctl boot "$DEVICE_ID" || true
           if python3 -c 'import subprocess,sys; subprocess.run(["xcrun","simctl","bootstatus",sys.argv[1],"-b"],check=True,timeout=180)' "$DEVICE_ID"; then
             xcrun simctl status_bar "$DEVICE_ID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
             xcrun simctl install "$DEVICE_ID" "$APP"
