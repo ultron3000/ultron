@@ -22,7 +22,7 @@ Every push affecting `ios/**` or this workflow on the `cloudtv-ios-app` branch r
 
 Open the repository's Releases page and choose the newest **Cloud TV iOS Test Build**. Download `CloudTV-iOS-Unsigned.ipa` for sideloading. The simulator ZIP is not for a physical iPhone.
 
-**Important signing limitation:** the IPA is intentionally unsigned. A user must sign it for their own device using a supported sideloading workflow such as AltStore. The IPA cannot be installed just by tapping a public download link. Apple's free Personal Team provisioning is temporary and must be refreshed periodically; Apple currently documents seven-day expiry and limits for free personal testing. See [Apple's developer account overview](https://developer.apple.com/help/account/basics/about-your-developer-account/).
+**How the iPhone tester installs it:** the IPA is intentionally unsigned, so it cannot be installed by tapping the download. The tester downloads `CloudTV-iOS-Unsigned.ipa`, then uses AltStore (or another trusted sideloading tool) to sign and install it with their own Apple Account. AltStore setup requires AltServer on a Windows PC or Mac and the iPhone connected for the initial setup. With a free Apple Account, the app's signing expires after seven days and must be refreshed. The tester does not need your Apple Account or your signing credentials. See [Apple's developer account overview](https://developer.apple.com/help/account/basics/about-your-developer-account/).
 
 A Mac or iPhone is not required to run the hosted build. A physical iPhone is still required for real-device installation, playback, layout, rotation, and performance testing.
 
