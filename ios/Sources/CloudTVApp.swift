@@ -400,15 +400,21 @@ struct CloudHomeView: View {
                         }.padding(.horizontal, 14)
                     }
                 }
-                LazyVGrid(
-                    columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())],
-                    spacing: 16
-                ) {
-                    ForEach(filtered) { item in
-                        PosterCard(item: item) { selectedItem = item }
+                if selectedTab == "Live TV" {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 14) {
+                        ForEach(filtered) { item in
+                            ChannelCard(item: item) { selectedItem = item }
+                        }
                     }
+                    .padding(.horizontal, 14).padding(.top, 4)
+                } else {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 106, maximum: 170), spacing: 12)], spacing: 16) {
+                        ForEach(filtered) { item in
+                            PosterCard(item: item) { selectedItem = item }
+                        }
+                    }
+                    .padding(.horizontal, 14).padding(.top, 4)
                 }
-                .padding(.horizontal, 14).padding(.top, 4)
             }
         }
         .refreshable { await store.refresh() }
@@ -495,7 +501,13 @@ struct CloudHomeView: View {
                 .padding(.horizontal, 15)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 11) {
-                    ForEach(items) { item in PosterCard(item: item, compact: true) { selectedItem = item } }
+                    ForEach(items) { item in
+                        if title == "Live TV" {
+                            ChannelCard(item: item, compact: true) { selectedItem = item }
+                        } else {
+                            PosterCard(item: item, compact: true) { selectedItem = item }
+                        }
+                    }
                 }.padding(.horizontal, 15)
             }
         }.padding(.top, 22)
@@ -572,6 +584,42 @@ struct PosterCard: View {
                 if !item.category.isEmpty { Text(item.category.uppercased()).font(.system(size: 8, weight: .bold)).foregroundStyle(.cyan).lineLimit(1) }
             }.frame(width: compact ? 112 : nil, alignment: .leading)
         }.buttonStyle(.plain)
+    }
+}
+
+struct ChannelCard: View {
+    let item: CloudItem
+    var compact = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 7) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.075))
+                    AsyncImage(url: URL(string: item.image)) { phase in
+                        if let image = phase.image {
+                            image.resizable().scaledToFit().padding(9)
+                        } else {
+                            Image(systemName: "tv").font(.system(size: 25, weight: .medium)).foregroundStyle(.white.opacity(0.35))
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .aspectRatio(16 / 9, contentMode: .fit)
+                Text(item.title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(2).multilineTextAlignment(.leading)
+                    .foregroundStyle(.white)
+                if !item.category.isEmpty {
+                    Text(item.category.uppercased())
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(.cyan).lineLimit(1)
+                }
+            }
+            .frame(width: compact ? 150 : nil, alignment: .leading)
+        }
+        .buttonStyle(.plain)
     }
 }
 
