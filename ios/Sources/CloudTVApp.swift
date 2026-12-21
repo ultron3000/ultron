@@ -825,6 +825,31 @@ struct CloudPlayerView: View {
     }
 }
 
+private func installCloudTVAdBlockRules(on webView: WKWebView, then loadContent: @escaping () -> Void) {
+    let rules = """
+    [
+      {
+        "trigger": {
+          "url-filter": "^https?://([^/]+\\.)*(bendspecimen\\.com|bancadeltempoidea\\.org|capitalhospitals\\.org|czernik\\.org|aarems\\.org|fungatewhalers\\.com|claspedstabber\\.com)(/|$)"
+        },
+        "action": { "type": "block" }
+      }
+    ]
+    """
+    guard let store = WKContentRuleListStore.default() else {
+        loadContent()
+        return
+    }
+    store.compileContentRuleList(forIdentifier: "CloudTVAdFreeRules", encodedContentRuleList: rules) { ruleList, _ in
+        DispatchQueue.main.async {
+            if let ruleList {
+                webView.configuration.userContentController.add(ruleList)
+            }
+            loadContent()
+        }
+    }
+}
+
 struct CloudPlayerWebView: UIViewRepresentable {
     let payload: String
     let isLive: Bool
@@ -859,11 +884,13 @@ struct CloudPlayerWebView: UIViewRepresentable {
         webView.uiDelegate = context.coordinator
 
         let assetName = isLive ? "live-player" : "player"
-        if let file = Bundle.main.url(forResource: assetName, withExtension: "html"),
-           let html = try? String(contentsOf: file, encoding: .utf8) {
-            webView.loadHTMLString(html, baseURL: URL(string: "https://cloudtv.store/"))
-        } else {
-            webView.loadHTMLString("<html><body style='background:#000;color:#fff;font:16px sans-serif'>Cloud TV player asset is missing.</body></html>", baseURL: URL(string: "https://cloudtv.store/"))
+        installCloudTVAdBlockRules(on: webView) {
+            if let file = Bundle.main.url(forResource: assetName, withExtension: "html"),
+               let html = try? String(contentsOf: file, encoding: .utf8) {
+                webView.loadHTMLString(html, baseURL: URL(string: "https://cloudtv.store/"))
+            } else {
+                webView.loadHTMLString("<html><body style='background:#000;color:#fff;font:16px sans-serif'>Cloud TV player asset is missing.</body></html>", baseURL: URL(string: "https://cloudtv.store/"))
+            }
         }
         return webView
     }
@@ -959,7 +986,9 @@ struct ProviderWebView: UIViewRepresentable {
         view.scrollView.isScrollEnabled = false
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
-        view.load(URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 25))
+        installCloudTVAdBlockRules(on: view) {
+            view.load(URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 25))
+        }
         return view
     }
     func updateUIView(_ uiView: WKWebView, context: Context) {}
