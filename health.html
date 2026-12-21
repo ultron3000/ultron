@@ -312,7 +312,7 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
   <div class="web-kpi"><strong id="app-events">—</strong><span>App events · today UTC</span></div>
   <div class="web-kpi"><strong id="app-apk-downloads">—</strong><span>APK release downloads · all time</span></div>
  </div>
- <div class="tiles" id="app-variants" style="margin-top:14px"><div class="empty-state">Waiting for app telemetry.</div></div>
+ <div class="tiles" id="app-variants" style="margin-top:14px"><div class="empty-state">Waiting for app telemetry.</div></div><div class="small" id="app-telemetry-meta" style="margin-top:10px">Live counts use successful heartbeats received in the last five minutes. The app sends heartbeats while it is in the foreground.</div>
  <div class="web-kpis" style="margin-top:14px">
   <div class="web-kpi"><strong id="app-play-requests">—</strong><span>Playback launch requests · today UTC</span></div>
   <div class="web-kpi"><strong id="app-source-errors">—</strong><span>Missing-source errors · today UTC</span></div>
@@ -388,6 +388,9 @@ async function loadAppAnalytics(){
   setFeedState("app","ok","Android app telemetry");
   const active=Object.fromEntries((d.activeByDistribution||[]).map(x=>[x.distribution,Number(x.count||0)]));
   const installs=Object.fromEntries((d.installsByDistribution||[]).map(x=>[x.distribution,Number(x.count||0)]));
+  const signals=Object.fromEntries((d.variantSignals||[]).map(x=>[x.distribution,x]));
+  const latestBuilds=Object.fromEntries((d.latestVariantBuilds||[]).map(x=>[x.distribution,x]));
+  const eventSignals=Object.fromEntries((d.appEventSignals||[]).map(x=>[x.distribution,x]));
   const today=(d.todayEvents||[]).reduce((sum,x)=>sum+Number(x.count||0),0);
   $("app-active").textContent=Number(d.activeUsers||0).toLocaleString();$("ov-app-active").textContent=Number(d.activeUsers||0).toLocaleString();$("ov-app-events").textContent=today.toLocaleString();
   $("app-installs").textContent=Number(d.totalInstallations||0).toLocaleString();
@@ -408,11 +411,21 @@ async function loadAppAnalytics(){
   const eventNames={app_foreground:"App foreground / launch",catalogue_refresh:"Catalogue refresh",catalogue_error:"Catalogue refresh error",playback_start:"Playback launch request",playback_error:"Missing or invalid media source"};
   $("app-event-breakdown").innerHTML=appEvents.length?appEvents.map(x=>'<div class="insight-item"><span class="path">'+esc(eventNames[x.event_type]||x.event_type)+' · '+esc(x.distribution||"unknown")+'</span><b>'+Number(x.count||0).toLocaleString()+(x.avg_duration_ms!=null?' · '+Math.round(Number(x.avg_duration_ms))+' ms avg':'')+'</b></div>').join(""):'<div class="empty-state">No app events have been received today (UTC).</div>';
   const cards=[
-   {name:"Direct APK",active:active.apk||0,installs:installs.apk||0,version:"store.cloudtv.android"},
-   {name:"Google Play",active:active.play||0,installs:installs.play||0,version:"store.cloudtv.android.play"},
-   {name:"Older builds",active:active.unknown||0,installs:installs.unknown||0,version:"Legacy telemetry without distribution tag"}
+   {name:"Direct APK",distribution:"apk",packageName:"store.cloudtv.android"},
+   {name:"Google Play",distribution:"play",packageName:"store.cloudtv.android.play"},
+   {name:"Legacy / unknown",distribution:"unknown",packageName:"Older builds without a reliable distribution tag"}
   ];
-  $("app-variants").innerHTML=cards.map(x=>'<div class="tile"><div class="name">'+esc(x.name)+'</div><div class="metric">'+x.active.toLocaleString()+'</div><div class="small">active now · '+x.installs.toLocaleString()+' observed installs</div><div class="small">'+esc(x.version)+'</div></div>').join("");
+  const fmtEpoch=value=>Number(value)>0?fmtTime(new Date(Number(value)*1000).toISOString()):"No signal recorded";
+  $("app-variants").innerHTML=cards.map(x=>{
+   const s=signals[x.distribution]||{},buildInfo=latestBuilds[x.distribution]||{},e=eventSignals[x.distribution]||{};
+   const live=Number(active[x.distribution]||0),observed=Number(installs[x.distribution]??s.installations??0);
+   const state=live>0?"LIVE":Number(s.lastHeartbeatAt)>0?"NO CURRENT HEARTBEAT":"NO HEARTBEAT";
+   const pillClass=live>0?"ok":Number(s.lastHeartbeatAt)>0?"warn":"bad";
+   const build=buildInfo.appVersion?esc(buildInfo.appVersion)+" (code "+esc(buildInfo.appVersionCode??"—")+")":"Not reported";
+   const sdk=buildInfo.androidSdk??"—";
+   return '<div class="tile"><div class="row"><span class="name">'+esc(x.name)+'</span><span class="pill '+pillClass+'">'+state+'</span></div><div class="metric">'+live.toLocaleString()+'</div><div class="small">active in last 5 min · '+observed.toLocaleString()+' observed installations</div><div class="small">'+esc(x.packageName)+'</div><div class="small">Latest reporting build: '+build+' · Android SDK '+esc(sdk)+'</div><div class="small">Last heartbeat: '+esc(fmtEpoch(s.lastHeartbeatAt))+'</div><div class="small">Last app event: '+esc(fmtEpoch(e.lastEventAt))+' · '+Number(e.events24h||0).toLocaleString()+' events / 24h</div></div>';
+  }).join("");
+  $("app-telemetry-meta").textContent="Updated "+fmtTime(d.updatedAt)+" · Live window "+Math.round(Number(d.activeWindowSeconds||300)/60)+" minutes · heartbeat interval 4 minutes while the app is foregrounded. Observed installations are anonymous devices that have reported at least once, not Play Console install totals.";
   $("app-versions").innerHTML=(d.installedVersions||[]).length?(d.installedVersions||[]).map(x=>'<div class="insight-item"><span class="path">'+esc(x.distribution||"unknown")+' · '+esc(x.app_version||"unknown")+' (code '+esc(x.app_version_code??"—")+')</span><b>'+Number(x.installations||0).toLocaleString()+'</b></div>').join(""):'<div class="empty-state">No version heartbeats received yet.</div>';
   const insight=d.aiInsight||"The daily system analysis will appear here after the next scheduled intelligence cycle.";
   $("app-ai-insight").innerHTML='<b>Daily operations insight'+(d.aiInsightDay?' · '+esc(d.aiInsightDay):'')+'</b><p>'+esc(insight)+'</p>';
@@ -676,7 +689,7 @@ drawGlobalGlobe();
  }
 });
 setInterval(()=>{if(auth?.currentUser)loadWebAnalytics();},600000);
-setInterval(()=>{if(auth?.currentUser)loadAppAnalytics();},600000);
+setInterval(()=>{if(auth?.currentUser)loadAppAnalytics();},30000);
 setInterval(()=>{if(auth?.currentUser)loadActivityFeed();},60000);
 setInterval(()=>{if(auth?.currentUser)loadGeoIntelligence();},60000);
 $("refresh").addEventListener("click",()=>{if(auth?.currentUser){load();loadWebAnalytics();loadAppAnalytics();loadActivityFeed();loadGeoIntelligence();drawGlobalGlobe();}});
