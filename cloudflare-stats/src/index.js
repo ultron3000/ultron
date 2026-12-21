@@ -431,15 +431,15 @@ export default {
     if (url.pathname === "/api/geo/stats" && request.method === "GET") {
       try { await verifyFirebaseAdmin(request, env); }
       catch (error) { return json({ error: "Administrator access required" }, 403, headers); }
-      const cachedPayload = await readDashboardCache(env, "geo", 45);
+      const cachedPayload = await readDashboardCache(env, "geo", 15);
       if (cachedPayload) return json(cachedPayload.data, 200, headers);
       const now = Math.floor(Date.now() / 1000), since = now - 180, eventSince = now - 300, previousEventSince = now - 600;
       try {
-        const [active, appActive, webLocations, appLocations, connections, webEvents, appEvents, edgeWeb, edgeApp, eventTotal, previousEventTotal, errorTotal] = await Promise.all([
+        const [active, appActive, webLocations, appLocations, connections, webEvents, appEvents, edgeWeb, edgeApp, eventTotal, previousEventTotal, errorTotal, appVariantActive] = await Promise.all([
           env.DB.prepare("SELECT COUNT(*) AS count FROM web_sessions WHERE last_seen_at >= ?").bind(since).first(),
-          env.DB.prepare("SELECT COUNT(DISTINCT install_hash) AS count FROM app_events WHERE created_at >= ?").bind(since).first(),
+          env.DB.prepare("SELECT COUNT(DISTINCT install_hash) AS count FROM active_installs WHERE last_seen_at >= ?").bind(now - 300).first(),
           env.DB.prepare("SELECT country_code AS country, region_name AS region, city_name AS city, latitude AS lat, longitude AS lon, COUNT(*) AS sessions FROM web_sessions WHERE last_seen_at >= ? GROUP BY country_code, region_name, city_name, latitude, longitude ORDER BY sessions DESC LIMIT 80").bind(since).all(),
-          env.DB.prepare("SELECT country_code AS country, region_name AS region, city_name AS city, latitude AS lat, longitude AS lon, COUNT(DISTINCT install_hash) AS signals FROM app_events WHERE created_at >= ? GROUP BY country_code, region_name, city_name, latitude, longitude ORDER BY signals DESC LIMIT 80").bind(since).all(),
+          env.DB.prepare("SELECT country_code AS country, region_name AS region, city_name AS city, latitude AS lat, longitude AS lon, COALESCE(distribution,'unknown') AS distribution, COUNT(DISTINCT install_hash) AS signals FROM app_events WHERE created_at >= ? GROUP BY country_code, region_name, city_name, latitude, longitude, COALESCE(distribution,'unknown') ORDER BY signals DESC LIMIT 120").bind(eventSince).all(),
           env.DB.prepare("SELECT domain, page_path AS page, country_code AS country, region_name AS region, city_name AS city, COUNT(*) AS sessions FROM web_sessions WHERE last_seen_at >= ? GROUP BY domain, page_path, country_code, region_name, city_name ORDER BY sessions DESC LIMIT 18").bind(since).all(),
           env.DB.prepare("SELECT e.event_type AS type, e.created_at AS at, e.domain, e.page_path AS page, s.country_code AS country, s.region_name AS region, s.city_name AS city, 'website' AS source FROM web_events e LEFT JOIN web_sessions s ON s.session_hash=e.session_hash WHERE e.created_at >= ? ORDER BY e.created_at DESC LIMIT 24").bind(eventSince).all(),
           env.DB.prepare("SELECT event_type AS type, created_at AS at, distribution, app_version, country_code AS country, region_name AS region, city_name AS city, 'app' AS source FROM app_events WHERE created_at >= ? ORDER BY created_at DESC LIMIT 24").bind(eventSince).all(),
@@ -447,7 +447,8 @@ export default {
           env.DB.prepare("SELECT edge_colo AS colo, country_code AS country, COUNT(*) AS signals FROM app_events WHERE created_at >= ? AND edge_colo IS NOT NULL GROUP BY edge_colo, country_code ORDER BY signals DESC LIMIT 12").bind(since).all(),
           env.DB.prepare("SELECT COUNT(*) AS count FROM (SELECT created_at FROM web_events WHERE created_at >= ? UNION ALL SELECT created_at FROM app_events WHERE created_at >= ?)").bind(eventSince,eventSince).first(),
           env.DB.prepare("SELECT COUNT(*) AS count FROM (SELECT created_at FROM web_events WHERE created_at >= ? AND created_at < ? UNION ALL SELECT created_at FROM app_events WHERE created_at >= ? AND created_at < ?)").bind(previousEventSince,eventSince,previousEventSince,eventSince).first(),
-          env.DB.prepare("SELECT COUNT(*) AS count FROM (SELECT created_at FROM web_events WHERE created_at >= ? AND event_type='media_error' UNION ALL SELECT created_at FROM app_events WHERE created_at >= ? AND event_type IN ('playback_error','catalogue_error'))").bind(eventSince,eventSince).first()
+          env.DB.prepare("SELECT COUNT(*) AS count FROM (SELECT created_at FROM web_events WHERE created_at >= ? AND event_type='media_error' UNION ALL SELECT created_at FROM app_events WHERE created_at >= ? AND event_type IN ('playback_error','catalogue_error'))").bind(eventSince,eventSince).first(),
+          env.DB.prepare("SELECT COALESCE(ir.distribution,'unknown') AS distribution, COUNT(DISTINCT ai.install_hash) AS count FROM active_installs ai LEFT JOIN install_registry ir ON ir.install_hash=ai.install_hash WHERE ai.last_seen_at >= ? GROUP BY COALESCE(ir.distribution,'unknown')").bind(now - 300).all()
         ]);
         const merged = new Map();
         for (const row of webLocations?.results || []) {
@@ -459,10 +460,13 @@ export default {
         }
         for (const row of appLocations?.results || []) {
           const key = [row.country || "XX",row.region || "",row.city || "City not reported"].join("|");
-          const item = merged.get(key) || { country:row.country,region:row.region,city:row.city,lat:null,lon:null,webSessions:0,appSignals:0 };
+          const item = merged.get(key) || { country:row.country,region:row.region,city:row.city,lat:null,lon:null,webSessions:0,appSignals:0,apkSignals:0,playSignals:0,unknownSignals:0 };
           const lat = row.lat == null ? null : Number(row.lat), lon = row.lon == null ? null : Number(row.lon);
           if (item.lat == null && Number.isFinite(lat) && Number.isFinite(lon)) { item.lat=lat; item.lon=lon; }
-          item.appSignals += Number(row.signals || 0); merged.set(key,item);
+          const variant = ["apk","play"].includes(String(row.distribution||"").toLowerCase()) ? String(row.distribution).toLowerCase() : "unknown";
+          item.appSignals += Number(row.signals || 0);
+          item[variant+"Signals"] = Number(item[variant+"Signals"]||0) + Number(row.signals||0);
+          merged.set(key,item);
         }
         const edgeMap = new Map();
         for (const row of [...(edgeWeb?.results || []),...(edgeApp?.results || [])]) {
@@ -473,6 +477,7 @@ export default {
         const events = [...(webEvents?.results || []),...(appEvents?.results || [])].map(x => ({...x,at:Number(x.at)})).sort((a,b)=>b.at-a.at).slice(0,30);
         const payload = {
           activeSessions:Number(active?.count || 0), activeAppSources:Number(appActive?.count || 0),
+          activeAppVariants:Object.fromEntries((appVariantActive?.results||[]).map(x=>[x.distribution,Number(x.count||0)])),
           locations:[...merged.values()].sort((a,b)=>(b.webSessions+b.appSignals)-(a.webSessions+a.appSignals)).slice(0,40),
           connections:connections?.results || [], events, eventCount5m:Number(eventTotal?.count || 0), previousEventCount5m:Number(previousEventTotal?.count || 0), errorCount5m:Number(errorTotal?.count || 0),
           edgeLocations:[...edgeMap.values()].sort((a,b)=>b.signals-a.signals).slice(0,12),
