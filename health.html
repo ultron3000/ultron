@@ -587,8 +587,8 @@ function renderGeo(d){
  neuralSessions=Number(d.activeSessions||0);$("neural-active").textContent="ACTIVE SESSIONS · "+neuralSessions;
 }
 async function loadGeoIntelligence(){
- try{const r=await adminFetch("https://cloudtv-stats.jarfri3000.workers.dev/api/geo/stats?ts="+Date.now());if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();globalLocations=d.locations||[];globalEvents=d.events||[];globalEdges=d.edgeLocations||[];renderGeo(d);renderGlobalIntelligence(d);drawGlobalGlobe();setFeedState("geo",d.queryWarnings?.length?"warn":"ok",d.queryWarnings?.length?"Partial geospatial data · "+d.queryWarnings.join(", "):"Cloudflare geospatial telemetry");}
- catch(e){$("geoMeta").textContent="Geographic telemetry unavailable: "+e.message;$("global-live-state").textContent="EDGE TELEMETRY OFFLINE";setFeedState("geo","bad",e.message);}
+ try{const r=await adminFetch("https://cloudtv-stats.jarfri3000.workers.dev/api/geo/stats?ts="+Date.now());if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();globalLocations=d.locations||[];globalEvents=d.events||[];globalEdges=d.edgeLocations||[];renderGeo(d);renderGlobalIntelligence(d);drawGlobalGlobe();$("global-map-updated").textContent=globalLocations.length?"LIVE · "+fmtTime(d.updatedAt):"LIVE · NO RECENT GEO SIGNALS";$("global-map-updated").className="pill "+(d.queryWarnings?.length?"warn":"ok");$("global-live-state").textContent="EDGE TELEMETRY ONLINE";setFeedState("geo",d.queryWarnings?.length?"warn":"ok",d.queryWarnings?.length?"Partial geospatial data · "+d.queryWarnings.join(", "):"Cloudflare geospatial telemetry");}
+ catch(e){const message=e.message||"Unknown error";$("geoMeta").textContent="Geographic telemetry unavailable: "+message;$("global-live-state").textContent="EDGE TELEMETRY OFFLINE";$("global-map-updated").textContent="FEED ERROR · "+message;$("global-map-updated").className="pill bad";$("global-event-stream").innerHTML='<div class="empty-state">Live geographic feed unavailable: '+esc(message)+'</div>';setFeedState("geo","bad",message);}
 }
 
 async function loadActivityFeed(){
