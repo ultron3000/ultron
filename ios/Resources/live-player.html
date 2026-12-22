@@ -350,6 +350,38 @@ const playbackModal = document.getElementById('playbackModal');
       } catch (_) { return false; }
     }
 
+    // Convert Mega file pages to the provider's embedded playback endpoint.
+    // This keeps playback in the modal rather than triggering Safari/new-window flows.
+    function providerEmbedURL(raw) {
+      try {
+        const url = new URL(raw);
+        const host = url.hostname.toLowerCase().replace(/^www\\./, '');
+        if ((host === 'mega.nz' || host === 'mega.co.nz') && url.pathname.startsWith('/file/')) {
+          const parts = url.pathname.split('/').filter(Boolean);
+          const fileId = parts[1];
+          if (fileId) return 'https://mega.nz/embed/' + encodeURIComponent(fileId) + (url.hash || '');
+        }
+      } catch (_) {}
+      return raw;
+    }
+
+    function openProviderFrame(raw, title) {
+      const frame = document.createElement('iframe');
+      frame.src = providerEmbedURL(raw);
+      frame.title = title || 'Cloud TV provider player';
+      frame.width = '100%';
+      frame.height = '100%';
+      frame.frameBorder = '0';
+      frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-read; clipboard-write';
+      frame.allowFullscreen = true;
+      frame.setAttribute('webkitallowfullscreen', '');
+      frame.setAttribute('mozallowfullscreen', '');
+      frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      frame.style.cssText = 'width:100%;height:100%;border:0;background:#000;display:block';
+      playerWrapper.replaceChildren(frame);
+      return frame;
+    }
+
     // Load heavy playback engines only for the stream type that needs them.
     const playerScripts = {};
     function ensurePlayerScript(url) {
@@ -465,7 +497,7 @@ const playbackModal = document.getElementById('playbackModal');
           lc.includes('livesportz.cfd') || lc.includes('tvwap.pages.dev') || lc.includes('sonucdn-v3.pages.dev') || lc.includes('live4wab.pages.dev') ||
           lc.includes('joplay.lrl45.workers.dev') || lc.includes('jiogo.pages.dev') || lc.includes('tvgotk.wapka.site') || 
           lc.includes('dood') || lc.includes('vidcdn') || lc.includes('ok.ru') || lc.includes('livecricketsl.cc.nf') || lc.includes('mega.nz') || lc.includes('mega.co.nz') || lc.includes('turboembed.com') || lc.includes('lizer123.site') || lc.includes('/embed/')) {
-        playerWrapper.innerHTML = `<iframe src="${src}" title="Cloud TV channel" width="100%" height="100%" frameborder="0" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture; fullscreen" webkitallowfullscreen mozallowfullscreen loading="eager" referrerpolicy="strict-origin-when-cross-origin" style="background:#000"></iframe>`;
+        openProviderFrame(src, movie.title || 'Cloud TV channel');
         playPauseBtn.innerHTML = 'Ⅱ<span>Pause</span>';
         return;
       }
