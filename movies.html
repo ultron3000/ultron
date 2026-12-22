@@ -10005,6 +10005,18 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
       initCategories();
       renderMovies();
       renderMovieHero("first");
+
+    // Resume the movie selected before the anti-adblock check reload.
+    try {
+      const pendingTitle = sessionStorage.getItem("ultronPendingMovieTitle");
+      if (pendingTitle) {
+        sessionStorage.removeItem("ultronPendingMovieTitle");
+        const pendingIndex = movies.findIndex(movie =>
+          (movie.title || "").trim().toLocaleLowerCase() === pendingTitle.trim().toLocaleLowerCase()
+        );
+        if (pendingIndex >= 0) openPlayer(pendingIndex);
+      }
+    } catch (_) {}
     }
 
     // Progressive catalogue renderer: keep every title, but avoid mounting
@@ -10100,6 +10112,42 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
 
     searchInput.addEventListener("input", () => { renderMovies(); renderMovieHero("first"); });
 
+    // Match tv.html: count distinct ad-network script failures.
+    window.__ultronBlockedAdHosts = new Set();
+    window.addEventListener("error", function (event) {
+      const failed = event.target;
+      if (!failed || failed.tagName !== "SCRIPT" || !failed.src) return;
+      try {
+        const host = new URL(failed.src, window.location.href).hostname.toLowerCase();
+        const adHosts = ["bendspecimen.com", "bancadeltempoidea.org", "capitalhospitals.org", "czernik.org", "aarems.org", "fungatewhalers.com", "claspedstabber.com"];
+        if (adHosts.some(domain => host === domain || host.endsWith("." + domain))) window.__ultronBlockedAdHosts.add(host);
+      } catch (_) {}
+    }, true);
+
+    // The existing ad block is injected once, and only after a movie-play request.
+    let movieAdsActivationPromise = null;
+    function activateMovieAds() {
+      if (movieAdsActivationPromise) return movieAdsActivationPromise;
+      movieAdsActivationPromise = (async () => {
+        const template = document.getElementById("cloudtvMovieAdsTemplate");
+        if (!template) return;
+        for (const node of Array.from(template.content.childNodes)) {
+          if (node.nodeType !== Node.ELEMENT_NODE || node.tagName !== "SCRIPT") {
+            document.body.appendChild(node.cloneNode(true));
+            continue;
+          }
+          const script = document.createElement("script");
+          for (const attr of Array.from(node.attributes)) script.setAttribute(attr.name, attr.value);
+          script.textContent = node.textContent;
+          if (script.src) await new Promise(resolve => {
+            script.onload = resolve; script.onerror = resolve; document.body.appendChild(script);
+          });
+          else document.body.appendChild(script);
+        }
+      })();
+      return movieAdsActivationPromise;
+    }
+
     // Modal & Player Control logic supporting both `.video` and `.url` properties
     const modal = document.getElementById("playbackModal");
     const playerWrapper = document.getElementById("playerWrapper");
@@ -10119,6 +10167,17 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
 
     async function openPlayer(index) {
       if (index < 0 || index >= movies.length) return;
+      // Ads and the anti-adblock check start only after an intentional play action.
+      if (!window.__ultronAdblockVerified) {
+        await activateMovieAds();
+        await new Promise(resolve => window.setTimeout(resolve, 900));
+        if (typeof window.__ultronDetectAdBlocker === "function" && window.__ultronDetectAdBlocker()) {
+          window.__ultronPendingMovieIndex = index;
+          window.__ultronShowAdblockMessage();
+          return;
+        }
+        window.__ultronAdblockVerified = true;
+      }
       currentMovieIndex = index;
       const movie = movies[index];
       const media = movie.video || movie.url || "";
@@ -10352,6 +10411,8 @@ toolbarObserver.observe(document.getElementById('playbackModal'), {
 </script>
 
 <!-- ========================================================= -->
+<!-- Ads remain inert until a movie is selected for playback. -->
+<template id="cloudtvMovieAdsTemplate">
 <!-- COMPLETE ADSTERRA ADS BLOCK -->
 <!-- FOR ultron3000.infinityfree.me, cloudtv.store, cloudtv.free.je & cloudtv.site.je -->
 <!-- COPY & PASTE BEFORE </body> -->
@@ -10473,10 +10534,236 @@ toolbarObserver.observe(document.getElementById('playbackModal'), {
 
 <!-- ========================================================= -->
 <!-- END OF COMPLETE ADSTERRA + PROFITON ADS BLOCK -->
+</template>
+
 <!-- ========================================================= -->
 
 
 
+
+<!-- ULTRON ANTI-ADBLOCK ACCESS PROTECTION -->
+<!-- Detects blocked advertising elements before movie playback -->
+<!-- ========================================================= -->
+
+<style>
+#ultronAdblockOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999999;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(2, 6, 23, 0.96);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+
+#ultronAdblockOverlay.active {
+    display: flex;
+}
+
+.ultron-adblock-card {
+    width: 100%;
+    max-width: 440px;
+    padding: 30px 24px;
+    text-align: center;
+    border: 1px solid rgba(255, 204, 0, 0.35);
+    border-radius: 22px;
+    background: linear-gradient(145deg, #172033, #080e1c);
+    box-shadow: 0 25px 80px rgba(0,0,0,.65);
+    color: #fff;
+    animation: ultronAdblockAppear .3s ease;
+}
+
+@keyframes ultronAdblockAppear {
+    from {
+        opacity: 0;
+        transform: translateY(18px) scale(.97);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.ultron-adblock-icon {
+    width: 75px;
+    height: 75px;
+    margin: 0 auto 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(255, 204, 0, .12);
+    border: 1px solid rgba(255, 204, 0, .35);
+    color: #ffcc00;
+    font-size: 32px;
+}
+
+.ultron-adblock-card h2 {
+    font-size: 23px;
+    font-weight: 700;
+    color: #ffcc00;
+    margin-bottom: 12px;
+}
+
+.ultron-adblock-card p {
+    color: #cbd5e1;
+    font-size: 14px;
+    line-height: 1.8;
+    margin-bottom: 15px;
+}
+
+.ultron-adblock-note {
+    padding: 12px;
+    border-radius: 10px;
+    background: rgba(255,255,255,.05);
+    color: #94a3b8;
+    font-size: 12px;
+    margin: 18px 0;
+}
+
+#ultronAdblockRetry {
+    width: 100%;
+    padding: 14px 18px;
+    border: none;
+    border-radius: 11px;
+    background: #ffcc00;
+    color: #111827;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: .2s;
+}
+
+#ultronAdblockRetry:hover {
+    background: #f59e0b;
+    transform: translateY(-2px);
+}
+
+#ultronAdblockStatus {
+    display: block;
+    min-height: 20px;
+    margin-top: 13px;
+    font-size: 12px;
+    color: #fbbf24;
+}
+
+@media(max-width:480px) {
+    .ultron-adblock-card {
+        padding: 25px 19px;
+    }
+
+    .ultron-adblock-card h2 {
+        font-size: 21px;
+    }
+}
+</style>
+
+<!-- ANTI-ADBLOCK MESSAGE -->
+<div id="ultronAdblockOverlay" aria-hidden="true">
+    <div class="ultron-adblock-card">
+
+        <div class="ultron-adblock-icon">
+            <i class="fas fa-shield-alt"></i>
+        </div>
+
+        <h2>Ad Blocker Detected!</h2>
+
+        <p>
+            We noticed that an ad blocker or content-blocking
+            feature is enabled.
+        </p>
+
+        <div class="ultron-adblock-note">
+            Please disable your ad blocker for this website
+            and then click the button below to check again.
+            Your movie will play when the
+            check passes.
+        </div>
+
+        <button id="ultronAdblockRetry" type="button">
+            <i class="fas fa-sync-alt"></i>
+            &nbsp; Check Again
+        </button>
+
+        <span id="ultronAdblockStatus" aria-live="polite"></span>
+
+    </div>
+</div>
+
+<script>
+(function () {
+    "use strict";
+
+    const overlay = document.getElementById("ultronAdblockOverlay");
+    const retryButton = document.getElementById("ultronAdblockRetry");
+    const status = document.getElementById("ultronAdblockStatus");
+
+    window.__ultronAdblockVerified = false;
+    window.__ultronPendingMovieIndex = null;
+
+    window.__ultronDetectAdBlocker = function () {
+        // Multiple failed ad-network hosts indicate that network blocking is active.
+        // A one-time automatic reload in openPlayer refreshes this signal if Shields
+        // were disabled after the page had already loaded.
+
+        if (window.__ultronBlockedAdHosts && window.__ultronBlockedAdHosts.size >= 4) return true;
+
+        // Cosmetic-filter check for blockers that hide ad placeholders.
+        const bait = document.createElement("div");
+        bait.className = "adsbox ad-banner ad-placement advertisement text-ad";
+        bait.setAttribute("aria-hidden", "true");
+        // Keep display and visibility unset so content blockers can identify this bait.
+        bait.style.cssText = "position:absolute;left:-10000px;top:-10000px;width:20px;height:20px;pointer-events:none;";
+        document.body.appendChild(bait);
+
+        const style = window.getComputedStyle(bait);
+        const blocked = !document.body.contains(bait) ||
+            bait.offsetWidth === 0 ||
+            bait.offsetHeight === 0 ||
+            style.display === "none" ||
+            style.visibility === "hidden";
+
+        bait.remove();
+        return blocked;
+    };
+
+    window.__ultronShowAdblockMessage = function () {
+        overlay.classList.add("active");
+        overlay.setAttribute("aria-hidden", "false");
+        status.textContent = "Disable your ad blocker for this website, then click Check Again.";
+        document.body.style.overflow = "hidden";
+    };
+
+    function hideMessage() {
+        overlay.classList.remove("active");
+        overlay.setAttribute("aria-hidden", "true");
+        document.body.style.overflow = "";
+    }
+
+    retryButton.addEventListener("click", function () {
+        retryButton.disabled = true;
+        status.textContent = "Refreshing the browser check...";
+
+        // Remember the selected channel for this tab only. Reload the exact
+        // current URL, just as the sports player does, without adding query text.
+        const pendingIndex = window.__ultronPendingMovieIndex;
+        const selected = Number.isInteger(pendingIndex) ? pendingIndex : null;
+        try {
+            if (selected !== null && movies[selected] && movies[selected].title) {
+                sessionStorage.setItem("ultronPendingMovieTitle", movies[selected].title);
+            }
+        } catch (_) {}
+
+        window.location.reload();
+    });
+})();
+</script>
+
+<!-- ========================================================= -->
+<!-- END OF ULTRON ANTI-ADBLOCK ACCESS PROTECTION -->
 
 <!-- Disable DevTools + View Source Protection -->
 <style>
