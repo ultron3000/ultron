@@ -1034,14 +1034,19 @@ struct CloudPlayerWebView: UIViewRepresentable {
                 return
             }
             if navigationAction.targetFrame == nil {
-                UIApplication.shared.open(url)
+                // Provider pages (Mega, Cloud TV channel resolvers, TurboEmbed, etc.)
+                // frequently open the actual stream in a new window. Keep that window
+                // inside the existing player surface instead of launching Safari.
+                embedProviderURL(url, in: webView)
                 decisionHandler(.cancel)
                 return
             }
             if navigationAction.targetFrame?.isMainFrame == true {
                 let host = (url.host ?? "").lowercased()
                 if host != "cloudtv.store" && !host.hasSuffix(".cloudtv.store") {
-                    UIApplication.shared.open(url)
+                    // Some channel resolvers force a top-frame redirect. Re-host it
+                    // in the player iframe so the modal and its close control remain.
+                    embedProviderURL(url, in: webView)
                     decisionHandler(.cancel)
                     return
                 }
@@ -1049,8 +1054,32 @@ struct CloudPlayerWebView: UIViewRepresentable {
             decisionHandler(.allow)
         }
 
+        private func embedProviderURL(_ url: URL, in webView: WKWebView) {
+            guard let data = try? JSONSerialization.data(withJSONObject: url.absoluteString, options: [.fragmentsAllowed]),
+                  let encodedURL = String(data: data, encoding: .utf8) else { return }
+            let script = """
+            (function(){
+              const host = document.getElementById('playerWrapper') || document.getElementById('stage') || document.body;
+              const old = host.querySelector('iframe[data-cloudtv-popup]');
+              if (old) old.remove();
+              const frame = document.createElement('iframe');
+              frame.setAttribute('data-cloudtv-popup','1');
+              frame.src = \(encodedURL);
+              frame.title = 'Cloud TV provider player';
+              frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-read; clipboard-write';
+              frame.allowFullscreen = true;
+              frame.setAttribute('webkitallowfullscreen','');
+              frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;z-index:5';
+              host.appendChild(frame);
+            })();
+            """
+            webView.evaluateJavaScript(script, completionHandler: nil)
+        }
+
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-            if let url = navigationAction.request.url { UIApplication.shared.open(url) }
+            if let url = navigationAction.request.url {
+                embedProviderURL(url, in: webView)
+            }
             return nil
         }
     }
