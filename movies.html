@@ -10123,25 +10123,35 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
       } catch (_) {}
     }, true);
 
-    // The existing ad block is injected once, and only after a movie-play request.
+    // Keep advertising markup as inert JSON: no ad script tags exist in the
+    // page DOM until a visitor deliberately presses Play on a movie.
     let movieAdsActivationPromise = null;
     function activateMovieAds() {
       if (movieAdsActivationPromise) return movieAdsActivationPromise;
       movieAdsActivationPromise = (async () => {
-        const template = document.getElementById("cloudtvMovieAdsTemplate");
-        if (!template) return;
-        for (const node of Array.from(template.content.childNodes)) {
-          if (node.nodeType !== Node.ELEMENT_NODE || node.tagName !== "SCRIPT") {
-            document.body.appendChild(node.cloneNode(true));
-            continue;
-          }
+        const payload = document.getElementById("cloudtvMovieAdsPayload");
+        if (!payload) return;
+        let markup = "";
+        try { markup = JSON.parse(payload.textContent || '""'); } catch (_) { return; }
+        const staging = document.createElement("div");
+        staging.innerHTML = markup;
+        for (const node of Array.from(staging.childNodes)) {
+          if (node.nodeType !== Node.ELEMENT_NODE || node.tagName !== "SCRIPT") continue;
           const script = document.createElement("script");
           for (const attr of Array.from(node.attributes)) script.setAttribute(attr.name, attr.value);
+          // Prevent Cloudflare Rocket Loader from moving execution ahead of the
+          // user's Play action. Scripts are appended only from this click path.
+          script.setAttribute("data-cfasync", "false");
           script.textContent = node.textContent;
-          if (script.src) await new Promise(resolve => {
-            script.onload = resolve; script.onerror = resolve; document.body.appendChild(script);
-          });
-          else document.body.appendChild(script);
+          if (script.src) {
+            await new Promise(resolve => {
+              script.onload = resolve;
+              script.onerror = resolve;
+              document.body.appendChild(script);
+            });
+          } else {
+            document.body.appendChild(script);
+          }
         }
       })();
       return movieAdsActivationPromise;
@@ -10411,129 +10421,7 @@ toolbarObserver.observe(document.getElementById('playbackModal'), {
 
 <!-- ========================================================= -->
 <!-- Ads remain inert until a movie is selected for playback. -->
-<template id="cloudtvMovieAdsTemplate">
-<!-- COMPLETE ADSTERRA ADS BLOCK -->
-<!-- FOR ultron3000.infinityfree.me, cloudtv.store, cloudtv.free.je & cloudtv.site.je -->
-<!-- COPY & PASTE BEFORE </body> -->
-<!-- ========================================================= -->
-
-<!-- ===================== -->
-<!-- ultron3000.infinityfree.me -->
-<!-- ===================== -->
-
-<!-- POPUNDER -->
-<script src="https://bendspecimen.com/56/61/c1/5661c15aebfd7d940105d7c42e76b1cc.js"></script>
-
-<!-- SOCIAL BAR -->
-<script data-cfasync="false" src="https://bancadeltempoidea.org/14/565e44d5eee19958a58343407baab82d"></script>
-
-
-<!-- 728x90 BANNER -->
-<script>
-  atOptions = {
-    'key' : '5a4dc7c6c5524517e3d815b39b121f28',
-    'format' : 'iframe',
-    'height' : 90,
-    'width' : 728,
-    'params' : {}
-  };
-</script>
-<script src="https://bancadeltempoidea.org/22/5a4dc7c6c5524517e3d815b39b121f28"></script>
-
-<!-- NATIVE BANNER -->
-<script async="async" data-cfasync="false" src="https://bancadeltempoidea.org/21/f597ce652736e3bafb711648bd385bc8"></script>
-<div id="container-f597ce652736e3bafb711648bd385bc8"></div>
-
-<!-- ===================== -->
-<!-- cloudtv.store -->
-<!-- ===================== -->
-
-<!-- POPUNDER -->
-<script data-cfasync="false" src="https://capitalhospitals.org/1/110752a01a9d540163da6fbfb98926f4"></script>
-
-<!-- SOCIAL BAR -->
-<script data-cfasync="false" src="https://czernik.org/14/7fed7f6cd54e4aaf8bcebbf9e31d8fc3"></script>
-
-<!-- 160x600 BANNER -->
-<script>
-  atOptions = {
-    'key' : '32e2eca4a8cbe495b6e046fac6e1e00b',
-    'format' : 'iframe',
-    'height' : 600,
-    'width' : 160,
-    'params' : {}
-  };
-</script>
-<script src="https://czernik.org/22/32e2eca4a8cbe495b6e046fac6e1e00b"></script>
-
-<!-- NATIVE BANNER -->
-<script async="async" data-cfasync="false" src="https://czernik.org/21/71ffc1cc58abe6b59241de4cd0b8d267"></script>
-<div id="container-71ffc1cc58abe6b59241de4cd0b8d267"></div>
-
-
-<!-- ===================== -->
-<!-- cloudtv.site.je -->
-<!-- ===================== -->
-
-<!-- POPUNDER -->
-<script data-cfasync="false" src="https://aarems.org/1/b860f80f711dcec864b5c9ced969d0cb"></script>
-
-<!-- SOCIAL BAR -->
-<script data-cfasync="false" src="https://bancadeltempoidea.org/14/511bbe5e30110cdc1df906986d26abef"></script>
-
-<!-- NATIVE BANNER -->
-<script async="async" data-cfasync="false" src="https://bancadeltempoidea.org/21/ee55f774c6b8eed6b4287f9ed7923638"></script>
-<div id="container-ee55f774c6b8eed6b4287f9ed7923638"></div>
-
-<!-- 728x90 BANNER -->
-<script>
-  atOptions = {
-    'key' : '44f6fc8fc8db36beacbc97b0453593a3',
-    'format' : 'iframe',
-    'height' : 90,
-    'width' : 728,
-    'params' : {}
-  };
-</script>
-<script src="https://bancadeltempoidea.org/22/44f6fc8fc8db36beacbc97b0453593a3"></script>
-
-<!-- SMART LINK -->
-<!-- https://directyp.org/4/b4e26d6e3cb4df0655e816b8991eeae3 -->
-
-<!-- ===================== -->
-<!-- cloudtv.free.je -->
-<!-- ===================== -->
-
-<!-- POPUNDER -->
-<script data-cfasync="false" src="https://aarems.org/1/f4119690b9b81a8203a78b7227d27ae3"></script>
-
-<!-- SOCIAL BAR -->
-<script data-cfasync="false" src="https://bancadeltempoidea.org/14/71e6dde572b4578a13305bb9da33a604"></script>
-
-<!-- NATIVE BANNER -->
-<div style="text-align:center; margin:20px 0;">
-<script async="async" data-cfasync="false" src="https://bancadeltempoidea.org/21/16b6f5baac2813accec4e3af6c329594"></script>
-<div id="container-16b6f5baac2813accec4e3af6c329594"></div>
-</div>
-
-
-<!-- ========================================================= -->
-<!-- PROFITON ADS -->
-<!-- ========================================================= -->
-
-<!-- SHUFFLE BOX -->
-<script data-cfasync="false" async type="text/javascript" src="//hv.fungatewhalers.com/sJAYTL8HUl2ixGk2/163073"></script>
-
-<!-- SMART LINK -->
-<!-- https://xj.leavycranes.com/iW6MVPvKd5h/163072 -->
-
-<!-- POP UNDER -->
-<script data-cfasync="false" async type="text/javascript" src="//yq.claspedstabber.com/rnZ7tyEOhFs/163066"></script>
-
-
-<!-- ========================================================= -->
-<!-- END OF COMPLETE ADSTERRA + PROFITON ADS BLOCK -->
-</template>
+<script type="application/json" id="cloudtvMovieAdsPayload">"\n\u003c!-- COMPLETE ADSTERRA ADS BLOCK -->\n\u003c!-- FOR ultron3000.infinityfree.me, cloudtv.store, cloudtv.free.je & cloudtv.site.je -->\n\u003c!-- COPY & PASTE BEFORE \u003c/body> -->\n\u003c!-- ========================================================= -->\n\n\u003c!-- ===================== -->\n\u003c!-- ultron3000.infinityfree.me -->\n\u003c!-- ===================== -->\n\n\u003c!-- POPUNDER -->\n\u003cscript src=\"https://bendspecimen.com/56/61/c1/5661c15aebfd7d940105d7c42e76b1cc.js\">\u003c/script>\n\n\u003c!-- SOCIAL BAR -->\n\u003cscript data-cfasync=\"false\" src=\"https://bancadeltempoidea.org/14/565e44d5eee19958a58343407baab82d\">\u003c/script>\n\n\n\u003c!-- 728x90 BANNER -->\n\u003cscript>\n  atOptions = {\n    'key' : '5a4dc7c6c5524517e3d815b39b121f28',\n    'format' : 'iframe',\n    'height' : 90,\n    'width' : 728,\n    'params' : {}\n  };\n\u003c/script>\n\u003cscript src=\"https://bancadeltempoidea.org/22/5a4dc7c6c5524517e3d815b39b121f28\">\u003c/script>\n\n\u003c!-- NATIVE BANNER -->\n\u003cscript async=\"async\" data-cfasync=\"false\" src=\"https://bancadeltempoidea.org/21/f597ce652736e3bafb711648bd385bc8\">\u003c/script>\n\u003cdiv id=\"container-f597ce652736e3bafb711648bd385bc8\">\u003c/div>\n\n\u003c!-- ===================== -->\n\u003c!-- cloudtv.store -->\n\u003c!-- ===================== -->\n\n\u003c!-- POPUNDER -->\n\u003cscript data-cfasync=\"false\" src=\"https://capitalhospitals.org/1/110752a01a9d540163da6fbfb98926f4\">\u003c/script>\n\n\u003c!-- SOCIAL BAR -->\n\u003cscript data-cfasync=\"false\" src=\"https://czernik.org/14/7fed7f6cd54e4aaf8bcebbf9e31d8fc3\">\u003c/script>\n\n\u003c!-- 160x600 BANNER -->\n\u003cscript>\n  atOptions = {\n    'key' : '32e2eca4a8cbe495b6e046fac6e1e00b',\n    'format' : 'iframe',\n    'height' : 600,\n    'width' : 160,\n    'params' : {}\n  };\n\u003c/script>\n\u003cscript src=\"https://czernik.org/22/32e2eca4a8cbe495b6e046fac6e1e00b\">\u003c/script>\n\n\u003c!-- NATIVE BANNER -->\n\u003cscript async=\"async\" data-cfasync=\"false\" src=\"https://czernik.org/21/71ffc1cc58abe6b59241de4cd0b8d267\">\u003c/script>\n\u003cdiv id=\"container-71ffc1cc58abe6b59241de4cd0b8d267\">\u003c/div>\n\n\n\u003c!-- ===================== -->\n\u003c!-- cloudtv.site.je -->\n\u003c!-- ===================== -->\n\n\u003c!-- POPUNDER -->\n\u003cscript data-cfasync=\"false\" src=\"https://aarems.org/1/b860f80f711dcec864b5c9ced969d0cb\">\u003c/script>\n\n\u003c!-- SOCIAL BAR -->\n\u003cscript data-cfasync=\"false\" src=\"https://bancadeltempoidea.org/14/511bbe5e30110cdc1df906986d26abef\">\u003c/script>\n\n\u003c!-- NATIVE BANNER -->\n\u003cscript async=\"async\" data-cfasync=\"false\" src=\"https://bancadeltempoidea.org/21/ee55f774c6b8eed6b4287f9ed7923638\">\u003c/script>\n\u003cdiv id=\"container-ee55f774c6b8eed6b4287f9ed7923638\">\u003c/div>\n\n\u003c!-- 728x90 BANNER -->\n\u003cscript>\n  atOptions = {\n    'key' : '44f6fc8fc8db36beacbc97b0453593a3',\n    'format' : 'iframe',\n    'height' : 90,\n    'width' : 728,\n    'params' : {}\n  };\n\u003c/script>\n\u003cscript src=\"https://bancadeltempoidea.org/22/44f6fc8fc8db36beacbc97b0453593a3\">\u003c/script>\n\n\u003c!-- SMART LINK -->\n\u003c!-- https://directyp.org/4/b4e26d6e3cb4df0655e816b8991eeae3 -->\n\n\u003c!-- ===================== -->\n\u003c!-- cloudtv.free.je -->\n\u003c!-- ===================== -->\n\n\u003c!-- POPUNDER -->\n\u003cscript data-cfasync=\"false\" src=\"https://aarems.org/1/f4119690b9b81a8203a78b7227d27ae3\">\u003c/script>\n\n\u003c!-- SOCIAL BAR -->\n\u003cscript data-cfasync=\"false\" src=\"https://bancadeltempoidea.org/14/71e6dde572b4578a13305bb9da33a604\">\u003c/script>\n\n\u003c!-- NATIVE BANNER -->\n\u003cdiv style=\"text-align:center; margin:20px 0;\">\n\u003cscript async=\"async\" data-cfasync=\"false\" src=\"https://bancadeltempoidea.org/21/16b6f5baac2813accec4e3af6c329594\">\u003c/script>\n\u003cdiv id=\"container-16b6f5baac2813accec4e3af6c329594\">\u003c/div>\n\u003c/div>\n\n\n\u003c!-- ========================================================= -->\n\u003c!-- PROFITON ADS -->\n\u003c!-- ========================================================= -->\n\n\u003c!-- SHUFFLE BOX -->\n\u003cscript data-cfasync=\"false\" async type=\"text/javascript\" src=\"//hv.fungatewhalers.com/sJAYTL8HUl2ixGk2/163073\">\u003c/script>\n\n\u003c!-- SMART LINK -->\n\u003c!-- https://xj.leavycranes.com/iW6MVPvKd5h/163072 -->\n\n\u003c!-- POP UNDER -->\n\u003cscript data-cfasync=\"false\" async type=\"text/javascript\" src=\"//yq.claspedstabber.com/rnZ7tyEOhFs/163066\">\u003c/script>\n\n\n\u003c!-- ========================================================= -->\n\u003c!-- END OF COMPLETE ADSTERRA + PROFITON ADS BLOCK -->\n"</script>
 
 <!-- ========================================================= -->
 
