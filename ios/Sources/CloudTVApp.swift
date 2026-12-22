@@ -474,35 +474,58 @@ struct CloudHomeView: View {
         }
         let hero = heroItems[heroIndex % heroItems.count]
         return AnyView(
-            ZStack(alignment: .bottomLeading) {
+            ZStack {
                 AsyncImage(url: URL(string: hero.image)) { phase in
-                    if let image = phase.image { image.resizable().scaledToFill() }
-                    else { Color.white.opacity(0.06) }
+                    if let image = phase.image {
+                        image.resizable().scaledToFill().blur(radius: 22).opacity(0.32)
+                    } else {
+                        LinearGradient(colors: [.cyan.opacity(0.22), .purple.opacity(0.18), Color.black], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    }
                 }
-                .frame(maxWidth: .infinity).frame(height: 235).clipped()
-                LinearGradient(colors: [.clear, Color.black.opacity(0.25), Color.black.opacity(0.92)], startPoint: .center, endPoint: .bottom)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(hero.category.uppercased().isEmpty ? "FEATURED" : hero.category.uppercased())
-                        .font(.system(size: 9, weight: .bold)).tracking(1.6).foregroundStyle(.cyan)
-                    Text(hero.title).font(.system(size: 23, weight: .black, design: .rounded)).lineLimit(2)
-                    if !hero.description.isEmpty {
-                        Text(hero.description).font(.system(size: 11)).foregroundStyle(.white.opacity(0.78)).lineLimit(2)
+                .frame(maxWidth: .infinity).frame(height: 224).clipped()
+                LinearGradient(colors: [Color(red: 0.025, green: 0.035, blue: 0.065).opacity(0.25), Color(red: 0.025, green: 0.035, blue: 0.065).opacity(0.96)], startPoint: .top, endPoint: .bottom)
+                HStack(spacing: 14) {
+                    AsyncImage(url: URL(string: hero.image)) { phase in
+                        if let image = phase.image { image.resizable().scaledToFit() }
+                        else { RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.08)) }
                     }
-                    HStack(spacing: 9) {
-                        Button { selectedItem = hero } label: {
-                            Label("Explore", systemImage: "play.fill").font(.system(size: 11, weight: .bold))
-                                .padding(.horizontal, 14).padding(.vertical, 9)
-                                .background(Color.cyan, in: Capsule()).foregroundStyle(.black)
+                    .frame(width: 112, height: 166)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.18), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.4), radius: 12, y: 5)
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text(hero.category.uppercased().isEmpty ? "FEATURED" : hero.category.uppercased())
+                            .font(.system(size: 9, weight: .black)).tracking(1.4).foregroundStyle(.cyan).lineLimit(1)
+                        Text(hero.title)
+                            .font(.system(size: 19, weight: .black, design: .rounded))
+                            .lineLimit(3).minimumScaleFactor(0.8)
+                        if !hero.year.isEmpty {
+                            Text(hero.year).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.65))
                         }
-                        Button { heroIndex = (heroIndex + 1) % heroItems.count } label: {
-                            Label("Surprise me", systemImage: "shuffle").font(.system(size: 11, weight: .semibold))
-                                .padding(.horizontal, 13).padding(.vertical, 9)
-                                .background(Color.white.opacity(0.16), in: Capsule()).foregroundStyle(.white)
+                        if !hero.description.isEmpty {
+                            Text(hero.description).font(.system(size: 10)).foregroundStyle(.white.opacity(0.72)).lineLimit(3)
+                        }
+                        Spacer(minLength: 0)
+                        HStack(spacing: 7) {
+                            Button { selectedItem = hero } label: {
+                                Label("Explore", systemImage: "play.fill").font(.system(size: 10, weight: .bold))
+                                    .padding(.horizontal, 11).padding(.vertical, 8)
+                                    .background(Color.cyan, in: Capsule()).foregroundStyle(.black)
+                            }
+                            Button { heroIndex = (heroIndex + 1) % heroItems.count } label: {
+                                Image(systemName: "shuffle").font(.system(size: 11, weight: .bold))
+                                    .padding(8).background(Color.white.opacity(0.13), in: Circle()).foregroundStyle(.white)
+                            }
                         }
                     }
-                }.padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: 166)
+                }
+                .padding(14)
             }
-            .frame(height: 235).clipShape(RoundedRectangle(cornerRadius: 20))
+            .frame(height: 224)
+            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.white.opacity(0.1), lineWidth: 1))
             .padding(.horizontal, 14).padding(.top, 8)
         )
     }
