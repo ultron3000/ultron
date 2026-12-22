@@ -10006,17 +10006,7 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
       renderMovies();
       renderMovieHero("first");
 
-    // Resume the movie selected before the anti-adblock check reload.
-    try {
-      const pendingTitle = sessionStorage.getItem("ultronPendingMovieTitle");
-      if (pendingTitle) {
-        sessionStorage.removeItem("ultronPendingMovieTitle");
-        const pendingIndex = movies.findIndex(movie =>
-          (movie.title || "").trim().toLocaleLowerCase() === pendingTitle.trim().toLocaleLowerCase()
-        );
-        if (pendingIndex >= 0) openPlayer(pendingIndex);
-      }
-    } catch (_) {}
+    // Playback always requires a fresh, intentional movie-card or hero Play click.
     }
 
     // Progressive catalogue renderer: keep every title, but avoid mounting
@@ -10747,15 +10737,7 @@ toolbarObserver.observe(document.getElementById('playbackModal'), {
         retryButton.disabled = true;
         status.textContent = "Refreshing the browser check...";
 
-        // Remember the selected channel for this tab only. Reload the exact
-        // current URL, just as the sports player does, without adding query text.
-        const pendingIndex = window.__ultronPendingMovieIndex;
-        const selected = Number.isInteger(pendingIndex) ? pendingIndex : null;
-        try {
-            if (selected !== null && movies[selected] && movies[selected].title) {
-                sessionStorage.setItem("ultronPendingMovieTitle", movies[selected].title);
-            }
-        } catch (_) {}
+        // Reload only the page. Never auto-open a movie or activate ads after reload.
 
         window.location.reload();
     });
