@@ -1,0 +1,132 @@
+name: Build and test Cloud TV iOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [cloudtv-ios-app]
+    paths:
+      - "ios/**"
+      - ".github/workflows/cloudtv-ios.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cloudtv-ios-${{ github.ref }}-f66388b6bcc13aad211b88e9706ec752eded9645
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Check out iOS branch
+        uses: actions/checkout@v4
+        with:
+          ref: cloudtv-ios-app
+
+      - name: Prepare Cloud TV app icon asset
+        run: |
+          set -euo pipefail
+          ICON_DIR="ios/Resources/Assets.xcassets/AppIcon.appiconset"
+          mkdir -p "$ICON_DIR"
+          curl --fail --location --retry 3 --retry-delay 2 "https://static.readdy.ai/image/0ece273271e400e488b9947cb1e99e9a/a79b6f32c71c4ee2094ead0eb9c84c9b.png" --output /tmp/cloudtv-logo.png
+          sips -s format png -z 1024 1024 /tmp/cloudtv-logo.png --out "$ICON_DIR/AppIcon.png" >/dev/null
+          cat > "$ICON_DIR/Contents.json" <<'JSON'
+          {
+            "images": [
+              {
+                "filename": "AppIcon.png",
+                "idiom": "universal",
+                "platform": "ios",
+                "size": "1024x1024"
+              }
+            ],
+            "info": {
+              "author": "xcode",
+              "version": 1
+            }
+          }
+          JSON
+          test -s "$ICON_DIR/AppIcon.png"
+
+      - name: Select Xcode
+        run: |
+          xcodebuild -version
+          xcodegen version || brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build iPhone simulator app
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project ios/CloudTV.xcodeproj \
+            -scheme CloudTV \
+            -destination 'platform=iOS Simulator,name=iPhone 16 Pro' \
+            -configuration Debug \
+            -derivedDataPath build/ios-simulator \
+            build CODE_SIGNING_ALLOWED=NO
+
+      - name: Package simulator build and record CI smoke-test limitation
+        run: |
+          set -euo pipefail
+          APP="build/ios-simulator/Build/Products/Debug-iphonesimulator/CloudTV.app"
+          mkdir -p simulator-output
+          ditto -c -k --sequesterRsrc --keepParent "$APP" CloudTV-iOS-Simulator.zip
+          cp "$APP/Info.plist" simulator-output/app-Info.plist
+          echo "ARM64 simulator app compiled and packaged. This runner did not complete an interactive simulator launch test; validate the package in Appetize before sharing." > simulator-output/smoke-test-status.txt
+
+      - name: Build unsigned iPhone device app
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project ios/CloudTV.xcodeproj \
+            -scheme CloudTV \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build/ios-device \
+            build CODE_SIGNING_ALLOWED=NO
+          APP="build/ios-device/Build/Products/Release-iphoneos/CloudTV.app"
+          test -d "$APP"
+          test -s "$APP/Info.plist"
+          test -s "$APP/player.html"
+          test -s "$APP/live-player.html"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -Fx 'store.cloudtv.ios'
+          mkdir -p build/ipa/Payload
+          cp -R "$APP" build/ipa/Payload/CloudTV.app
+          (cd build/ipa && zip -qry "$GITHUB_WORKSPACE/CloudTV-iOS-Unsigned.ipa" Payload)
+          unzip -t CloudTV-iOS-Unsigned.ipa
+
+      - name: Upload long-retention build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: CloudTV-iOS-Test-Package
+          path: |
+            CloudTV-iOS-Unsigned.ipa
+            CloudTV-iOS-Simulator.zip
+            simulator-output/
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish downloadable iOS test build
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-build-${{ github.run_number }}-${{ github.run_attempt }}
+          name: Cloud TV iOS Test Build ${{ github.run_number }}
+          prerelease: true
+          draft: false
+          generate_release_notes: false
+          body: |
+            Automated native Cloud TV iOS build from the `cloudtv-ios-app` branch.
+
+            **Download:** `CloudTV-iOS-Unsigned.ipa` is an unsigned device package. It must be signed on the installer's device using a supported sideloading workflow such as AltStore. It is not directly installable by tapping the file.
+
+            `CloudTV-iOS-Simulator.zip` is for simulator testing only.
+          files: |
+            CloudTV-iOS-Unsigned.ipa
+            CloudTV-iOS-Simulator.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
