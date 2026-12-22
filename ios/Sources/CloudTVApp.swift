@@ -217,6 +217,7 @@ struct CloudHomeView: View {
     @State private var selectedLiveChannel: CloudItem?
     @State private var selectedCategory = "All"
     @State private var showDiscovery = false
+    @State private var showAppMenu = false
     @State private var heroIndex = 0
     private let tabs = ["For You", "Movies", "Series", "Animation", "Live TV", "Collections"]
 
@@ -262,6 +263,20 @@ struct CloudHomeView: View {
         }
         .fullScreenCover(item: $selectedLiveChannel) { item in
             CloudPlayerView(item: item, channels: store.channels)
+        }
+        .sheet(isPresented: $showAppMenu) {
+            AppMenuView(onSelect: { tab in
+                selectedTab = tab
+                selectedCategory = "All"
+                searchText = ""
+                showAppMenu = false
+            }, onDiscover: {
+                showAppMenu = false
+                showDiscovery = true
+            })
+            .environmentObject(store)
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showDiscovery) {
             DiscoveryGameView(items: store.movies + store.series) { item in
@@ -419,7 +434,7 @@ struct CloudHomeView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Button { showDiscovery = true } label: {
+            Button { showAppMenu = true } label: {
                 Image(systemName: "line.3.horizontal").font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.cyan).frame(width: 34, height: 36)
             }
@@ -508,6 +523,75 @@ struct CloudHomeView: View {
                 }.padding(.horizontal, 15)
             }
         }.padding(.top, 22)
+    }
+}
+
+struct AppMenuView: View {
+    @EnvironmentObject private var store: CatalogueStore
+    @Environment(\.dismiss) private var dismiss
+    let onSelect: (String) -> Void
+    let onDiscover: () -> Void
+    private let sections: [(String, String)] = [
+        ("For You", "house.fill"), ("Movies", "film"), ("Series", "tv"),
+        ("Animation", "sparkles.tv"), ("Live TV", "dot.radiowaves.left.and.right"),
+        ("Collections", "square.grid.2x2")
+    ]
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Color(red: 0.025, green: 0.035, blue: 0.065).ignoresSafeArea()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "play.rectangle.fill")
+                                .font(.system(size: 25, weight: .bold)).foregroundStyle(.cyan)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("CLOUD TV").font(.system(size: 19, weight: .black, design: .rounded)).tracking(1.2)
+                                Text("YOUR ENTERTAINMENT UNIVERSE")
+                                    .font(.system(size: 9, weight: .bold)).tracking(1).foregroundStyle(.cyan)
+                            }
+                        }
+                        .padding(.bottom, 10)
+                        Text("BROWSE").font(.system(size: 10, weight: .bold)).tracking(1.5).foregroundStyle(.white.opacity(0.45))
+                        ForEach(sections, id: \.0) { section in
+                            Button { onSelect(section.0); dismiss() } label: {
+                                HStack(spacing: 13) {
+                                    Image(systemName: section.1).frame(width: 23).foregroundStyle(.cyan)
+                                    Text(section.0).font(.system(size: 15, weight: .semibold))
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.35))
+                                }
+                                .foregroundStyle(.white).padding(.horizontal, 13).padding(.vertical, 12)
+                                .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 12))
+                            }.buttonStyle(.plain)
+                        }
+                        Divider().overlay(Color.white.opacity(0.12)).padding(.vertical, 5)
+                        Button { onDiscover(); dismiss() } label: {
+                            Label("Discover something new", systemImage: "sparkles")
+                                .font(.system(size: 14, weight: .bold)).foregroundStyle(.black)
+                                .frame(maxWidth: .infinity).padding(13)
+                                .background(LinearGradient(colors: [.cyan, .purple], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 12))
+                        }.buttonStyle(.plain)
+                        Button { Task { await store.refresh() }; dismiss() } label: {
+                            Label("Refresh Cloud TV library", systemImage: "arrow.clockwise")
+                                .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                                .frame(maxWidth: .infinity).padding(12)
+                                .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+                        }.buttonStyle(.plain)
+                        Link(destination: URL(string: "https://cloudtv.store")!) {
+                            Label("Visit Cloud TV website", systemImage: "safari")
+                                .font(.system(size: 13, weight: .semibold)).foregroundStyle(.cyan)
+                                .frame(maxWidth: .infinity).padding(12)
+                        }
+                    }.padding(18)
+                }
+            }
+            .navigationTitle("Menu")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close") { dismiss() } } }
+        }
+        .preferredColorScheme(.dark)
     }
 }
 
