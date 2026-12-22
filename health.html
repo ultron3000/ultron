@@ -664,7 +664,13 @@ async function loadWebAnalytics(){
   if(errors&&Number(errors.count)>0)recs.push({title:"Playback quality signal",body:n(errors.count)+" native media errors in the last 24 hours. Third-party iframe errors may not be measurable."});
   if(starts&&Number(starts.count)>0)recs.push({title:"Playback interest",body:n(starts.count)+" native media starts. Player-open events are intent, not proof of successful playback."});
   $("web-recommendations").innerHTML=recs.length?recs.map(x=>'<div class="insight-card"><b>'+esc(x.title)+'</b><p>'+esc(x.body)+'</p></div>').join(""):'<div class="empty-state">The intelligence layer is ready. Signals appear as measured audience activity accumulates.</div>';
- }catch(e){$("web-updated").textContent="Audience signal unavailable: "+e.message;setFeedState("web","bad",e.message);["web-live","web-pages","web-clicks","web-unique"].forEach(id=>$(id).textContent="—");}
+ }catch(e){
+   const hasPrevious=$("web-updated").textContent && $("web-updated").textContent!=="Awaiting first audience snapshot";
+   $("web-updated").textContent=hasPrevious
+    ? "Refresh failed · keeping the last successful audience snapshot · "+e.message
+    : "Audience signal unavailable · "+e.message;
+   setFeedState("web",hasPrevious?"warn":"bad",hasPrevious?"Showing last successful values; latest refresh failed.":e.message);
+  }
 }
 $("adminLogin").addEventListener("click",async()=>{
  $("adminLogin").disabled=true;$("loginStatus").textContent="Signing in…";
