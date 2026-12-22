@@ -938,9 +938,16 @@ struct CloudPlayerView: View {
         return nil
     }
 
+    private var directCloudProviderURL: URL? {
+        guard isLive, item.playback.lowercased().contains("cloudtv.store/cloud/") else { return nil }
+        return URL(string: item.playback)
+    }
+
     var body: some View {
         Group {
-            if let streamURL = directNativeStreamURL {
+            if let providerURL = directCloudProviderURL {
+                DirectCloudChannelView(url: providerURL) { dismiss() }
+            } else if let streamURL = directNativeStreamURL {
                 NativeCloudStreamPlayer(url: streamURL) { dismiss() }
             } else {
                 CloudPlayerWebView(payload: payload, isLive: isLive) {
@@ -951,6 +958,56 @@ struct CloudPlayerView: View {
         .ignoresSafeArea()
         .background(.black)
         .preferredColorScheme(.dark)
+    }
+}
+
+struct DirectCloudChannelView: UIViewRepresentable {
+    let url: URL
+    let onClose: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let content = WKUserContentController()
+        let configuration = WKWebViewConfiguration()
+        configuration.userContentController = content
+        configuration.allowsInlineMediaPlayback = true
+        configuration.allowsAirPlayForMediaPlayback = true
+        configuration.allowsPictureInPictureMediaPlayback = true
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.backgroundColor = .black
+        webView.isOpaque = false
+        webView.scrollView.isScrollEnabled = true
+        webView.navigationDelegate = context.coordinator
+        webView.uiDelegate = context.coordinator
+        installCloudTVAdBlockRules(on: webView) {
+            webView.load(URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 30))
+        }
+        return webView
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if navigationAction.targetFrame == nil {
+                webView.load(navigationAction.request)
+            }
+            return nil
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard let scheme = navigationAction.request.url?.scheme?.lowercased() else {
+                decisionHandler(.cancel)
+                return
+            }
+            if ["http", "https", "about", "blob", "data"].contains(scheme) {
+                decisionHandler(.allow)
+            } else {
+                decisionHandler(.cancel)
+            }
+        }
     }
 }
 
