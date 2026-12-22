@@ -526,15 +526,24 @@ struct CloudHomeView: View {
     }
 }
 
+private struct CloudMenuDestination: Identifiable {
+    let title: String
+    let icon: String
+    var id: String { title }
+}
+
 struct AppMenuView: View {
     @EnvironmentObject private var store: CatalogueStore
     @Environment(\.dismiss) private var dismiss
     let onSelect: (String) -> Void
     let onDiscover: () -> Void
-    private let sections: [(String, String)] = [
-        ("For You", "house.fill"), ("Movies", "film"), ("Series", "tv"),
-        ("Animation", "sparkles.tv"), ("Live TV", "dot.radiowaves.left.and.right"),
-        ("Collections", "square.grid.2x2")
+    private let sections = [
+        CloudMenuDestination(title: "For You", icon: "house.fill"),
+        CloudMenuDestination(title: "Movies", icon: "film"),
+        CloudMenuDestination(title: "Series", icon: "tv"),
+        CloudMenuDestination(title: "Animation", icon: "sparkles.tv"),
+        CloudMenuDestination(title: "Live TV", icon: "dot.radiowaves.left.and.right"),
+        CloudMenuDestination(title: "Collections", icon: "square.grid.2x2")
     ]
 
     var body: some View {
@@ -554,11 +563,11 @@ struct AppMenuView: View {
                         }
                         .padding(.bottom, 10)
                         Text("BROWSE").font(.system(size: 10, weight: .bold)).tracking(1.5).foregroundStyle(.white.opacity(0.45))
-                        ForEach(sections, id: \.0) { section in
-                            Button { onSelect(section.0); dismiss() } label: {
+                        ForEach(sections) { section in
+                            Button { onSelect(section.title); dismiss() } label: {
                                 HStack(spacing: 13) {
-                                    Image(systemName: section.1).frame(width: 23).foregroundStyle(.cyan)
-                                    Text(section.0).font(.system(size: 15, weight: .semibold))
+                                    Image(systemName: section.icon).frame(width: 23).foregroundStyle(.cyan)
+                                    Text(section.title).font(.system(size: 15, weight: .semibold))
                                     Spacer()
                                     Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.35))
                                 }
@@ -589,7 +598,7 @@ struct AppMenuView: View {
             }
             .navigationTitle("Menu")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close") { dismiss() } } }
+            .navigationBarItems(trailing: Button("Close") { dismiss() })
         }
         .preferredColorScheme(.dark)
     }
