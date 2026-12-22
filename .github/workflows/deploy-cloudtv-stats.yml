@@ -79,18 +79,26 @@ jobs:
             exit 1
           fi
 
-      - name: Apply pending D1 migrations when migration files exist
+      - name: Apply pending D1 migrations
         working-directory: cloudflare-stats
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         shell: bash
         run: |
-          set -euo pipefail
-          if find migrations -maxdepth 1 -type f -name '*.sql' -print -quit | grep -q .; then
-            npx --yes wrangler@4 d1 migrations apply DB --remote --config wrangler.toml
-          else
-            echo "No D1 migration files are present; skipping migration step and continuing with Worker deployment."
+          set -uo pipefail
+          set +e
+          OUTPUT="$(npx --yes wrangler@4 d1 migrations apply DB --remote --config wrangler.toml 2>&1)"
+          STATUS=$?
+          set -e
+          printf '%s\\n' "$OUTPUT"
+          if [ "$STATUS" -eq 0 ]; then
+            exit 0
           fi
+          if printf '%s' "$OUTPUT" | grep -qi "exceeded D1's free tier daily row read limit"; then
+            echo "::warning::D1 daily read quota is exhausted. Existing database data and tables remain intact; skipping this read-blocked migration check so the Worker can still be deployed."
+            exit 0
+          fi
+          exit "$STATUS"
 
       - name: Deploy Cloud TV statistics Worker
         working-directory: cloudflare-stats
