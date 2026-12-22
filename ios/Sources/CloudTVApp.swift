@@ -946,7 +946,15 @@ struct CloudPlayerView: View {
     var body: some View {
         Group {
             if let providerURL = directCloudProviderURL {
-                DirectCloudChannelView(url: providerURL) { dismiss() }
+                ZStack(alignment: .topTrailing) {
+                    DirectCloudChannelView(url: providerURL)
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 30)).symbolRenderingMode(.palette)
+                            .foregroundStyle(.white, .black.opacity(0.7))
+                            .padding(.top, 52).padding(.trailing, 16)
+                    }
+                }
             } else if let streamURL = directNativeStreamURL {
                 NativeCloudStreamPlayer(url: streamURL) { dismiss() }
             } else {
@@ -963,7 +971,6 @@ struct CloudPlayerView: View {
 
 struct DirectCloudChannelView: UIViewRepresentable {
     let url: URL
-    let onClose: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
