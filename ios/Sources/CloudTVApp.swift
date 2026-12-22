@@ -931,13 +931,61 @@ struct CloudPlayerView: View {
         return string
     }
 
+    private var directNativeStreamURL: URL? {
+        guard isLive, let url = URL(string: item.playback) else { return nil }
+        let value = item.playback.lowercased()
+        if value.contains(".m3u8") || value.contains(".mp4") { return url }
+        return nil
+    }
+
     var body: some View {
-        CloudPlayerWebView(payload: payload, isLive: isLive) {
-            dismiss()
+        Group {
+            if let streamURL = directNativeStreamURL {
+                NativeCloudStreamPlayer(url: streamURL) { dismiss() }
+            } else {
+                CloudPlayerWebView(payload: payload, isLive: isLive) {
+                    dismiss()
+                }
+            }
         }
         .ignoresSafeArea()
         .background(.black)
         .preferredColorScheme(.dark)
+    }
+}
+
+struct NativeCloudStreamPlayer: UIViewControllerRepresentable {
+    let url: URL
+    let onClose: () -> Void
+
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let controller = AVPlayerViewController()
+        controller.showsPlaybackControls = true
+        controller.allowsPictureInPicturePlayback = true
+        controller.player = AVPlayer(url: url)
+        controller.player?.automaticallyWaitsToMinimizeStalling = true
+        controller.player?.play()
+        let close = UIButton(type: .system)
+        close.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
+        close.tintColor = .white
+        close.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        close.layer.cornerRadius = 19
+        close.translatesAutoresizingMaskIntoConstraints = false
+        close.addAction(UIAction { _ in onClose() }, for: .touchUpInside)
+        controller.contentOverlayView?.addSubview(close)
+        NSLayoutConstraint.activate([
+            close.topAnchor.constraint(equalTo: controller.contentOverlayView!.safeAreaLayoutGuide.topAnchor, constant: 12),
+            close.trailingAnchor.constraint(equalTo: controller.contentOverlayView!.trailingAnchor, constant: -14),
+            close.widthAnchor.constraint(equalToConstant: 38),
+            close.heightAnchor.constraint(equalToConstant: 38)
+        ])
+        return controller
+    }
+
+    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {}
+    static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: ()) {
+        controller.player?.pause()
+        controller.player = nil
     }
 }
 
