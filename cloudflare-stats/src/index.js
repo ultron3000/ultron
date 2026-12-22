@@ -31,14 +31,14 @@ async function readDashboardCache(env, key, freshSeconds = 30, allowStale = fals
     const record = await env.DASHBOARD_CACHE.get("dashboard:" + key, "json");
     if (!record) return null;
     const ageSeconds = Math.max(0, (Date.now() - Number(record.storedAt || 0)) / 1000);
-    if (!record.data || (!allowStale && ageSeconds > freshSeconds) || ageSeconds > 21600) return null;
+    if (!record.data || (!allowStale && ageSeconds > freshSeconds) || ageSeconds > 604800) return null;
     return { data: record.data, ageSeconds };
   } catch { return null; }
 }
 async function writeDashboardCache(env, key, data) {
   try {
     if (!env.DASHBOARD_CACHE) return;
-    await env.DASHBOARD_CACHE.put("dashboard:" + key, JSON.stringify({ data, storedAt: Date.now() }), { expirationTtl: 21600 });
+    await env.DASHBOARD_CACHE.put("dashboard:" + key, JSON.stringify({ data, storedAt: Date.now() }), { expirationTtl: 604800 });
   } catch (error) { console.warn("Dashboard snapshot cache write failed", String(error?.message || error)); }
 }
 
@@ -431,7 +431,7 @@ export default {
     if (url.pathname === "/api/geo/stats" && request.method === "GET") {
       try { await verifyFirebaseAdmin(request, env); }
       catch (error) { return json({ error: "Administrator access required" }, 403, headers); }
-      const cachedPayload = await readDashboardCache(env, "geo", 60);
+      const cachedPayload = await readDashboardCache(env, "geo", 180);
       if (cachedPayload) return json(cachedPayload.data, 200, headers);
       const now = Math.floor(Date.now() / 1000), since = now - 180, eventSince = now - 300, previousEventSince = now - 600;
       try {
@@ -487,7 +487,7 @@ export default {
         await writeDashboardCache(env, "geo", payload);
         return json(payload, 200, headers);
       } catch (error) {
-        const stalePayload = await readDashboardCache(env, "geo", 21600, true);
+        const stalePayload = await readDashboardCache(env, "geo", 604800, true);
         if (stalePayload) return json({ ...stalePayload.data, cacheStatus: "stale", cacheAgeSeconds: Math.round(stalePayload.ageSeconds) }, 200, headers);
         return json({ error:"Global network telemetry unavailable" },503,headers);
       }
@@ -496,7 +496,7 @@ export default {
     if (url.pathname === "/api/activity" && request.method === "GET") {
       try { await verifyFirebaseAdmin(request, env); }
       catch (error) { return json({ error: "Administrator access required" }, 403, headers); }
-      const cachedPayload = await readDashboardCache(env, "activity", 90);
+      const cachedPayload = await readDashboardCache(env, "activity", 180);
       if (cachedPayload) return json(cachedPayload.data, 200, headers);
       const since = Math.floor(Date.now() / 1000) - 30 * 60;
       try {
@@ -543,7 +543,7 @@ export default {
         await writeDashboardCache(env, "activity", payload);
         return json(payload, 200, headers);
       } catch (error) {
-        const stalePayload = await readDashboardCache(env, "activity", 21600, true);
+        const stalePayload = await readDashboardCache(env, "activity", 604800, true);
         if (stalePayload) return json({ ...stalePayload.data, cacheStatus: "stale", cacheAgeSeconds: Math.round(stalePayload.ageSeconds) }, 200, headers);
         return json({ error: "Live activity query unavailable" }, 503, headers);
       }
@@ -552,7 +552,7 @@ export default {
     if (url.pathname === "/api/web/stats" && request.method === "GET") {
       try { await verifyFirebaseAdmin(request, env); }
       catch (error) { return json({ error: String(error?.message || "Not authorised") }, 403, headers); }
-      const cachedPayload = await readDashboardCache(env, "web-stats", 120);
+      const cachedPayload = await readDashboardCache(env, "web-stats", 600);
       if (cachedPayload) return json(cachedPayload.data, 200, headers);
       try {
       const now = Math.floor(Date.now() / 1000);
@@ -590,7 +590,7 @@ export default {
         await writeDashboardCache(env, "web-stats", payload);
         return json(payload, 200, headers);
       } catch (error) {
-        const stalePayload = await readDashboardCache(env, "web-stats", 21600, true);
+        const stalePayload = await readDashboardCache(env, "web-stats", 604800, true);
         if (stalePayload) return json({ ...stalePayload.data, cacheStatus: "stale", cacheAgeSeconds: Math.round(stalePayload.ageSeconds) }, 200, headers);
         return json({ error: "Website statistics temporarily unavailable" }, 503, headers);
       }
@@ -603,7 +603,7 @@ export default {
       }
       try {
       const now = Math.floor(Date.now() / 1000);
-      const cachedPayload = await readDashboardCache(env, "app-stats", 120);
+      const cachedPayload = await readDashboardCache(env, "app-stats", 300);
       if (cachedPayload) return json(cachedPayload.data, 200, headers);
       const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
       const appWeekSince = now - 7 * 86400;
