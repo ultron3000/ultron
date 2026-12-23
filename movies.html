@@ -10176,17 +10176,7 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
 
     async function openPlayer(index) {
       if (index < 0 || index >= movies.length) return;
-      // Ads and the anti-adblock check start only after an intentional play action.
-      if (!window.__ultronAdblockVerified) {
-        await activateMovieAds();
-        await new Promise(resolve => window.setTimeout(resolve, 900));
-        if (typeof window.__ultronDetectAdBlocker === "function" && window.__ultronDetectAdBlocker()) {
-          window.__ultronPendingMovieIndex = index;
-          window.__ultronShowAdblockMessage();
-          return;
-        }
-        window.__ultronAdblockVerified = true;
-      }
+
       currentMovieIndex = index;
       const movie = movies[index];
       const media = movie.video || movie.url || "";
@@ -10198,8 +10188,22 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
       modalDesc.textContent = movie.description || "";
       externalBtn.href = streamUrl || "#";
       resetMoviePlayer();
+
+      // Show the player modal first. Only then activate ads and run the
+      // anti-adblock check, so browsing/tapping catalogue content stays ad-free.
       modal.classList.add("active");
       document.body.style.overflow = "hidden";
+
+      if (!window.__ultronAdblockVerified) {
+        await activateMovieAds();
+        await new Promise(resolve => window.setTimeout(resolve, 900));
+        if (typeof window.__ultronDetectAdBlocker === "function" && window.__ultronDetectAdBlocker()) {
+          window.__ultronPendingMovieIndex = index;
+          window.__ultronShowAdblockMessage();
+          return;
+        }
+        window.__ultronAdblockVerified = true;
+      }
 
       if (!streamUrl) return;
       const lower = streamUrl.toLowerCase();
