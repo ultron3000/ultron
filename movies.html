@@ -10235,15 +10235,23 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
       modal.classList.add("active");
       document.body.style.overflow = "hidden";
 
-      if (!window.__ultronAdblockVerified) {
-        await activateMovieAds();
-        await new Promise(resolve => window.setTimeout(resolve, 900));
-        if (typeof window.__ultronDetectAdBlocker === "function" && window.__ultronDetectAdBlocker()) {
-          window.__ultronPendingMovieIndex = index;
-          window.__ultronShowAdblockMessage();
-          return;
-        }
-        window.__ultronAdblockVerified = true;
+      // Ads must never block media startup. Load them in the background,
+      // then perform the anti-adblock check without delaying playback.
+      if (!window.__ultronAdblockVerified && !window.__ultronAdblockCheckPending) {
+        window.__ultronAdblockCheckPending = true;
+        Promise.resolve()
+          .then(() => activateMovieAds())
+          .then(() => new Promise(resolve => window.setTimeout(resolve, 900)))
+          .then(() => {
+            if (typeof window.__ultronDetectAdBlocker === "function" && window.__ultronDetectAdBlocker()) {
+              window.__ultronPendingMovieIndex = index;
+              if (typeof window.__ultronShowAdblockMessage === "function") window.__ultronShowAdblockMessage();
+              return;
+            }
+            window.__ultronAdblockVerified = true;
+          })
+          .catch(error => console.warn("Movie ad initialisation failed; playback remains available.", error))
+          .finally(() => { window.__ultronAdblockCheckPending = false; });
       }
 
       if (!streamUrl) return;
