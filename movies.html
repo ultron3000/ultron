@@ -10561,6 +10561,20 @@ toolbarObserver.observe(document.getElementById('playbackModal'), {
 
 <!-- ========================================================= -->
 <!-- END OF COMPLETE ADSTERRA + PROFITON ADS BLOCK -->
+
+<script>
+    // Match tv.html: count distinct ad-network script failures.
+    window.__ultronBlockedAdHosts = new Set();
+    window.addEventListener("error", function (event) {
+      const failed = event.target;
+      if (!failed || failed.tagName !== "SCRIPT" || !failed.src) return;
+      try {
+        const host = new URL(failed.src, window.location.href).hostname.toLowerCase();
+        const adHosts = ["bendspecimen.com", "bancadeltempoidea.org", "capitalhospitals.org", "czernik.org", "aarems.org", "fungatewhalers.com", "claspedstabber.com"];
+        if (adHosts.some(domain => host === domain || host.endsWith("." + domain))) window.__ultronBlockedAdHosts.add(host);
+      } catch (_) {}
+    }, true);
+</script>
 <!-- ========================================================= -->
 
 <style>
@@ -10726,6 +10740,9 @@ toolbarObserver.observe(document.getElementById('playbackModal'), {
         // Multiple failed ad-network hosts indicate that network blocking is active.
         // A one-time automatic reload in openPlayer refreshes this signal if Shields
         // were disabled after the page had already loaded.
+
+        // Network failures and cosmetic filtering both identify common ad blockers.
+        if (window.__ultronBlockedAdHosts && window.__ultronBlockedAdHosts.size >= 4) return true;
 
         // Cosmetic-filter check for blockers that hide ad placeholders.
         const bait = document.createElement("div");
