@@ -426,7 +426,7 @@ async function loadAppAnalytics(){
   $("app-source-errors").textContent=sourceErrors.toLocaleString();
   $("app-catalogue-errors").textContent=catalogueErrors.toLocaleString();
   $("app-catalogue-latency").textContent=refreshCount?Math.round(refreshDuration/refreshCount).toLocaleString():"—";
-  const eventNames={app_foreground:"App foreground / launch",catalogue_refresh:"Catalogue refresh",catalogue_error:"Catalogue refresh error",playback_start:"Playback launch request",playback_error:"Missing or invalid media source"};
+  const eventNames={app_heartbeat:"Live app heartbeat",app_foreground:"App foreground / launch",catalogue_refresh:"Catalogue refresh",catalogue_error:"Catalogue refresh error",playback_start:"Playback launch request",playback_error:"Missing or invalid media source"};
   $("app-event-breakdown").innerHTML=appEvents.length?appEvents.map(x=>'<div class="insight-item"><span class="path">'+esc(eventNames[x.event_type]||x.event_type)+' · '+esc(x.distribution||"unknown")+'</span><b>'+Number(x.count||0).toLocaleString()+(x.avg_duration_ms!=null?' · '+Math.round(Number(x.avg_duration_ms))+' ms avg':'')+'</b></div>').join(""):'<div class="empty-state">No app events have been received today (UTC).</div>';
   const cards=[
    {name:"Direct APK",distribution:"apk",packageName:"store.cloudtv.android"},
@@ -540,7 +540,8 @@ function renderGlobalIntelligence(d){
   $("global-app-variants").innerHTML=variantCards.map(([key,label,color])=>'<div class="app-globe-signal"><strong>'+Number(variants[key]||0).toLocaleString()+'</strong><span><i style="background:'+color+'"></i>'+label+' · ACTIVE HEARTBEATS / 5M</span></div>').join("");
  $("global-map-count").textContent=locs.length+" LIVE GEO CLUSTERS";$("global-map-updated").textContent="UPDATED "+fmtTime(d.updatedAt);$("global-map-window").textContent="ROLLING "+Math.round((d.windowSeconds||180)/60)+" MINUTE WINDOW";$("global-live-state").textContent="LIVE EDGE TELEMETRY · "+fmtTime(d.updatedAt);
  const stream=events.slice(0,14);
- $("global-event-stream").innerHTML=stream.length?stream.map(x=>'<div class="global-event"><span class="time">'+fmtTime(Number(x.at)*1000)+'</span><span><b>'+esc(x.type||"event")+'</b><small>'+esc([x.city,x.region,countryLabel(x.country)].filter(Boolean).join(", ")||"Location unavailable")+' · '+esc(x.source==="app"?"Android app":x.domain||"Cloud TV")+(x.page?" · "+esc(x.page):"")+'</small></span><span class="global-tag">'+esc(x.source||"WEB").toUpperCase()+'</span></div>').join(""):'<div class="empty-state">No events in the latest five-minute sample. Live tracking remains connected.</div>';
+ const eventLabel=x=>x.type==="app_heartbeat"?"App heartbeat":(x.type||"event");
+ $("global-event-stream").innerHTML=stream.length?stream.map(x=>'<div class="global-event"><span class="time">'+fmtTime(Number(x.at)*1000)+'</span><span><b>'+esc(eventLabel(x))+'</b><small>'+esc([x.city,x.region,countryLabel(x.country)].filter(Boolean).join(", ")||"Location unavailable")+' · '+esc(x.source==="app"?"Android app":x.domain||"Cloud TV")+(x.page?" · "+esc(x.page):"")+'</small></span><span class="global-tag">'+esc(x.source||"WEB").toUpperCase()+'</span></div>').join(""):'<div class="empty-state">No events in the latest five-minute sample. Live tracking remains connected.</div>';
  const edges=d.edgeLocations||[];$("global-edge-list").innerHTML=edges.length?edges.slice(0,10).map(x=>'<div class="global-edge"><span><b>'+esc(x.colo||"Unknown PoP")+'</b> · '+esc(x.country||"—")+'</span><span>'+Number(x.signals||0).toLocaleString()+' signals</span></div>').join(""):'<div class="empty-state">No Cloudflare PoP codes in this window yet.</div>';
 }
 
