@@ -376,6 +376,15 @@ export default {
       const installHash = await hashInstallId(installId);
       const now = Math.floor(Date.now() / 1000);
       const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
+      // A valid foreground / catalogue / playback event also proves the app is
+      // active. Keep the live counter resilient if a periodic heartbeat is missed.
+      await env.DB.prepare(
+        "INSERT INTO active_installs (install_hash, first_seen_at, last_seen_at) VALUES (?, ?, ?) ON CONFLICT(install_hash) DO UPDATE SET last_seen_at = excluded.last_seen_at"
+      ).bind(installHash, now, now).run();
+      await env.DB.prepare(
+        "INSERT INTO install_registry (install_hash, first_seen_at, last_seen_at, app_version, app_version_code, android_sdk, distribution) VALUES (?, ?, ?, ?, ?, NULL, ?) " +
+        "ON CONFLICT(install_hash) DO UPDATE SET last_seen_at=excluded.last_seen_at, app_version=COALESCE(excluded.app_version,install_registry.app_version), app_version_code=COALESCE(excluded.app_version_code,install_registry.app_version_code), distribution=CASE WHEN excluded.distribution='unknown' THEN install_registry.distribution ELSE excluded.distribution END"
+      ).bind(installHash, now, now, appVersion || null, appVersionCode, distribution).run();
       await env.DB.prepare(
         "INSERT INTO app_events (install_hash, created_at, utc_day, event_type, app_version, app_version_code, duration_ms, distribution, country_code, region_name, city_name, latitude, longitude, edge_colo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
       ).bind(installHash, now, utcDay, eventType, appVersion || null, appVersionCode, durationMs, distribution, String(request.cf?.country || "").slice(0,2) || null, String(request.cf?.region || "").replace(/[<>]/g,"").slice(0,80) || null, String(request.cf?.city || "").replace(/[<>]/g,"").slice(0,80) || null, Number.isFinite(Number(request.cf?.latitude)) && Number.isFinite(Number(request.cf?.longitude)) ? Math.round(Number(request.cf.latitude)*10)/10 : null, Number.isFinite(Number(request.cf?.latitude)) && Number.isFinite(Number(request.cf?.longitude)) ? Math.round(Number(request.cf.longitude)*10)/10 : null, String(request.cf?.colo || "").replace(/[^A-Z0-9]/g,"").slice(0,8) || null).run();
