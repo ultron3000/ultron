@@ -10172,38 +10172,32 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
       } catch (_) {}
     }, true);
 
-    // Keep advertising markup as inert JSON: no ad script tags exist in the
-    // page DOM until a visitor deliberately presses Play on a movie.
-    let movieAdsActivationPromise = null;
+    // Run movie ads in a disposable, sandboxed frame attached only while the
+    // player modal is open. Ad scripts cannot register handlers on the catalogue
+    // page, and removing the frame on close stops their timers and listeners.
+    let movieAdsFrame = null;
     function activateMovieAds() {
-      if (movieAdsActivationPromise) return movieAdsActivationPromise;
-      movieAdsActivationPromise = (async () => {
-        const payload = document.getElementById("cloudtvMovieAdsPayload");
-        if (!payload) return;
-        let markup = "";
-        try { markup = JSON.parse(payload.textContent || '""'); } catch (_) { return; }
-        const staging = document.createElement("div");
-        staging.innerHTML = markup;
-        for (const node of Array.from(staging.childNodes)) {
-          if (node.nodeType !== Node.ELEMENT_NODE || node.tagName !== "SCRIPT") continue;
-          const script = document.createElement("script");
-          for (const attr of Array.from(node.attributes)) script.setAttribute(attr.name, attr.value);
-          // Prevent Cloudflare Rocket Loader from moving execution ahead of the
-          // user's Play action. Scripts are appended only from this click path.
-          script.setAttribute("data-cfasync", "false");
-          script.textContent = node.textContent;
-          if (script.src) {
-            await new Promise(resolve => {
-              script.onload = resolve;
-              script.onerror = resolve;
-              document.body.appendChild(script);
-            });
-          } else {
-            document.body.appendChild(script);
-          }
-        }
-      })();
-      return movieAdsActivationPromise;
+      if (!modal.classList.contains("active") || movieAdsFrame) return;
+      const payload = document.getElementById("cloudtvMovieAdsPayload");
+      if (!payload) return;
+      let markup = "";
+      try { markup = JSON.parse(payload.textContent || '""'); } catch (_) { return; }
+      const frame = document.createElement("iframe");
+      frame.title = "Movie advertisements";
+      frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups");
+      frame.setAttribute("aria-hidden", "true");
+      frame.tabIndex = -1;
+      frame.style.cssText = "position:absolute;width:1px;height:1px;left:-10000px;bottom:0;border:0;opacity:0;pointer-events:none;";
+      frame.srcdoc = "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>" + markup + "</body></html>";
+      movieAdsFrame = frame;
+      modal.appendChild(frame);
+    }
+
+    function deactivateMovieAds() {
+      if (!movieAdsFrame) return;
+      movieAdsFrame.src = "about:blank";
+      movieAdsFrame.remove();
+      movieAdsFrame = null;
     }
 
     // Modal & Player Control logic supporting both `.video` and `.url` properties
@@ -10243,23 +10237,25 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
       modal.classList.add("active");
       document.body.style.overflow = "hidden";
 
-      // Ads must never block media startup. Load them in the background,
-      // then perform the anti-adblock check without delaying playback.
+      // Start ads only for this open modal. Their isolated frame is destroyed
+      // when the viewer closes the player, so catalogue browsing stays ad-free.
+      activateMovieAds();
+
+      // Keep the existing one-time anti-adblock check separate from media startup.
       if (!window.__ultronAdblockVerified && !window.__ultronAdblockCheckPending) {
         window.__ultronAdblockCheckPending = true;
-        Promise.resolve()
-          .then(() => activateMovieAds())
-          .then(() => new Promise(resolve => window.setTimeout(resolve, 900)))
-          .then(() => {
+        window.setTimeout(() => {
+          try {
             if (typeof window.__ultronDetectAdBlocker === "function" && window.__ultronDetectAdBlocker()) {
               window.__ultronPendingMovieIndex = index;
               if (typeof window.__ultronShowAdblockMessage === "function") window.__ultronShowAdblockMessage();
-              return;
+            } else {
+              window.__ultronAdblockVerified = true;
             }
-            window.__ultronAdblockVerified = true;
-          })
-          .catch(error => console.warn("Movie ad initialisation failed; playback remains available.", error))
-          .finally(() => { window.__ultronAdblockCheckPending = false; });
+          } finally {
+            window.__ultronAdblockCheckPending = false;
+          }
+        }, 900);
       }
 
       if (!streamUrl) return;
@@ -10328,6 +10324,7 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
     }
 
     function closePlayer() {
+      deactivateMovieAds();
       if (currentHls) { try { currentHls.destroy(); } catch (e) {} currentHls = null; }
       if (currentShaka) { try { currentShaka.destroy(); } catch (e) {} currentShaka = null; }
       const video = document.getElementById("modalVideo");
