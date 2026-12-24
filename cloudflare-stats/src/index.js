@@ -456,8 +456,8 @@ export default {
           env.DB.prepare("SELECT event_type AS type, created_at AS at, distribution, app_version, country_code AS country, region_name AS region, city_name AS city, 'app' AS source FROM app_events WHERE created_at >= ? ORDER BY created_at DESC LIMIT 24").bind(eventSince).all(),
           env.DB.prepare("SELECT edge_colo AS colo, country_code AS country, COUNT(*) AS signals FROM web_sessions WHERE last_seen_at >= ? AND edge_colo IS NOT NULL GROUP BY edge_colo, country_code ORDER BY signals DESC LIMIT 12").bind(since).all(),
           env.DB.prepare("SELECT edge_colo AS colo, country_code AS country, COUNT(*) AS signals FROM app_events WHERE created_at >= ? AND edge_colo IS NOT NULL GROUP BY edge_colo, country_code ORDER BY signals DESC LIMIT 12").bind(since).all(),
-          env.DB.prepare("SELECT COUNT(*) AS count FROM (SELECT created_at FROM web_events WHERE created_at >= ? UNION ALL SELECT created_at FROM app_events WHERE created_at >= ?)").bind(eventSince,eventSince).first(),
-          env.DB.prepare("SELECT COUNT(*) AS count FROM (SELECT created_at FROM web_events WHERE created_at >= ? AND created_at < ? UNION ALL SELECT created_at FROM app_events WHERE created_at >= ? AND created_at < ?)").bind(previousEventSince,eventSince,previousEventSince,eventSince).first(),
+          env.DB.prepare("SELECT COUNT(*) AS count FROM (SELECT created_at FROM web_events WHERE created_at >= ? UNION ALL SELECT created_at FROM app_events WHERE created_at >= ? AND event_type <> 'app_heartbeat')").bind(eventSince,eventSince).first(),
+          env.DB.prepare("SELECT COUNT(*) AS count FROM (SELECT created_at FROM web_events WHERE created_at >= ? AND created_at < ? UNION ALL SELECT created_at FROM app_events WHERE created_at >= ? AND created_at < ? AND event_type <> 'app_heartbeat')").bind(previousEventSince,eventSince,previousEventSince,eventSince).first(),
           env.DB.prepare("SELECT COUNT(*) AS count FROM (SELECT created_at FROM web_events WHERE created_at >= ? AND event_type='media_error' UNION ALL SELECT created_at FROM app_events WHERE created_at >= ? AND event_type IN ('playback_error','catalogue_error'))").bind(eventSince,eventSince).first(),
           env.DB.prepare("SELECT COALESCE(ir.distribution,'unknown') AS distribution, COUNT(DISTINCT ai.install_hash) AS count FROM active_installs ai LEFT JOIN install_registry ir ON ir.install_hash=ai.install_hash WHERE ai.last_seen_at >= ? GROUP BY COALESCE(ir.distribution,'unknown')").bind(now - 300).all()
         ]);
@@ -625,7 +625,7 @@ export default {
         githubApkDownloads().catch(() => null),
         env.DB.prepare("SELECT COUNT(*) AS count FROM install_registry").first(),
         env.DB.prepare("SELECT COALESCE(distribution,'unknown') AS distribution, COUNT(*) AS count FROM install_registry GROUP BY COALESCE(distribution,'unknown')").all(),
-        env.DB.prepare("SELECT event_type, COALESCE(distribution,'unknown') AS distribution, COUNT(*) AS count, AVG(duration_ms) AS avg_duration_ms FROM app_events WHERE utc_day = ? GROUP BY event_type, COALESCE(distribution,'unknown')").bind(utcDay).all(),
+        env.DB.prepare("SELECT event_type, COALESCE(distribution,'unknown') AS distribution, COUNT(*) AS count, AVG(duration_ms) AS avg_duration_ms FROM app_events WHERE utc_day = ? AND event_type <> 'app_heartbeat' GROUP BY event_type, COALESCE(distribution,'unknown')").bind(utcDay).all(),
         env.DB.prepare("SELECT COALESCE(distribution,'unknown') AS distribution, app_version, app_version_code, COUNT(*) AS installations FROM install_registry WHERE app_version IS NOT NULL GROUP BY COALESCE(distribution,'unknown'), app_version, app_version_code ORDER BY installations DESC LIMIT 10").all(),
         env.DB.prepare("SELECT source, COUNT(*) AS count FROM download_events WHERE utc_day = ? GROUP BY source ORDER BY count DESC").bind(utcDay).all(),
         env.DB.prepare("SELECT summary, model, utc_day, created_at FROM ai_insights ORDER BY utc_day DESC LIMIT 1").first(),
@@ -684,7 +684,7 @@ export default {
 
       const reportDay = new Date((now - 86400) * 1000).toISOString().slice(0, 10);
       const [eventRows, downloadRows, installTotal, webTotals, webPages, webSources, webActions] = await Promise.all([
-        env.DB.prepare("SELECT event_type, COUNT(*) AS count, AVG(duration_ms) AS avg_duration_ms, COUNT(DISTINCT install_hash) AS unique_installs FROM app_events WHERE utc_day = ? GROUP BY event_type").bind(reportDay).all(),
+        env.DB.prepare("SELECT event_type, COUNT(*) AS count, AVG(duration_ms) AS avg_duration_ms, COUNT(DISTINCT install_hash) AS unique_installs FROM app_events WHERE utc_day = ? AND event_type <> 'app_heartbeat' GROUP BY event_type").bind(reportDay).all(),
         env.DB.prepare("SELECT source, COUNT(*) AS count FROM download_events WHERE utc_day = ? GROUP BY source").bind(reportDay).all(),
         env.DB.prepare("SELECT COUNT(*) AS count FROM install_registry").first(),
         env.DB.prepare("SELECT COUNT(*) AS events, SUM(CASE WHEN event_type='page_view' THEN 1 ELSE 0 END) AS pageViews, COUNT(DISTINCT session_hash) AS sessions FROM web_events WHERE utc_day = ?").bind(reportDay).first(),
