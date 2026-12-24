@@ -332,8 +332,7 @@ export default {
       const now = Math.floor(Date.now() / 1000);
       await env.DB.prepare(
         "INSERT INTO active_installs (install_hash, first_seen_at, last_seen_at) VALUES (?, ?, ?) " +
-        "ON CONFLICT(install_hash) DO UPDATE SET last_seen_at = excluded.last_seen_at " +
-        "WHERE active_installs.last_seen_at < excluded.last_seen_at - 180"
+        "ON CONFLICT(install_hash) DO UPDATE SET last_seen_at = excluded.last_seen_at"
       ).bind(installHash, now, now).run();
       await env.DB.prepare(
         "INSERT INTO install_registry (install_hash, first_seen_at, last_seen_at, app_version, app_version_code, android_sdk, distribution) " +
@@ -346,7 +345,19 @@ export default {
         "OR install_registry.android_sdk IS NOT excluded.android_sdk " +
         "OR install_registry.distribution IS NOT excluded.distribution"
       ).bind(installHash, now, now, appVersion || null, appVersionCode, androidSdk, distribution).run();
-      return json({ ok: true }, 200, headers);
+      // A heartbeat is a real device-presence signal, not a user interaction.
+      // Persist its coarse Cloudflare location in the existing app event schema.
+      const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
+      await env.DB.prepare(
+        "INSERT INTO app_events (install_hash, created_at, utc_day, event_type, app_version, app_version_code, duration_ms, distribution, country_code, region_name, city_name, latitude, longitude, edge_colo) VALUES (?, ?, ?, 'app_heartbeat', ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(installHash, now, utcDay, appVersion || null, appVersionCode, distribution,
+        String(request.cf?.country || "").slice(0,2) || null,
+        String(request.cf?.region || "").replace(/[<>]/g,"").slice(0,80) || null,
+        String(request.cf?.city || "").replace(/[<>]/g,"").slice(0,80) || null,
+        Number.isFinite(Number(request.cf?.latitude)) && Number.isFinite(Number(request.cf?.longitude)) ? Math.round(Number(request.cf.latitude)*10)/10 : null,
+        Number.isFinite(Number(request.cf?.latitude)) && Number.isFinite(Number(request.cf?.longitude)) ? Math.round(Number(request.cf.longitude)*10)/10 : null,
+        String(request.cf?.colo || "").replace(/[^A-Z0-9]/g,"").slice(0,8) || null).run();
+      return json({ ok: true, receivedAt: new Date(now * 1000).toISOString(), distribution }, 200, headers);
     }
 
     if (url.pathname === "/api/event" && request.method === "POST") {
@@ -431,7 +442,7 @@ export default {
     if (url.pathname === "/api/geo/stats" && request.method === "GET") {
       try { await verifyFirebaseAdmin(request, env); }
       catch (error) { return json({ error: "Administrator access required" }, 403, headers); }
-      const cachedPayload = await readDashboardCache(env, "geo", 180);
+      const cachedPayload = await readDashboardCache(env, "geo", 60);
       if (cachedPayload) return json(cachedPayload.data, 200, headers);
       const now = Math.floor(Date.now() / 1000), since = now - 180, eventSince = now - 300, previousEventSince = now - 600;
       try {
@@ -503,9 +514,9 @@ export default {
         const previousSince = since - 30 * 60;
         const [webRows, appRows, webTotals, appTotals, previousWebErrors, previousAppErrors] = await Promise.all([
           env.DB.prepare("SELECT domain, page_path AS page, event_type AS type, event_label AS label, created_at AS at FROM web_events WHERE created_at >= ? ORDER BY created_at DESC LIMIT 40").bind(since).all(),
-          env.DB.prepare("SELECT event_type AS type, distribution, app_version, duration_ms, created_at AS at FROM app_events WHERE created_at >= ? ORDER BY created_at DESC LIMIT 40").bind(since).all(),
+          env.DB.prepare("SELECT event_type AS type, distribution, app_version, duration_ms, created_at AS at FROM app_events WHERE created_at >= ? AND event_type <> 'app_heartbeat' ORDER BY created_at DESC LIMIT 40").bind(since).all(),
           env.DB.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN event_type='media_error' THEN 1 ELSE 0 END) AS errors FROM web_events WHERE created_at >= ?").bind(since).first(),
-          env.DB.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN event_type IN ('playback_error','catalogue_error') THEN 1 ELSE 0 END) AS errors FROM app_events WHERE created_at >= ?").bind(since).first(),
+          env.DB.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN event_type IN ('playback_error','catalogue_error') THEN 1 ELSE 0 END) AS errors FROM app_events WHERE created_at >= ? AND event_type <> 'app_heartbeat'").bind(since).first(),
           env.DB.prepare("SELECT COUNT(*) AS count FROM web_events WHERE created_at >= ? AND created_at < ? AND event_type='media_error'").bind(previousSince, since).first(),
           env.DB.prepare("SELECT COUNT(*) AS count FROM app_events WHERE created_at >= ? AND created_at < ? AND event_type IN ('playback_error','catalogue_error')").bind(previousSince, since).first()
         ]);
@@ -603,7 +614,7 @@ export default {
       }
       try {
       const now = Math.floor(Date.now() / 1000);
-      const cachedPayload = await readDashboardCache(env, "app-stats", 300);
+      const cachedPayload = await readDashboardCache(env, "app-stats", 60);
       if (cachedPayload) return json(cachedPayload.data, 200, headers);
       const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
       const appWeekSince = now - 7 * 86400;
@@ -618,11 +629,11 @@ export default {
         env.DB.prepare("SELECT COALESCE(distribution,'unknown') AS distribution, app_version, app_version_code, COUNT(*) AS installations FROM install_registry WHERE app_version IS NOT NULL GROUP BY COALESCE(distribution,'unknown'), app_version, app_version_code ORDER BY installations DESC LIMIT 10").all(),
         env.DB.prepare("SELECT source, COUNT(*) AS count FROM download_events WHERE utc_day = ? GROUP BY source ORDER BY count DESC").bind(utcDay).all(),
         env.DB.prepare("SELECT summary, model, utc_day, created_at FROM ai_insights ORDER BY utc_day DESC LIMIT 1").first(),
-        env.DB.prepare("SELECT strftime('%H', datetime(created_at,'unixepoch')) AS hour, event_type, COUNT(*) AS count FROM app_events WHERE created_at >= ? GROUP BY hour, event_type ORDER BY hour, event_type").bind(now - 86400).all(),
-        env.DB.prepare("SELECT utc_day AS day, event_type, COUNT(*) AS count FROM app_events WHERE created_at >= ? GROUP BY utc_day, event_type ORDER BY utc_day, event_type").bind(appWeekSince).all(),
+        env.DB.prepare("SELECT strftime('%H', datetime(created_at,'unixepoch')) AS hour, event_type, COUNT(*) AS count FROM app_events WHERE created_at >= ? AND event_type <> 'app_heartbeat' GROUP BY hour, event_type ORDER BY hour, event_type").bind(now - 86400).all(),
+        env.DB.prepare("SELECT utc_day AS day, event_type, COUNT(*) AS count FROM app_events WHERE created_at >= ? AND event_type <> 'app_heartbeat' GROUP BY utc_day, event_type ORDER BY utc_day, event_type").bind(appWeekSince).all(),
         env.DB.prepare("SELECT COALESCE(distribution,'unknown') AS distribution, COUNT(*) AS installations, MAX(last_seen_at) AS lastHeartbeatAt, MAX(android_sdk) AS maxAndroidSdk FROM install_registry GROUP BY COALESCE(distribution,'unknown') ORDER BY distribution").all(),
         env.DB.prepare("SELECT distribution, app_version AS appVersion, app_version_code AS appVersionCode, android_sdk AS androidSdk, last_seen_at AS lastHeartbeatAt FROM install_registry i WHERE install_hash = (SELECT install_hash FROM install_registry WHERE COALESCE(distribution,'unknown') = COALESCE(i.distribution,'unknown') ORDER BY last_seen_at DESC LIMIT 1)").all(),
-        env.DB.prepare("SELECT COALESCE(distribution,'unknown') AS distribution, MAX(created_at) AS lastEventAt, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS events24h FROM app_events GROUP BY COALESCE(distribution,'unknown')").bind(now - 86400).all()
+        env.DB.prepare("SELECT COALESCE(distribution,'unknown') AS distribution, MAX(created_at) AS lastEventAt, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS events24h FROM app_events WHERE event_type <> 'app_heartbeat' GROUP BY COALESCE(distribution,'unknown')").bind(now - 86400).all()
       ]);
       const payload = {
         totalDownloads: downloads?.totalDownloads ?? null,
@@ -652,7 +663,7 @@ export default {
         await writeDashboardCache(env, "app-stats", payload);
         return json(payload, 200, headers);
       } catch (error) {
-        const stalePayload = await readDashboardCache(env, "app-stats", 21600, true);
+        const stalePayload = await readDashboardCache(env, "app-stats", 604800, true);
         if (stalePayload) return json({ ...stalePayload.data, cacheStatus: "stale", cacheAgeSeconds: Math.round(stalePayload.ageSeconds) }, 200, headers);
         return json({ error: "App statistics temporarily unavailable" }, 503, headers);
       }
