@@ -10172,25 +10172,60 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
       } catch (_) {}
     }, true);
 
-    // Run movie ads in a disposable, sandboxed frame attached only while the
-    // player modal is open. Ad scripts cannot register handlers on the catalogue
-    // page, and removing the frame on close stops their timers and listeners.
+    // Match the Android app's player.html ad flow: load the Cloud TV native
+    // banner and popunder only inside a short-lived playback surface. Removing
+    // this frame on close destroys its ad scripts and event handlers.
     let movieAdsFrame = null;
     function activateMovieAds() {
       if (!modal.classList.contains("active") || movieAdsFrame) return;
-      const payload = document.getElementById("cloudtvMovieAdsPayload");
-      if (!payload) return;
-      let markup = "";
-      try { markup = JSON.parse(payload.textContent || '""'); } catch (_) { return; }
       const frame = document.createElement("iframe");
-      frame.title = "Movie advertisements";
-      frame.setAttribute("sandbox", "allow-scripts allow-popups");
-      frame.setAttribute("aria-hidden", "true");
-      frame.tabIndex = -1;
-      frame.style.cssText = "position:absolute;width:1px;height:1px;left:-10000px;bottom:0;border:0;opacity:0;pointer-events:none;";
-      frame.srcdoc = "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>" + markup + "</body></html>";
+      frame.title = "Cloud TV playback advertisement";
+      frame.setAttribute("aria-label", "Advertisement");
+      frame.style.cssText = "display:block;width:100%;height:98px;max-height:100px;flex:0 0 98px;border:0;background:#080d16;";
+      frame.srcdoc = `<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080d16}
+#cloudtv-playback-ad{display:flex;width:100%;height:98px;min-height:90px;max-height:100px;overflow:hidden;align-items:center;justify-content:center;text-align:center;padding:4px 8px;background:#080d16}
+#cloudtv-playback-ad iframe{max-width:100%;border:0}
+</style></head><body>
+<div id="cloudtv-playback-ad" aria-label="Advertisement"><div id="container-71ffc1cc58abe6b59241de4cd0b8d267"></div></div>
+<script>
+(function(){
+  function suppressPlaybackAds(){
+    try{sessionStorage.setItem('cloudTvPlaybackAdClicked','1')}catch(e){}
+    const slot=document.getElementById('cloudtv-playback-ad');
+    if(slot){slot.style.display='none';slot.replaceChildren();}
+  }
+  window.__cloudTvSuppressPlaybackAds=suppressPlaybackAds;
+  function loadPlaybackAds(){
+    try{if(sessionStorage.getItem('cloudTvPlaybackAdClicked')==='1')return}catch(e){}
+    if(window.__cloudTvPlaybackAdsLoaded)return;
+    window.__cloudTvPlaybackAdsLoaded=true;
+    document.addEventListener('visibilitychange',function(){
+      if(document.visibilityState==='hidden')suppressPlaybackAds();
+    },{once:true});
+    const slot=document.getElementById('cloudtv-playback-ad');
+    if(slot){
+      const nativeAd=document.createElement('script');
+      nativeAd.async=true;
+      nativeAd.setAttribute('data-cfasync','false');
+      nativeAd.src='https://czernik.org/21/71ffc1cc58abe6b59241de4cd0b8d267';
+      slot.appendChild(nativeAd);
+    }
+    const popunder=document.createElement('script');
+    popunder.async=true;
+    popunder.setAttribute('data-cfasync','false');
+    popunder.src='https://capitalhospitals.org/1/110752a01a9d540163da6fbfb98926f4';
+    document.body.appendChild(popunder);
+  }
+  loadPlaybackAds();
+})();
+<\/script></body></html>`;
       movieAdsFrame = frame;
-      modal.appendChild(frame);
+      const card = modal.querySelector(".modal-card");
+      card.insertBefore(frame, playerWrapper.nextSibling);
     }
 
     function deactivateMovieAds() {
