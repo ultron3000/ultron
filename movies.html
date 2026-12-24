@@ -10169,81 +10169,6 @@ body.mode-standard .movie-grid,body.mode-dense .movie-grid,body.mode-card .movie
       }, 140);
     });
 
-    // Match tv.html: count distinct ad-network script failures.
-    window.__ultronBlockedAdHosts = new Set();
-    window.addEventListener("error", function (event) {
-      const failed = event.target;
-      if (!failed || failed.tagName !== "SCRIPT" || !failed.src) return;
-      try {
-        const host = new URL(failed.src, window.location.href).hostname.toLowerCase();
-        const adHosts = ["bendspecimen.com", "bancadeltempoidea.org", "capitalhospitals.org", "czernik.org", "aarems.org", "fungatewhalers.com", "claspedstabber.com"];
-        if (adHosts.some(domain => host === domain || host.endsWith("." + domain))) window.__ultronBlockedAdHosts.add(host);
-      } catch (_) {}
-    }, true);
-
-    // Match the Android app's player.html ad flow: load the Cloud TV native
-    // banner and popunder only inside a short-lived playback surface. Removing
-    // this frame on close destroys its ad scripts and event handlers.
-    let movieAdsFrame = null;
-    function activateMovieAds() {
-      if (!modal.classList.contains("active") || movieAdsFrame) return;
-      const frame = document.createElement("iframe");
-      frame.title = "Cloud TV playback advertisement";
-      frame.setAttribute("aria-label", "Advertisement");
-      frame.style.cssText = "display:block;width:100%;height:98px;max-height:100px;flex:0 0 98px;border:0;background:#080d16;";
-      frame.srcdoc = `<!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<style>
-*{box-sizing:border-box}
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080d16}
-#cloudtv-playback-ad{display:flex;width:100%;height:98px;min-height:90px;max-height:100px;overflow:hidden;align-items:center;justify-content:center;text-align:center;padding:4px 8px;background:#080d16}
-#cloudtv-playback-ad iframe{max-width:100%;border:0}
-</style></head><body>
-<div id="cloudtv-playback-ad" aria-label="Advertisement"><div id="container-71ffc1cc58abe6b59241de4cd0b8d267"></div></div>
-<script>
-(function(){
-  function suppressPlaybackAds(){
-    try{sessionStorage.setItem('cloudTvPlaybackAdClicked','1')}catch(e){}
-    const slot=document.getElementById('cloudtv-playback-ad');
-    if(slot){slot.style.display='none';slot.replaceChildren();}
-  }
-  window.__cloudTvSuppressPlaybackAds=suppressPlaybackAds;
-  function loadPlaybackAds(){
-    try{if(sessionStorage.getItem('cloudTvPlaybackAdClicked')==='1')return}catch(e){}
-    if(window.__cloudTvPlaybackAdsLoaded)return;
-    window.__cloudTvPlaybackAdsLoaded=true;
-    document.addEventListener('visibilitychange',function(){
-      if(document.visibilityState==='hidden')suppressPlaybackAds();
-    },{once:true});
-    const slot=document.getElementById('cloudtv-playback-ad');
-    if(slot){
-      const nativeAd=document.createElement('script');
-      nativeAd.async=true;
-      nativeAd.setAttribute('data-cfasync','false');
-      nativeAd.src='https://czernik.org/21/71ffc1cc58abe6b59241de4cd0b8d267';
-      slot.appendChild(nativeAd);
-    }
-    const popunder=document.createElement('script');
-    popunder.async=true;
-    popunder.setAttribute('data-cfasync','false');
-    popunder.src='https://capitalhospitals.org/1/110752a01a9d540163da6fbfb98926f4';
-    document.body.appendChild(popunder);
-  }
-  loadPlaybackAds();
-})();
-<\/script></body></html>`;
-      movieAdsFrame = frame;
-      const card = modal.querySelector(".modal-card");
-      card.insertBefore(frame, playerWrapper.nextSibling);
-    }
-
-    function deactivateMovieAds() {
-      if (!movieAdsFrame) return;
-      movieAdsFrame.src = "about:blank";
-      movieAdsFrame.remove();
-      movieAdsFrame = null;
-    }
-
     // Modal & Player Control logic supporting both `.video` and `.url` properties
     const modal = document.getElementById("playbackModal");
     const playerWrapper = document.getElementById("playerWrapper");
@@ -10276,31 +10201,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080d16}
       externalBtn.href = streamUrl || "#";
       resetMoviePlayer();
 
-      // Show the player modal first. Only then activate ads and run the
-      // anti-adblock check, so browsing/tapping catalogue content stays ad-free.
       modal.classList.add("active");
       document.body.style.overflow = "hidden";
-
-      // Start ads only for this open modal. Their isolated frame is destroyed
-      // when the viewer closes the player, so catalogue browsing stays ad-free.
-      activateMovieAds();
-
-      // Keep the existing one-time anti-adblock check separate from media startup.
-      if (!window.__ultronAdblockVerified && !window.__ultronAdblockCheckPending) {
-        window.__ultronAdblockCheckPending = true;
-        window.setTimeout(() => {
-          try {
-            if (typeof window.__ultronDetectAdBlocker === "function" && window.__ultronDetectAdBlocker()) {
-              window.__ultronPendingMovieIndex = index;
-              if (typeof window.__ultronShowAdblockMessage === "function") window.__ultronShowAdblockMessage();
-            } else {
-              window.__ultronAdblockVerified = true;
-            }
-          } finally {
-            window.__ultronAdblockCheckPending = false;
-          }
-        }, 900);
-      }
 
       if (!streamUrl) return;
       const lower = streamUrl.toLowerCase();
@@ -10368,7 +10270,6 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080d16}
     }
 
     function closePlayer() {
-      deactivateMovieAds();
       if (currentHls) { try { currentHls.destroy(); } catch (e) {} currentHls = null; }
       if (currentShaka) { try { currentShaka.destroy(); } catch (e) {} currentShaka = null; }
       const video = document.getElementById("modalVideo");
@@ -10522,229 +10423,128 @@ toolbarObserver.observe(document.getElementById('playbackModal'), {
 </script>
 
 <!-- ========================================================= -->
-<!-- Ads remain inert until a movie is selected for playback. -->
-<script type="application/json" id="cloudtvMovieAdsPayload">"\n\u003c!-- COMPLETE ADSTERRA ADS BLOCK -->\n\u003c!-- FOR ultron3000.infinityfree.me, cloudtv.store, cloudtv.free.je & cloudtv.site.je -->\n\u003c!-- COPY & PASTE BEFORE \u003c/body> -->\n\u003c!-- ========================================================= -->\n\n\u003c!-- ===================== -->\n\u003c!-- ultron3000.infinityfree.me -->\n\u003c!-- ===================== -->\n\n\u003c!-- POPUNDER -->\n\u003cscript src=\"https://bendspecimen.com/56/61/c1/5661c15aebfd7d940105d7c42e76b1cc.js\">\u003c/script>\n\n\u003c!-- SOCIAL BAR -->\n\u003cscript data-cfasync=\"false\" src=\"https://bancadeltempoidea.org/14/565e44d5eee19958a58343407baab82d\">\u003c/script>\n\n\n\u003c!-- 728x90 BANNER -->\n\u003cscript>\n  atOptions = {\n    'key' : '5a4dc7c6c5524517e3d815b39b121f28',\n    'format' : 'iframe',\n    'height' : 90,\n    'width' : 728,\n    'params' : {}\n  };\n\u003c/script>\n\u003cscript src=\"https://bancadeltempoidea.org/22/5a4dc7c6c5524517e3d815b39b121f28\">\u003c/script>\n\n\u003c!-- NATIVE BANNER -->\n\u003cscript async=\"async\" data-cfasync=\"false\" src=\"https://bancadeltempoidea.org/21/f597ce652736e3bafb711648bd385bc8\">\u003c/script>\n\u003cdiv id=\"container-f597ce652736e3bafb711648bd385bc8\">\u003c/div>\n\n\u003c!-- ===================== -->\n\u003c!-- cloudtv.store -->\n\u003c!-- ===================== -->\n\n\u003c!-- POPUNDER -->\n\u003cscript data-cfasync=\"false\" src=\"https://capitalhospitals.org/1/110752a01a9d540163da6fbfb98926f4\">\u003c/script>\n\n\u003c!-- SOCIAL BAR -->\n\u003cscript data-cfasync=\"false\" src=\"https://czernik.org/14/7fed7f6cd54e4aaf8bcebbf9e31d8fc3\">\u003c/script>\n\n\u003c!-- 160x600 BANNER -->\n\u003cscript>\n  atOptions = {\n    'key' : '32e2eca4a8cbe495b6e046fac6e1e00b',\n    'format' : 'iframe',\n    'height' : 600,\n    'width' : 160,\n    'params' : {}\n  };\n\u003c/script>\n\u003cscript src=\"https://czernik.org/22/32e2eca4a8cbe495b6e046fac6e1e00b\">\u003c/script>\n\n\u003c!-- NATIVE BANNER -->\n\u003cscript async=\"async\" data-cfasync=\"false\" src=\"https://czernik.org/21/71ffc1cc58abe6b59241de4cd0b8d267\">\u003c/script>\n\u003cdiv id=\"container-71ffc1cc58abe6b59241de4cd0b8d267\">\u003c/div>\n\n\n\u003c!-- ===================== -->\n\u003c!-- cloudtv.site.je -->\n\u003c!-- ===================== -->\n\n\u003c!-- POPUNDER -->\n\u003cscript data-cfasync=\"false\" src=\"https://aarems.org/1/b860f80f711dcec864b5c9ced969d0cb\">\u003c/script>\n\n\u003c!-- SOCIAL BAR -->\n\u003cscript data-cfasync=\"false\" src=\"https://bancadeltempoidea.org/14/511bbe5e30110cdc1df906986d26abef\">\u003c/script>\n\n\u003c!-- NATIVE BANNER -->\n\u003cscript async=\"async\" data-cfasync=\"false\" src=\"https://bancadeltempoidea.org/21/ee55f774c6b8eed6b4287f9ed7923638\">\u003c/script>\n\u003cdiv id=\"container-ee55f774c6b8eed6b4287f9ed7923638\">\u003c/div>\n\n\u003c!-- 728x90 BANNER -->\n\u003cscript>\n  atOptions = {\n    'key' : '44f6fc8fc8db36beacbc97b0453593a3',\n    'format' : 'iframe',\n    'height' : 90,\n    'width' : 728,\n    'params' : {}\n  };\n\u003c/script>\n\u003cscript src=\"https://bancadeltempoidea.org/22/44f6fc8fc8db36beacbc97b0453593a3\">\u003c/script>\n\n\u003c!-- SMART LINK -->\n\u003c!-- https://directyp.org/4/b4e26d6e3cb4df0655e816b8991eeae3 -->\n\n\u003c!-- ===================== -->\n\u003c!-- cloudtv.free.je -->\n\u003c!-- ===================== -->\n\n\u003c!-- POPUNDER -->\n\u003cscript data-cfasync=\"false\" src=\"https://aarems.org/1/f4119690b9b81a8203a78b7227d27ae3\">\u003c/script>\n\n\u003c!-- SOCIAL BAR -->\n\u003cscript data-cfasync=\"false\" src=\"https://bancadeltempoidea.org/14/71e6dde572b4578a13305bb9da33a604\">\u003c/script>\n\n\u003c!-- NATIVE BANNER -->\n\u003cdiv style=\"text-align:center; margin:20px 0;\">\n\u003cscript async=\"async\" data-cfasync=\"false\" src=\"https://bancadeltempoidea.org/21/16b6f5baac2813accec4e3af6c329594\">\u003c/script>\n\u003cdiv id=\"container-16b6f5baac2813accec4e3af6c329594\">\u003c/div>\n\u003c/div>\n\n\n\u003c!-- ========================================================= -->\n\u003c!-- PROFITON ADS -->\n\u003c!-- ========================================================= -->\n\n\u003c!-- SHUFFLE BOX -->\n\u003cscript data-cfasync=\"false\" async type=\"text/javascript\" src=\"//hv.fungatewhalers.com/sJAYTL8HUl2ixGk2/163073\">\u003c/script>\n\n\u003c!-- SMART LINK -->\n\u003c!-- https://xj.leavycranes.com/iW6MVPvKd5h/163072 -->\n\n\u003c!-- POP UNDER -->\n\u003cscript data-cfasync=\"false\" async type=\"text/javascript\" src=\"//yq.claspedstabber.com/rnZ7tyEOhFs/163066\">\u003c/script>\n\n\n\u003c!-- ========================================================= -->\n\u003c!-- END OF COMPLETE ADSTERRA + PROFITON ADS BLOCK -->\n"</script>
-
+<!-- COMPLETE ADSTERRA ADS BLOCK -->
+<!-- FOR ultron3000.infinityfree.me, cloudtv.store, cloudtv.free.je & cloudtv.site.je -->
+<!-- COPY & PASTE BEFORE </body> -->
 <!-- ========================================================= -->
 
+<!-- ===================== -->
+<!-- ultron3000.infinityfree.me -->
+<!-- ===================== -->
+
+<!-- POPUNDER -->
+<script src="https://bendspecimen.com/56/61/c1/5661c15aebfd7d940105d7c42e76b1cc.js"></script>
+
+<!-- SOCIAL BAR -->
+<script data-cfasync="false" src="https://bancadeltempoidea.org/14/565e44d5eee19958a58343407baab82d"></script>
 
 
+<!-- 728x90 BANNER -->
+<script>
+  atOptions = {
+    'key' : '5a4dc7c6c5524517e3d815b39b121f28',
+    'format' : 'iframe',
+    'height' : 90,
+    'width' : 728,
+    'params' : {}
+  };
+</script>
+<script src="https://bancadeltempoidea.org/22/5a4dc7c6c5524517e3d815b39b121f28"></script>
 
-<!-- ULTRON ANTI-ADBLOCK ACCESS PROTECTION -->
-<!-- Detects blocked advertising elements before movie playback -->
-<!-- ========================================================= -->
+<!-- NATIVE BANNER -->
+<script async="async" data-cfasync="false" src="https://bancadeltempoidea.org/21/f597ce652736e3bafb711648bd385bc8"></script>
+<div id="container-f597ce652736e3bafb711648bd385bc8"></div>
 
-<style>
-#ultronAdblockOverlay {
-    position: fixed;
-    inset: 0;
-    z-index: 9999999;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-    background: rgba(2, 6, 23, 0.96);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-}
+<!-- ===================== -->
+<!-- cloudtv.store -->
+<!-- ===================== -->
 
-#ultronAdblockOverlay.active {
-    display: flex;
-}
+<!-- POPUNDER -->
+<script data-cfasync="false" src="https://capitalhospitals.org/1/110752a01a9d540163da6fbfb98926f4"></script>
 
-.ultron-adblock-card {
-    width: 100%;
-    max-width: 440px;
-    padding: 30px 24px;
-    text-align: center;
-    border: 1px solid rgba(255, 204, 0, 0.35);
-    border-radius: 22px;
-    background: linear-gradient(145deg, #172033, #080e1c);
-    box-shadow: 0 25px 80px rgba(0,0,0,.65);
-    color: #fff;
-    animation: ultronAdblockAppear .3s ease;
-}
+<!-- SOCIAL BAR -->
+<script data-cfasync="false" src="https://czernik.org/14/7fed7f6cd54e4aaf8bcebbf9e31d8fc3"></script>
 
-@keyframes ultronAdblockAppear {
-    from {
-        opacity: 0;
-        transform: translateY(18px) scale(.97);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-    }
-}
+<!-- 160x600 BANNER -->
+<script>
+  atOptions = {
+    'key' : '32e2eca4a8cbe495b6e046fac6e1e00b',
+    'format' : 'iframe',
+    'height' : 600,
+    'width' : 160,
+    'params' : {}
+  };
+</script>
+<script src="https://czernik.org/22/32e2eca4a8cbe495b6e046fac6e1e00b"></script>
 
-.ultron-adblock-icon {
-    width: 75px;
-    height: 75px;
-    margin: 0 auto 20px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: rgba(255, 204, 0, .12);
-    border: 1px solid rgba(255, 204, 0, .35);
-    color: #ffcc00;
-    font-size: 32px;
-}
+<!-- NATIVE BANNER -->
+<script async="async" data-cfasync="false" src="https://czernik.org/21/71ffc1cc58abe6b59241de4cd0b8d267"></script>
+<div id="container-71ffc1cc58abe6b59241de4cd0b8d267"></div>
 
-.ultron-adblock-card h2 {
-    font-size: 23px;
-    font-weight: 700;
-    color: #ffcc00;
-    margin-bottom: 12px;
-}
 
-.ultron-adblock-card p {
-    color: #cbd5e1;
-    font-size: 14px;
-    line-height: 1.8;
-    margin-bottom: 15px;
-}
+<!-- ===================== -->
+<!-- cloudtv.site.je -->
+<!-- ===================== -->
 
-.ultron-adblock-note {
-    padding: 12px;
-    border-radius: 10px;
-    background: rgba(255,255,255,.05);
-    color: #94a3b8;
-    font-size: 12px;
-    margin: 18px 0;
-}
+<!-- POPUNDER -->
+<script data-cfasync="false" src="https://aarems.org/1/b860f80f711dcec864b5c9ced969d0cb"></script>
 
-#ultronAdblockRetry {
-    width: 100%;
-    padding: 14px 18px;
-    border: none;
-    border-radius: 11px;
-    background: #ffcc00;
-    color: #111827;
-    font-size: 15px;
-    font-weight: 700;
-    cursor: pointer;
-    transition: .2s;
-}
+<!-- SOCIAL BAR -->
+<script data-cfasync="false" src="https://bancadeltempoidea.org/14/511bbe5e30110cdc1df906986d26abef"></script>
 
-#ultronAdblockRetry:hover {
-    background: #f59e0b;
-    transform: translateY(-2px);
-}
+<!-- NATIVE BANNER -->
+<script async="async" data-cfasync="false" src="https://bancadeltempoidea.org/21/ee55f774c6b8eed6b4287f9ed7923638"></script>
+<div id="container-ee55f774c6b8eed6b4287f9ed7923638"></div>
 
-#ultronAdblockStatus {
-    display: block;
-    min-height: 20px;
-    margin-top: 13px;
-    font-size: 12px;
-    color: #fbbf24;
-}
+<!-- 728x90 BANNER -->
+<script>
+  atOptions = {
+    'key' : '44f6fc8fc8db36beacbc97b0453593a3',
+    'format' : 'iframe',
+    'height' : 90,
+    'width' : 728,
+    'params' : {}
+  };
+</script>
+<script src="https://bancadeltempoidea.org/22/44f6fc8fc8db36beacbc97b0453593a3"></script>
 
-@media(max-width:480px) {
-    .ultron-adblock-card {
-        padding: 25px 19px;
-    }
+<!-- SMART LINK -->
+<!-- https://directyp.org/4/b4e26d6e3cb4df0655e816b8991eeae3 -->
 
-    .ultron-adblock-card h2 {
-        font-size: 21px;
-    }
-}
-</style>
+<!-- ===================== -->
+<!-- cloudtv.free.je -->
+<!-- ===================== -->
 
-<!-- ANTI-ADBLOCK MESSAGE -->
-<div id="ultronAdblockOverlay" aria-hidden="true">
-    <div class="ultron-adblock-card">
+<!-- POPUNDER -->
+<script data-cfasync="false" src="https://aarems.org/1/f4119690b9b81a8203a78b7227d27ae3"></script>
 
-        <div class="ultron-adblock-icon">
-            <i class="fas fa-shield-alt"></i>
-        </div>
+<!-- SOCIAL BAR -->
+<script data-cfasync="false" src="https://bancadeltempoidea.org/14/71e6dde572b4578a13305bb9da33a604"></script>
 
-        <h2>Ad Blocker Detected!</h2>
-
-        <p>
-            We noticed that an ad blocker or content-blocking
-            feature is enabled.
-        </p>
-
-        <div class="ultron-adblock-note">
-            Please disable your ad blocker for this website
-            and then click the button below to check again.
-            Your movie will play when the
-            check passes.
-        </div>
-
-        <button id="ultronAdblockRetry" type="button">
-            <i class="fas fa-sync-alt"></i>
-            &nbsp; Check Again
-        </button>
-
-        <span id="ultronAdblockStatus" aria-live="polite"></span>
-
-    </div>
+<!-- NATIVE BANNER -->
+<div style="text-align:center; margin:20px 0;">
+<script async="async" data-cfasync="false" src="https://bancadeltempoidea.org/21/16b6f5baac2813accec4e3af6c329594"></script>
+<div id="container-16b6f5baac2813accec4e3af6c329594"></div>
 </div>
 
-<script>
-(function () {
-    "use strict";
-
-    const overlay = document.getElementById("ultronAdblockOverlay");
-    const retryButton = document.getElementById("ultronAdblockRetry");
-    const status = document.getElementById("ultronAdblockStatus");
-
-    window.__ultronAdblockVerified = false;
-    window.__ultronPendingMovieIndex = null;
-
-    window.__ultronDetectAdBlocker = function () {
-        // Multiple failed ad-network hosts indicate that network blocking is active.
-        // A one-time automatic reload in openPlayer refreshes this signal if Shields
-        // were disabled after the page had already loaded.
-
-        if (window.__ultronBlockedAdHosts && window.__ultronBlockedAdHosts.size >= 4) return true;
-
-        // Cosmetic-filter check for blockers that hide ad placeholders.
-        const bait = document.createElement("div");
-        bait.className = "adsbox ad-banner ad-placement advertisement text-ad";
-        bait.setAttribute("aria-hidden", "true");
-        // Keep display and visibility unset so content blockers can identify this bait.
-        bait.style.cssText = "position:absolute;left:-10000px;top:-10000px;width:20px;height:20px;pointer-events:none;";
-        document.body.appendChild(bait);
-
-        const style = window.getComputedStyle(bait);
-        const blocked = !document.body.contains(bait) ||
-            bait.offsetWidth === 0 ||
-            bait.offsetHeight === 0 ||
-            style.display === "none" ||
-            style.visibility === "hidden";
-
-        bait.remove();
-        return blocked;
-    };
-
-    window.__ultronShowAdblockMessage = function () {
-        overlay.classList.add("active");
-        overlay.setAttribute("aria-hidden", "false");
-        status.textContent = "Disable your ad blocker for this website, then click Check Again.";
-        document.body.style.overflow = "hidden";
-    };
-
-    function hideMessage() {
-        overlay.classList.remove("active");
-        overlay.setAttribute("aria-hidden", "true");
-        document.body.style.overflow = "";
-    }
-
-    retryButton.addEventListener("click", function () {
-        retryButton.disabled = true;
-        status.textContent = "Refreshing the browser check...";
-
-        // Reload only the page. Never auto-open a movie or activate ads after reload.
-
-        window.location.reload();
-    });
-})();
-</script>
 
 <!-- ========================================================= -->
-<!-- END OF ULTRON ANTI-ADBLOCK ACCESS PROTECTION -->
+<!-- PROFITON ADS -->
+<!-- ========================================================= -->
+
+<!-- SHUFFLE BOX -->
+<script data-cfasync="false" async type="text/javascript" src="//hv.fungatewhalers.com/sJAYTL8HUl2ixGk2/163073"></script>
+
+<!-- SMART LINK -->
+<!-- https://xj.leavycranes.com/iW6MVPvKd5h/163072 -->
+
+<!-- POP UNDER -->
+<script data-cfasync="false" async type="text/javascript" src="//yq.claspedstabber.com/rnZ7tyEOhFs/163066"></script>
+
+
+<!-- ========================================================= -->
+<!-- END OF COMPLETE ADSTERRA + PROFITON ADS BLOCK -->
+<!-- ========================================================= -->
 
 <!-- Disable DevTools + View Source Protection -->
 <style>
