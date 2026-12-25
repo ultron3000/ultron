@@ -63,29 +63,33 @@ function pageUrl(host, file) {
   const encoded = file.split("/").map(encodeURIComponent).join("/");
   return "https://" + host + "/" + encoded;
 }
-function getSearchLandingUrls(host) {
+function getSeriesCoverage(host, files) {
   const indexPath = path.join(ROOT, "universal-search-index.json");
   if (!fs.existsSync(indexPath)) {
-    log("Search index is not present yet; building the sitemap from tracked HTML pages only.");
-    return [];
+    log(host + ": searchable catalogue is not present; sitemap coverage is based on tracked HTML pages.");
+    return;
   }
   const index = JSON.parse(fs.readFileSync(indexPath, "utf8"));
   if (!Array.isArray(index.records)) throw new Error("universal-search-index.json has no records array.");
-  const urls = new Set();
+  const tracked = new Set(files.map(file => file.toLowerCase()));
+  const covered = new Set();
+  let excluded = 0;
+  let unresolved = 0;
   for (const record of index.records) {
-    if (!record || !record.title || !record.url) continue;
-    const type = String(record.type || "").toLowerCase();
-    if (type !== "movie" && type !== "live") continue;
-    const parsed = new URL(record.url, "https://" + host + "/");
-    const expectedPath = type === "movie" ? "/movies.html" : "/tv.html";
-    if (parsed.pathname.toLowerCase() !== expectedPath) continue;
-    parsed.protocol = "https:";
-    parsed.host = host;
-    parsed.hash = "";
-    urls.add(parsed.toString());
+    if (!record || String(record.type || "").toLowerCase() !== "series" || !record.url) continue;
+    let parsed;
+    try { parsed = new URL(record.url, "https://" + host + "/"); } catch (_) { unresolved++; continue; }
+    if (parsed.hostname !== host && parsed.hostname !== "cloudtv.store") { unresolved++; continue; }
+    let candidate;
+    try { candidate = decodeURIComponent(parsed.pathname).replace(/^\\/+/, ""); }
+    catch (_) { unresolved++; continue; }
+    if (EXCLUDED.has(path.posix.basename(candidate).toLowerCase())) { excluded++; continue; }
+    if (!candidate.toLowerCase().endsWith(".html")) candidate += ".html";
+    if (tracked.has(candidate.toLowerCase())) covered.add(candidate);
+    else unresolved++;
   }
-  log(host + ": added " + urls.size + " title/channel landing URLs from the searchable catalogue.");
-  return [...urls];
+  log(host + ": " + covered.size + " distinct catalogue series pages resolve to tracked HTML; " +
+    excluded + " utility/template records and " + unresolved + " external or unmatched records are excluded.");
 }
 
 function buildSitemaps() {
@@ -96,10 +100,11 @@ function buildSitemaps() {
 
   const result = {};
   for (const property of PROPERTIES) {
-    const urls = [...new Set([
-      ...files.map(file => pageUrl(property.host, file)),
-      ...getSearchLandingUrls(property.host)
-    ])];
+    getSeriesCoverage(property.host, files);
+    // Only submit real, independently indexable HTML documents. Query-string
+    // variants of movies.html and tv.html share their parent page/canonical and
+    // are not separate SEO landing pages.
+    const urls = [...new Set(files.map(file => pageUrl(property.host, file)))];
     if (urls.length > 50000) throw new Error("More than 50,000 URLs for " + property.host + "; sitemap index support is required.");
     const body = '<?xml version="1.0" encoding="UTF-8"?>\n' +
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
@@ -108,7 +113,7 @@ function buildSitemaps() {
     const outputPath = path.join(OUTPUT, SITEMAP_NAME[property.host]);
     fs.writeFileSync(outputPath, body, "utf8");
     result[property.host] = { path: outputPath, sitemapUrl: "https://" + property.host + "/" + SITEMAP_NAME[property.host], count: urls.length };
-    log(property.host + ": generated " + urls.length + " URLs");
+    log(property.host + ": generated " + urls.length + " canonical HTML URLs; movie/channel query variants excluded.");
   }
   return result;
 }
