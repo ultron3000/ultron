@@ -362,6 +362,21 @@ class MainActivity:ComponentActivity(){
   val info=packageManager.getPackageInfo(packageName,0)
   return (info.versionName?: "unknown") to if(Build.VERSION.SDK_INT>=28)info.longVersionCode else info.versionCode.toLong()
  }
+ private fun postStatsPayload(endpoint:String,payload:JSONObject,signal:String){
+  val connection=URL(endpoint).openConnection() as HttpURLConnection
+  try{
+   connection.requestMethod="POST";connection.doOutput=true
+   connection.connectTimeout=8000;connection.readTimeout=8000
+   connection.setRequestProperty("Content-Type","application/json")
+   connection.setRequestProperty("Accept","application/json")
+   connection.outputStream.use{it.write(payload.toString().toByteArray(Charsets.UTF_8))}
+   val code=connection.responseCode
+   if(code !in 200..299){
+    val detail=runCatching{connection.errorStream?.bufferedReader()?.use{it.readText()}}.getOrNull().orEmpty()
+    throw IllegalStateException("$signal HTTP $code "+detail.take(180))
+   }
+  }finally{connection.disconnect()}
+ }
  private fun sendStatsEvent(eventType:String,durationMs:Long?=null){
   lifecycleScope.launch(Dispatchers.IO){
    runCatching{
@@ -370,37 +385,32 @@ class MainActivity:ComponentActivity(){
      .put("appVersion",version).put("appVersionCode",code)
      .put("distribution",if(BuildConfig.PLAY_STORE) "play" else "apk")
     if(durationMs!=null)payload.put("durationMs",durationMs.coerceIn(0L,600000L))
-    val connection=URL("https://cloudtv-stats.jarfri3000.workers.dev/api/event").openConnection() as HttpURLConnection
-    try{
-     connection.requestMethod="POST";connection.doOutput=true
-     connection.connectTimeout=5000;connection.readTimeout=5000
-     connection.setRequestProperty("Content-Type","application/json")
-     connection.outputStream.use{it.write(payload.toString().toByteArray(Charsets.UTF_8))}
-     connection.responseCode
-    }finally{connection.disconnect()}
-   }
+    postStatsPayload("https://cloudtv-stats.jarfri3000.workers.dev/api/event",payload,eventType)
+   }.onFailure{error->if(error !is kotlinx.coroutines.CancellationException)android.util.Log.w("CloudTVStats","Event delivery failed: $eventType",error)}
   }
  }
  private fun startStatsHeartbeat(){
   if(statsHeartbeatJob?.isActive==true)return
   val installId=statsInstallId()
   statsHeartbeatJob=lifecycleScope.launch{
+   var retryDelay=15_000L
    while(true){
-    runCatching{withContext(Dispatchers.IO){
-     val (version,code)=statsAppVersion()
-     val payload=JSONObject().put("installId",installId).put("appVersion",version)
-      .put("appVersionCode",code).put("androidSdk",Build.VERSION.SDK_INT)
-      .put("distribution",if(BuildConfig.PLAY_STORE) "play" else "apk")
-     val connection=URL(STATS_HEARTBEAT_URL).openConnection() as HttpURLConnection
-     try{
-      connection.requestMethod="POST";connection.doOutput=true
-      connection.connectTimeout=5000;connection.readTimeout=5000
-      connection.setRequestProperty("Content-Type","application/json")
-      connection.outputStream.use{it.write(payload.toString().toByteArray(Charsets.UTF_8))}
-      connection.responseCode
-     }finally{connection.disconnect()}
-    }}
-    delay(240_000L)
+    try{
+     withContext(Dispatchers.IO){
+      val (version,code)=statsAppVersion()
+      val payload=JSONObject().put("installId",installId).put("appVersion",version)
+       .put("appVersionCode",code).put("androidSdk",Build.VERSION.SDK_INT)
+       .put("distribution",if(BuildConfig.PLAY_STORE) "play" else "apk")
+      postStatsPayload(STATS_HEARTBEAT_URL,payload,"heartbeat")
+     }
+     retryDelay=60_000L
+     delay(60_000L)
+    }catch(cancelled:kotlinx.coroutines.CancellationException){throw cancelled}
+     catch(error:Exception){
+      android.util.Log.w("CloudTVStats","Heartbeat delivery failed; retrying",error)
+      delay(retryDelay)
+      retryDelay=(retryDelay*2).coerceAtMost(120_000L)
+     }
    }
   }
  }
