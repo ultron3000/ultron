@@ -194,26 +194,34 @@ jobs:
           BING_WEBMASTER_API_KEY_CLOUDTV_STORE: ${{ secrets.BING_WEBMASTER_API_KEY_CLOUDTV_STORE }}
         run: node scripts/bing-webmaster-api.js
 
-      - name: Upload Bing ownership verification files to unverified mirror properties
+      - name: Publish Bing verification XML through the normal four-domain deployment
         if: always()
         continue-on-error: true
         shell: bash
-        env:
-          FTP_USERNAME_SITEJE: ${{ secrets.FTP_USERNAME_SITEJE }}
-          FTP_PASSWORD_SITEJE: ${{ secrets.FTP_PASSWORD_SITEJE }}
-          FTP_USERNAME_FREE: ${{ secrets.FTP_USERNAME_FREE }}
-          FTP_PASSWORD_FREE: ${{ secrets.FTP_PASSWORD_FREE }}
         run: |
           set -euo pipefail
-          for HOST in cloudtv.site.je cloudtv.free.je; do
-            FILE=".seo-generated/bing-verification/$HOST/BingSiteAuth.xml"
-            [[ -f "$FILE" ]] || { echo "$HOST: no verification file requested by Bing API; skipping."; continue; }
-            if [[ "$HOST" == "cloudtv.site.je" ]]; then USER="$FTP_USERNAME_SITEJE"; PASS="$FTP_PASSWORD_SITEJE"; else USER="$FTP_USERNAME_FREE"; PASS="$FTP_PASSWORD_FREE"; fi
-            curl --fail --silent --show-error --ftp-pasv --user "$USER:$PASS" --upload-file "$FILE" "ftp://ftpupload.net/htdocs/BingSiteAuth.xml"
-            CODE="$(curl -L -sS -o /dev/null -w '%{http_code}' --max-time 20 "https://$HOST/BingSiteAuth.xml" || true)"
-            echo "$HOST: BingSiteAuth.xml uploaded; public HTTP $CODE"
-            [[ "$CODE" == "200" ]] || { echo "$HOST verification file is not publicly accessible."; exit 1; }
+          SOURCE=".seo-generated/bing-verification/cloudtv.store/BingSiteAuth.xml"
+          [[ -f "$SOURCE" ]] || { echo "Bing did not provide a verification file; keeping the existing public file unchanged."; exit 0; }
+          if cmp -s "$SOURCE" BingSiteAuth.xml; then
+            echo "The shared Bing verification XML is already current in the repository."
+            exit 0
+          fi
+          cp "$SOURCE" BingSiteAuth.xml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add BingSiteAuth.xml
+          git commit -m "chore(seo): refresh Bing Webmaster verification XML"
+          for attempt in 1 2 3; do
+            if git push origin main; then
+              echo "Updated Bing verification XML; the normal deployment will publish it to all four independent hosts."
+              exit 0
+            fi
+            echo "Bing verification file push raced with another workflow; rebasing on main (attempt $attempt/3)."
+            git fetch origin main
+            git rebase origin/main
           done
+          echo "Could not publish the refreshed Bing verification XML after three attempts."
+          exit 1
 
       - name: Reconcile the matching IndexNow ownership key on every run
         continue-on-error: true
