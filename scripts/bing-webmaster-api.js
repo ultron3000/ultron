@@ -103,7 +103,7 @@ async function main() {
       if (site.AuthenticationCode) {
         const verifyDir = path.join(OUT, "bing-verification", property.host);
         fs.mkdirSync(verifyDir, { recursive: true });
-        const xml = '<?xml version="1.0"?>\\n<users>\\n<user>' + String(site.AuthenticationCode).trim() + '</user>\\n</users>\\n';
+        const xml = '<?xml version="1.0"?>\n<users>\n<user>' + String(site.AuthenticationCode).trim() + '</user>\n</users>\n';
         fs.writeFileSync(path.join(verifyDir, "BingSiteAuth.xml"), xml);
         row.verificationFilePrepared = true;
         row.status = "Bing ownership verification file prepared for upload; awaiting Bing recheck.";
