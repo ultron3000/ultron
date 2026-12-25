@@ -296,8 +296,8 @@ async function inspectSubmittedUrls(token) {
       const start = (day * Math.max(1, offset)) % unique.length;
       return Array.from({ length: limit }, (_, i) => unique[(start + i) % unique.length]);
     };
-    const movieUrls = urls.filter(url => /\/movies\.html\?title=/i.test(url));
-    const channelUrls = urls.filter(url => /\/tv\.html\?channel=/i.test(url));
+    const movieUrls = urls.filter(url => /\/movies\.html$/i.test(url));
+    const channelUrls = [];
     const seriesUrls = [];
     try {
       const searchIndex = JSON.parse(fs.readFileSync(path.join(ROOT, "universal-search-index.json"), "utf8"));
@@ -306,8 +306,8 @@ async function inspectSubmittedUrls(token) {
         let candidate;
         try {
           const parsed = new URL(record.url, "https://" + property.host + "/");
-          if (parsed.hostname !== property.host) continue;
-          candidate = parsed.origin + parsed.pathname + parsed.search;
+          if (parsed.hostname !== property.host && parsed.hostname !== "cloudtv.store") continue;
+          candidate = "https://" + property.host + parsed.pathname + parsed.search;
         } catch (_) { continue; }
         if (!sitemapSet.has(candidate)) {
           const parsed = new URL(candidate);
@@ -324,7 +324,7 @@ async function inspectSubmittedUrls(token) {
     }
     const batch = [
       ...pickRotating(seriesUrls, 2, 2),
-      ...pickRotating(movieUrls, 2, 2),
+      ...pickRotating(movieUrls, 1, 2),
       ...pickRotating(channelUrls, 1, 1)
     ];
     if (batch.length < 5) {
@@ -334,8 +334,8 @@ async function inspectSubmittedUrls(token) {
     const uniqueBatch = [...new Set(batch)].slice(0, 5);
     log("Inspection sample " + property.host + ": " +
       Math.min(2, seriesUrls.length) + " series pool, " +
-      Math.min(2, movieUrls.length) + " movie pool, " +
-      Math.min(1, channelUrls.length) + " channel pool.");
+      Math.min(1, movieUrls.length) + " movie landing-page pool, " +
+      "0 channel-player URLs (player routes are intentionally excluded).");
     let inspected = 0;
     for (const inspectionUrl of uniqueBatch) {
       let result = null, errorText = null;
