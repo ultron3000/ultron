@@ -409,7 +409,6 @@ async function loadAppAnalytics(){
   const signals=Object.fromEntries((d.variantSignals||[]).map(x=>[x.distribution,x]));
   const latestBuilds=Object.fromEntries((d.latestVariantBuilds||[]).map(x=>[x.distribution,x]));
   const eventSignals=Object.fromEntries((d.appEventSignals||[]).map(x=>[x.distribution,x]));
-  const heartbeatSignals=Object.fromEntries((d.heartbeatSignals||[]).map(x=>[x.distribution,x]));
   const today=(d.todayEvents||[]).reduce((sum,x)=>sum+Number(x.count||0),0);
   $("app-active").textContent=Number(d.activeUsers||0).toLocaleString();$("ov-app-active").textContent=Number(d.activeUsers||0).toLocaleString();$("ov-app-events").textContent=today.toLocaleString();
   $("app-installs").textContent=Number(d.totalInstallations||0).toLocaleString();
@@ -436,14 +435,13 @@ async function loadAppAnalytics(){
   ];
   const fmtEpoch=value=>Number(value)>0?fmtTime(new Date(Number(value)*1000).toISOString()):"No signal recorded";
   $("app-variants").innerHTML=cards.map(x=>{
-   const s=signals[x.distribution]||{},buildInfo=latestBuilds[x.distribution]||{},e=eventSignals[x.distribution]||{},hb=heartbeatSignals[x.distribution]||{};
-   const live=Math.max(Number(active[x.distribution]||0),Number(hb.activeSignals||0)),observed=Number(installs[x.distribution]??s.installations??0);
-   const lastSignal=Number(hb.lastSignalAt||s.lastHeartbeatAt||0);
-   const state=live>0?"LIVE":lastSignal>0?"NO CURRENT HEARTBEAT":"NO HEARTBEAT";
+   const s=signals[x.distribution]||{},buildInfo=latestBuilds[x.distribution]||{},e=eventSignals[x.distribution]||{};
+   const live=Number(active[x.distribution]||0),observed=Number(installs[x.distribution]??s.installations??0);
+   const state=live>0?"LIVE":Number(s.lastHeartbeatAt)>0?"NO CURRENT HEARTBEAT":"NO HEARTBEAT";
    const pillClass=live>0?"ok":Number(s.lastHeartbeatAt)>0?"warn":"bad";
    const build=buildInfo.appVersion?esc(buildInfo.appVersion)+" (code "+esc(buildInfo.appVersionCode??"—")+")":"Not reported";
    const sdk=buildInfo.androidSdk??"—";
-   return '<div class="tile"><div class="row"><span class="name">'+esc(x.name)+'</span><span class="pill '+pillClass+'">'+state+'</span></div><div class="metric">'+live.toLocaleString()+'</div><div class="small">active in last 5 min · '+observed.toLocaleString()+' observed installations</div><div class="small">'+esc(x.packageName)+'</div><div class="small">Latest reporting build: '+build+' · Android SDK '+esc(sdk)+'</div><div class="small">Last app signal: '+esc(fmtEpoch(lastSignal))+'</div><div class="small">Verified foreground / heartbeat signals: '+Number(hb.activeSignals||0).toLocaleString()+' installs · '+Number(hb.heartbeats||0).toLocaleString()+' heartbeats / 5 min</div><div class="small">Last app event: '+esc(fmtEpoch(e.lastEventAt))+' · '+Number(e.events24h||0).toLocaleString()+' events / 24h</div></div>';
+   return '<div class="tile"><div class="row"><span class="name">'+esc(x.name)+'</span><span class="pill '+pillClass+'">'+state+'</span></div><div class="metric">'+live.toLocaleString()+'</div><div class="small">active in last 5 min · '+observed.toLocaleString()+' observed installations</div><div class="small">'+esc(x.packageName)+'</div><div class="small">Latest reporting build: '+build+' · Android SDK '+esc(sdk)+'</div><div class="small">Last heartbeat: '+esc(fmtEpoch(s.lastHeartbeatAt))+'</div><div class="small">Last app event: '+esc(fmtEpoch(e.lastEventAt))+' · '+Number(e.events24h||0).toLocaleString()+' events / 24h</div></div>';
   }).join("");
   $("app-telemetry-meta").textContent="Updated "+fmtTime(d.updatedAt)+" · Active = anonymous app heartbeat within 5 minutes. Heartbeat interval 4 minutes while foregrounded. Event counts require app actions; they are separate from heartbeats. Installation totals are observed devices, not Play Console install totals.";
   const hours=Array.from({length:24},(_,i)=>({hour:String(i).padStart(2,"0"),count:0}));
