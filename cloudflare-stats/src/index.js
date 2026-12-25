@@ -629,7 +629,7 @@ export default {
       if (cachedPayload) return json(cachedPayload.data, 200, headers);
       const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
       const appWeekSince = now - 7 * 86400;
-      const [active, activeByDistribution, daily, downloads, installations, installsByDistribution, events, versions, downloadSources, aiInsight, appHourlyTrend, appDailyTrend, variantSignals, latestVariantBuilds, appEventSignals] = await Promise.all([
+      const [active, activeByDistribution, daily, downloads, installations, installsByDistribution, events, versions, downloadSources, aiInsight, appHourlyTrend, appDailyTrend, variantSignals, latestVariantBuilds, appEventSignals, heartbeatSignals] = await Promise.all([
         env.DB.prepare("SELECT COUNT(*) AS count FROM active_installs WHERE last_seen_at >= ?").bind(now - 300).first(),
         env.DB.prepare("SELECT COALESCE(ir.distribution,'unknown') AS distribution, COUNT(*) AS count FROM active_installs ai LEFT JOIN install_registry ir ON ir.install_hash=ai.install_hash WHERE ai.last_seen_at >= ? GROUP BY COALESCE(ir.distribution,'unknown')").bind(now - 300).all(),
         env.DB.prepare("SELECT COUNT(*) AS count FROM download_events WHERE utc_day = ? AND event_type IN ('apk_click','apk_download_redirect')").bind(utcDay).first(),
@@ -644,7 +644,8 @@ export default {
         env.DB.prepare("SELECT utc_day AS day, event_type, COUNT(*) AS count FROM app_events WHERE created_at >= ? AND event_type <> 'app_heartbeat' GROUP BY utc_day, event_type ORDER BY utc_day, event_type").bind(appWeekSince).all(),
         env.DB.prepare("SELECT COALESCE(distribution,'unknown') AS distribution, COUNT(*) AS installations, MAX(last_seen_at) AS lastHeartbeatAt, MAX(android_sdk) AS maxAndroidSdk FROM install_registry GROUP BY COALESCE(distribution,'unknown') ORDER BY distribution").all(),
         env.DB.prepare("SELECT distribution, app_version AS appVersion, app_version_code AS appVersionCode, android_sdk AS androidSdk, last_seen_at AS lastHeartbeatAt FROM install_registry i WHERE install_hash = (SELECT install_hash FROM install_registry WHERE COALESCE(distribution,'unknown') = COALESCE(i.distribution,'unknown') ORDER BY last_seen_at DESC LIMIT 1)").all(),
-        env.DB.prepare("SELECT COALESCE(distribution,'unknown') AS distribution, MAX(created_at) AS lastEventAt, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS events24h FROM app_events WHERE event_type <> 'app_heartbeat' GROUP BY COALESCE(distribution,'unknown')").bind(now - 86400).all()
+        env.DB.prepare("SELECT COALESCE(distribution,'unknown') AS distribution, MAX(created_at) AS lastEventAt, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS events24h FROM app_events WHERE event_type <> 'app_heartbeat' GROUP BY COALESCE(distribution,'unknown')").bind(now - 86400).all(),
+        env.DB.prepare("SELECT COALESCE(distribution,'unknown') AS distribution, COUNT(DISTINCT install_hash) AS activeSignals, SUM(CASE WHEN event_type='app_heartbeat' THEN 1 ELSE 0 END) AS heartbeats, MAX(created_at) AS lastSignalAt FROM app_events WHERE created_at >= ? AND event_type IN ('app_heartbeat','app_foreground') GROUP BY COALESCE(distribution,'unknown')").bind(now - 300).all()
       ]);
       const payload = {
         totalDownloads: downloads?.totalDownloads ?? null,
@@ -661,6 +662,7 @@ export default {
         variantSignals: variantSignals?.results || [],
         latestVariantBuilds: latestVariantBuilds?.results || [],
         appEventSignals: appEventSignals?.results || [],
+        heartbeatSignals: heartbeatSignals?.results || [],
         aiInsight: aiInsight?.summary || null,
         aiInsightModel: aiInsight?.model || null,
         aiInsightDay: aiInsight?.utc_day || null,
