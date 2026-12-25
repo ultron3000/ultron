@@ -283,11 +283,56 @@ async function inspectSubmittedUrls(token) {
         .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
     );
     const day = Math.floor(Date.now() / 86400000);
-    const limit = Math.min(urls.length, 5);
-    const start = urls.length > limit ? (day * limit) % urls.length : 0;
-    const batch = Array.from({ length: limit }, (_, i) => urls[(start + i) % urls.length]);
+    const sitemapSet = new Set(urls);
+    const pickRotating = (items, count, offset) => {
+      const unique = [...new Set(items)];
+      if (!unique.length) return [];
+      const limit = Math.min(count, unique.length);
+      const start = (day * Math.max(1, offset)) % unique.length;
+      return Array.from({ length: limit }, (_, i) => unique[(start + i) % unique.length]);
+    };
+    const movieUrls = urls.filter(url => /\/movies\.html\?title=/i.test(url));
+    const channelUrls = urls.filter(url => /\/tv\.html\?channel=/i.test(url));
+    const seriesUrls = [];
+    try {
+      const searchIndex = JSON.parse(fs.readFileSync(path.join(ROOT, "universal-search-index.json"), "utf8"));
+      for (const record of searchIndex.records || []) {
+        if (String(record.type || "").toLowerCase() !== "series" || !record.url) continue;
+        let candidate;
+        try {
+          const parsed = new URL(record.url, "https://" + property.host + "/");
+          if (parsed.hostname !== property.host) continue;
+          candidate = parsed.origin + parsed.pathname + parsed.search;
+        } catch (_) { continue; }
+        if (!sitemapSet.has(candidate)) {
+          const parsed = new URL(candidate);
+          if (!parsed.pathname.toLowerCase().endsWith(".html")) {
+            parsed.pathname += ".html";
+            parsed.search = "";
+          }
+          candidate = parsed.origin + parsed.pathname + parsed.search;
+        }
+        if (sitemapSet.has(candidate)) seriesUrls.push(candidate);
+      }
+    } catch (error) {
+      log("Series URL inspection sampling fallback for " + property.host + ": " + error.message);
+    }
+    const batch = [
+      ...pickRotating(seriesUrls, 2, 2),
+      ...pickRotating(movieUrls, 2, 2),
+      ...pickRotating(channelUrls, 1, 1)
+    ];
+    if (batch.length < 5) {
+      const staticUrls = urls.filter(url => !/\/movies\.html\?title=|\/tv\.html\?channel=/i.test(url));
+      batch.push(...pickRotating(staticUrls.filter(url => !batch.includes(url)), 5 - batch.length, 5));
+    }
+    const uniqueBatch = [...new Set(batch)].slice(0, 5);
+    log("Inspection sample " + property.host + ": " +
+      Math.min(2, seriesUrls.length) + " series pool, " +
+      Math.min(2, movieUrls.length) + " movie pool, " +
+      Math.min(1, channelUrls.length) + " channel pool.");
     let inspected = 0;
-    for (const inspectionUrl of batch) {
+    for (const inspectionUrl of uniqueBatch) {
       let result = null, errorText = null;
       for (let attempt = 1; attempt <= 4; attempt++) {
         try {
