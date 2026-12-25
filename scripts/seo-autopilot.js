@@ -81,7 +81,7 @@ function getSeriesCoverage(host, files) {
     try { parsed = new URL(record.url, "https://" + host + "/"); } catch (_) { unresolved++; continue; }
     if (parsed.hostname !== host && parsed.hostname !== "cloudtv.store") { unresolved++; continue; }
     let candidate;
-    try { candidate = decodeURIComponent(parsed.pathname).replace(/^\\/+/, ""); }
+    try { candidate = decodeURIComponent(parsed.pathname).replace(/^\/+/, ""); }
     catch (_) { unresolved++; continue; }
     if (EXCLUDED.has(path.posix.basename(candidate).toLowerCase())) { excluded++; continue; }
     if (!candidate.toLowerCase().endsWith(".html")) candidate += ".html";
