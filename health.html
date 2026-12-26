@@ -284,7 +284,7 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
 <div class="grid">
  <section class="card span12">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h3 style="margin:0">Live audience field</h3><span class="pill ok"><span class="live-dot"></span>Continuous pulse · 3-minute active window</span></div>
-  <p class="small">Anonymous active browser sessions across all four Cloud TV properties. Counts refresh every 30 seconds; no personal identities are displayed.</p>
+  <p class="small">Anonymous active browser sessions across all four Cloud TV properties. Counts refresh every 15 seconds; no personal identities are displayed.</p>
   <div class="web-kpis" style="margin-top:14px"><div class="web-kpi"><strong id="web-live">—</strong><span>Active sessions now</span></div><div class="web-kpi"><strong id="web-pages">—</strong><span>Page views · 24 hours</span></div><div class="web-kpi"><strong id="web-clicks">—</strong><span>Tracked actions · 24 hours</span></div><div class="web-kpi"><strong id="web-unique">—</strong><span>Unique sessions · 24 hours</span></div></div>
   <div class="small" id="web-updated" style="margin-top:12px">Synchronising audience signals…</div>
  </section>
@@ -625,7 +625,7 @@ async function loadActivityFeed(){
   $("activity-state").textContent=c.warnings?"ATTENTION":"LIVE";
   $("activity-state").className="pill "+(c.warnings?"warn":"ok");
   $("activity-insights").innerHTML=(d.insights||[]).map(x=>'<div class="activity-insight '+esc(x.level||"neutral")+'"><b>'+esc(x.title)+'</b><div class="small">'+esc(x.detail)+'</div></div>').join("");
-  $("activity-updated").textContent="Updated "+fmtTime(d.generatedAt)+" · rolling "+Number(d.windowMinutes||30)+"-minute window · refreshes every 30 seconds";
+  $("activity-updated").textContent="Updated "+fmtTime(d.generatedAt)+" · rolling "+Number(d.windowMinutes||30)+"-minute window · refreshes every 10 seconds";
   renderActivityFeed();
   const bins=Array.from({length:30},(_,i)=>({minute:i,events:0}));
   (d.events||[]).forEach(x=>{const age=Math.max(0,Math.min(29,29-Math.floor((Date.now()/1000-Number(x.at))/60)));bins[age].events++;});
@@ -738,14 +738,14 @@ drawGlobalGlobe();
   $("loginStatus").textContent=error.message||"Administrator verification failed.";
  }
 });
-setInterval(()=>{if(auth?.currentUser)loadWebAnalytics();},30000);
-setInterval(()=>{if(auth?.currentUser)loadAppAnalytics();},30000);
-setInterval(()=>{if(auth?.currentUser)loadActivityFeed();},30000);
-setInterval(()=>{if(auth?.currentUser)loadGeoIntelligence();},30000);
- document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){if(neuralRaf)cancelAnimationFrame(neuralRaf);neuralRaf=0;if(globeRaf)cancelAnimationFrame(globeRaf);globeRaf=0;}else if(auth?.currentUser&&!$("dashboardContent").hidden){drawNeural();drawGlobalGlobe();}});
+setInterval(()=>{if(auth?.currentUser&&document.visibilityState!=="hidden")loadWebAnalytics();},15000);
+setInterval(()=>{if(auth?.currentUser&&document.visibilityState!=="hidden")loadAppAnalytics();},15000);
+setInterval(()=>{if(auth?.currentUser&&document.visibilityState!=="hidden")loadActivityFeed();},10000);
+setInterval(()=>{if(auth?.currentUser&&document.visibilityState!=="hidden")loadGeoIntelligence();},15000);
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){if(neuralRaf)cancelAnimationFrame(neuralRaf);neuralRaf=0;if(globeRaf)cancelAnimationFrame(globeRaf);globeRaf=0;}else if(auth?.currentUser&&!$("dashboardContent").hidden){loadWebAnalytics();loadAppAnalytics();loadActivityFeed();loadGeoIntelligence();drawNeural();drawGlobalGlobe();}});
  window.addEventListener("resize",()=>{if(document.visibilityState!=="hidden"&&auth?.currentUser&&!$("dashboardContent").hidden){drawNeural();drawGlobalGlobe();}});
  $("refresh").addEventListener("click",()=>{if(auth?.currentUser){load();loadWebAnalytics();loadAppAnalytics();loadActivityFeed();loadGeoIntelligence();drawGlobalGlobe();}});
-setInterval(()=>{if(auth?.currentUser)load();},300000);
+setInterval(()=>{if(auth?.currentUser&&document.visibilityState!=="hidden")load();},300000);
 </script>
 </body>
 </html>
