@@ -624,7 +624,7 @@ async function loadActivityFeed(){
   $("activity-state").textContent=c.warnings?"ATTENTION":"LIVE";
   $("activity-state").className="pill "+(c.warnings?"warn":"ok");
   $("activity-insights").innerHTML=(d.insights||[]).map(x=>'<div class="activity-insight '+esc(x.level||"neutral")+'"><b>'+esc(x.title)+'</b><div class="small">'+esc(x.detail)+'</div></div>').join("");
-  $("activity-updated").textContent="Updated "+fmtTime(d.generatedAt)+" · rolling "+Number(d.windowMinutes||30)+"-minute window · refreshes every 60 seconds";
+  $("activity-updated").textContent="Updated "+fmtTime(d.generatedAt)+" · rolling "+Number(d.windowMinutes||30)+"-minute window · refreshes every 30 seconds";
   renderActivityFeed();
   const bins=Array.from({length:30},(_,i)=>({minute:i,events:0}));
   (d.events||[]).forEach(x=>{const age=Math.max(0,Math.min(29,29-Math.floor((Date.now()/1000-Number(x.at))/60)));bins[age].events++;});
@@ -737,10 +737,10 @@ drawGlobalGlobe();
   $("loginStatus").textContent=error.message||"Administrator verification failed.";
  }
 });
-setInterval(()=>{if(auth?.currentUser)loadWebAnalytics();},600000);
+setInterval(()=>{if(auth?.currentUser)loadWebAnalytics();},30000);
 setInterval(()=>{if(auth?.currentUser)loadAppAnalytics();},30000);
-setInterval(()=>{if(auth?.currentUser)loadActivityFeed();},60000);
-setInterval(()=>{if(auth?.currentUser)loadGeoIntelligence();},60000);
+setInterval(()=>{if(auth?.currentUser)loadActivityFeed();},30000);
+setInterval(()=>{if(auth?.currentUser)loadGeoIntelligence();},30000);
 $("refresh").addEventListener("click",()=>{if(auth?.currentUser){load();loadWebAnalytics();loadAppAnalytics();loadActivityFeed();loadGeoIntelligence();drawGlobalGlobe();}});
 setInterval(()=>{if(auth?.currentUser)load();},300000);
 </script>
