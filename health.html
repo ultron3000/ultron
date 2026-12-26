@@ -560,7 +560,7 @@ function renderGlobalIntelligence(d){
 }
 
 /* Live neural and graph visualisation from authenticated telemetry. */
-let neuralEvents=0,neuralSessions=0,neuralApp=0,neuralWeb=0;
+let neuralEvents=0,neuralSessions=0,neuralApp=0,neuralWeb=0,neuralRaf=0;
 function drawLineGraph(canvas,items,key,label){
  if(!canvas)return;const dpr=Math.min(window.devicePixelRatio||1,2),w=Math.max(280,canvas.clientWidth||560),h=canvas.clientHeight||220;
  canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
@@ -587,7 +587,7 @@ function drawNeural(){
  const intensity=Math.min(1,(neuralEvents+neuralSessions*2)/35),time=performance.now()/1000,color=neuralApp?"#a78bfa":"#67e8f9";
  nodes.forEach((a,i)=>nodes.forEach((b,j)=>{if(j<=i)return;let dx=a.x-b.x,dy=a.y-b.y,dist=Math.hypot(dx,dy);if(dist<Math.min(145,w*.2)){c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.strokeStyle="rgba(64,190,220,"+(.055+intensity*.11)+")";c.lineWidth=.7;c.stroke();if(intensity>.03){let p=(time*.35+i*.13)%1;c.beginPath();c.arc(a.x+dx*p,a.y+dy*p,1.6,0,Math.PI*2);c.fillStyle=color;c.shadowColor=color;c.shadowBlur=9;c.fill();c.shadowBlur=0;}}}));
  nodes.forEach((n,i)=>{let wave=(Math.sin(time*2.2+n.phase)+1)/2,active=(i*7%Math.max(1,count))<Math.min(count,Math.round(intensity*count*1.7)),radius=n.r+(active?wave*3:wave*.8);c.beginPath();c.arc(n.x,n.y,radius,0,Math.PI*2);c.fillStyle=active?"#b9f8ff":"#397a99";c.shadowColor=active?color:"#22d3ee";c.shadowBlur=active?8+wave*14:3;c.fill();c.shadowBlur=0;});
- if(!window.matchMedia("(prefers-reduced-motion: reduce)").matches)requestAnimationFrame(drawNeural);
+ if(!window.matchMedia("(prefers-reduced-motion: reduce)").matches&&document.visibilityState!=="hidden"&&!neuralRaf)neuralRaf=requestAnimationFrame(()=>{neuralRaf=0;drawNeural();});
 }
 function updateNeuralTelemetry(d){
  const c=d.counts||{};neuralEvents=Number(c.total||0);neuralWeb=Number(c.website||0);neuralApp=Number(c.app||0);
@@ -741,7 +741,9 @@ setInterval(()=>{if(auth?.currentUser)loadWebAnalytics();},30000);
 setInterval(()=>{if(auth?.currentUser)loadAppAnalytics();},30000);
 setInterval(()=>{if(auth?.currentUser)loadActivityFeed();},30000);
 setInterval(()=>{if(auth?.currentUser)loadGeoIntelligence();},30000);
-$("refresh").addEventListener("click",()=>{if(auth?.currentUser){load();loadWebAnalytics();loadAppAnalytics();loadActivityFeed();loadGeoIntelligence();drawGlobalGlobe();}});
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){if(neuralRaf)cancelAnimationFrame(neuralRaf);neuralRaf=0;if(globeRaf)cancelAnimationFrame(globeRaf);globeRaf=0;}else if(auth?.currentUser&&!$("dashboardContent").hidden){drawNeural();drawGlobalGlobe();}});
+ window.addEventListener("resize",()=>{if(document.visibilityState!=="hidden"&&auth?.currentUser&&!$("dashboardContent").hidden){drawNeural();drawGlobalGlobe();}});
+ $("refresh").addEventListener("click",()=>{if(auth?.currentUser){load();loadWebAnalytics();loadAppAnalytics();loadActivityFeed();loadGeoIntelligence();drawGlobalGlobe();}});
 setInterval(()=>{if(auth?.currentUser)load();},300000);
 </script>
 </body>
