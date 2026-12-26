@@ -451,7 +451,7 @@ export default {
     if (url.pathname === "/api/geo/stats" && request.method === "GET") {
       try { await verifyFirebaseAdmin(request, env); }
       catch (error) { return json({ error: "Administrator access required" }, 403, headers); }
-      const cachedPayload = await readDashboardCache(env, "geo", 60);
+      const cachedPayload = await readDashboardCache(env, "geo", 15);
       if (cachedPayload) return json(cachedPayload.data, 200, headers);
       const now = Math.floor(Date.now() / 1000), since = now - 180, eventSince = now - 300, previousEventSince = now - 600;
       try {
@@ -518,7 +518,7 @@ export default {
     if (url.pathname === "/api/activity" && request.method === "GET") {
       try { await verifyFirebaseAdmin(request, env); }
       catch (error) { return json({ error: "Administrator access required" }, 403, headers); }
-      const cachedPayload = await readDashboardCache(env, "activity", 180);
+      const cachedPayload = await readDashboardCache(env, "activity", 10);
       if (cachedPayload) return json(cachedPayload.data, 200, headers);
       const since = Math.floor(Date.now() / 1000) - 30 * 60;
       try {
@@ -574,7 +574,7 @@ export default {
     if (url.pathname === "/api/web/stats" && request.method === "GET") {
       try { await verifyFirebaseAdmin(request, env); }
       catch (error) { return json({ error: String(error?.message || "Not authorised") }, 403, headers); }
-      const cachedPayload = await readDashboardCache(env, "web-stats", 600);
+      const cachedPayload = await readDashboardCache(env, "web-stats", 15);
       if (cachedPayload) return json(cachedPayload.data, 200, headers);
       try {
       const now = Math.floor(Date.now() / 1000);
@@ -625,7 +625,7 @@ export default {
       }
       try {
       const now = Math.floor(Date.now() / 1000);
-      const cachedPayload = await readDashboardCache(env, "app-stats", 60);
+      const cachedPayload = await readDashboardCache(env, "app-stats", 15);
       if (cachedPayload) return json(cachedPayload.data, 200, headers);
       const utcDay = new Date(now * 1000).toISOString().slice(0, 10);
       const appWeekSince = now - 7 * 86400;
