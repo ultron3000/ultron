@@ -282,6 +282,13 @@ playbackModal.addEventListener("click",function(e){if(e.target===playbackModal)c
 document.addEventListener("keydown",function(e){if(!playbackModal.classList.contains("active"))return;if(e.key==="Escape")closePlayer();if(e.key==="ArrowRight")playNext();if(e.key==="ArrowLeft")playPrev()});
 document.getElementById("trailerBtn").addEventListener("click",function(){openPlayer([{title:"The Day — Official Trailer",season:1,episode:0,video:"https://www.youtube.com/watch?v=HejGqY39nds"}],0)});
 renderEpisodes(episodes);
+function scheduleReleaseRefresh(){
+ const next=episodes.filter(function(ep){return !isEpisodeReleased(ep)}).map(function(ep){return ep.releaseDate}).sort()[0];
+ if(!next)return;
+ const delay=Math.max(1000,new Date(next+"T00:00:00").getTime()-Date.now()+1200);
+ setTimeout(function(){renderEpisodes(episodes);scheduleReleaseRefresh()},Math.min(delay,2147483000));
+}
+scheduleReleaseRefresh();
 </script>
 
 <!-- ========================================================= -->
